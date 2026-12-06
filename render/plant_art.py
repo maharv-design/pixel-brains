@@ -17,7 +17,7 @@ import numpy as np
 import pygame
 
 import config
-from sim.genes import HUE_BIN, rotate_hue
+from sim.genes import flower as gene_flower
 from sim.things import RIBBONS
 
 TW, TH = config.TILE_W, config.TILE_H
@@ -131,7 +131,7 @@ class PlantArt:
                     if leaf is None and plant.stage == "sprout":
                         leaf = shade(BARK, 1.2)                # a bare little twig
                 if hue and sp.flower_color:
-                    sp = replace(sp, flower_color=rotate_hue(sp.flower_color, hue * HUE_BIN))
+                    sp = replace(sp, flower_color=gene_flower(sp.flower_color, hue))
                 draw = DRAWERS[sp.form]
                 rng = random.Random(str(key[:4]))
                 if grow is None:

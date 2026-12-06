@@ -133,9 +133,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     graph.open = not graph.open
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and journal.backpack:
-                        new, hours, waters = journal.study(date_text(world), world.species_list, world.seed)
+                        names, hours, waters = journal.study(date_text(world), world.species_list, world.seed,
+                                                             world.varieties)
                         world.advance(hours / 24)                    # time at the microscope
-                        names = [world.species_list[world.sp_index[k]].name for k in new]
                         took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
                         found = []
                         if names:

@@ -100,6 +100,7 @@ class Sample:
     date: str            # when you took it ("Year 3, autumn day 12")
     biome: str
     tile: tuple
+    variety: tuple = None    # (species key, trait) if it belongs to a recognized variety
 
 
 @dataclass
@@ -128,6 +129,7 @@ class Entry:
     identified: str      # when you studied it
     studied: int = 0     # samples studied
     biomes: list = field(default_factory=list)   # everywhere you've sampled it
+    varieties: dict = field(default_factory=dict)   # (species key, trait) -> when you identified it
 
 
 class Journal:
@@ -142,19 +144,27 @@ class Journal:
     def carrying(self, key):
         return any(s.key == key for s in self.backpack)
 
+    def knows_variety(self, vkey):
+        e = self.entries.get(vkey[0])
+        return e is not None and vkey in e.varieties
+
     def take(self, world, plant, date):
         """Take a sample from a plant. Returns the message to show."""
         sp = plant.species
-        if self.known(sp.key):
-            return f"You already know this one: {sp.name}"
-        if self.carrying(sp.key):
+        var = world.varieties.of(plant)
+        vkey = var.key if var is not None and not self.knows_variety(var.key) else None
+        if self.known(sp.key) and vkey is None:
+            name = var.name if var is not None else sp.name
+            return f"You already know this one: {name}"
+        if any(s.key == sp.key and s.variety == vkey for s in self.backpack):
             return "You already have a sample of this one in your backpack"
         if plant.stage == "sprout":
             return "Too small to take a sample from yet"
         if len(self.backpack) >= CAPACITY:
             return f"Your backpack is full ({CAPACITY} samples): take them back to the lab"
-        self.backpack.append(Sample(sp.key, date, world.terrain.biome_name(plant.x, plant.y), (plant.x, plant.y)))
-        return f"You take {SAMPLE_WORDS.get(sp.form, 'a sample')}  ({len(self.backpack)}/{CAPACITY} in your backpack)"
+        self.backpack.append(Sample(sp.key, date, world.terrain.biome_name(plant.x, plant.y), (plant.x, plant.y), vkey))
+        odd = "  Something about it isn't quite like the others." if vkey and self.known(sp.key) else ""
+        return f"You take {SAMPLE_WORDS.get(sp.form, 'a sample')}  ({len(self.backpack)}/{CAPACITY} in your backpack){odd}"
 
     def water_page(self, world, body):
         return self.waters.get((world.seed, body))
@@ -180,9 +190,9 @@ class Journal:
         where = name if known else ("this lake" if body[0] == "lake" else "this river")
         return f"You fill a sample jar from {where}  ({len(self.backpack)}/{CAPACITY} in your backpack)"
 
-    def study(self, date, species, seed=None):
-        """Study every sample in the backpack. Returns the species keys newly identified, the
-        hours it took, and the names of waters studied (first time ones marked new)."""
+    def study(self, date, species, seed=None, varieties=None):
+        """Study every sample in the backpack. Returns the species (and variety) names newly
+        identified, the hours it took, and the names of waters studied (first ones marked new)."""
         new, waters = [], []
         for s in self.backpack:
             if isinstance(s, WaterSample):
@@ -197,7 +207,12 @@ class Journal:
             e = self.entries.get(s.key)
             if e is None:
                 e = self.entries[s.key] = Entry(s.key, s.date, s.biome, date)
-                new.append(s.key)
+                new.append(species[[x.key for x in species].index(s.key)].name)
+            if s.variety is not None and s.variety not in e.varieties:
+                e.varieties[s.variety] = date
+                v = varieties.found.get(s.variety) if varieties is not None else None
+                if v is not None:
+                    new.append(v.name)
             e.studied += 1
             if s.biome not in e.biomes:
                 e.biomes.append(s.biome)

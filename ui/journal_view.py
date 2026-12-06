@@ -243,6 +243,16 @@ class JournalView:
                 note = "every sample, oldest to newest"
                 self._text(screen, note, (px + pw - self.small.size(note)[0], y + ch + 4), FAINT, self.small)
 
+    def _variety_facts(self, world, journal, sp):
+        """The varieties of this species you've identified, and a hint of how many more are out there."""
+        found = world.varieties.of_species(sp.key)
+        known = [v for v in found if journal.knows_variety(v.key)]
+        lines = [f"{v.name}" + (" (no longer found here)" if v.count == 0 else "") for v in known]
+        left = len(found) - len(known)
+        if left:
+            lines.append(f"{left} more you haven't found")
+        return [("Varieties", "; ".join(lines))] if lines else []
+
     def _draw_plants(self, screen, journal, world, plant_art, x0, y0):
         species = self.order(world)
         found = sum(journal.known(sp.key) for sp in species)
@@ -311,6 +321,7 @@ class JournalView:
             facts += [("First sampled", f"{e.first_date}, {e.first_biome.lower()}"),
                       ("Found in", ", ".join(b.lower() for b in e.biomes)),
                       ("Identified", e.identified),
+                      *self._variety_facts(world, journal, sp),
                       ("Samples studied", str(e.studied)),
                       ("In this world now", f"about {world.counts[sp.key]}")]
             for label, value in facts:

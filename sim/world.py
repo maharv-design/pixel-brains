@@ -53,6 +53,7 @@ from sim.water import WaterHealth
 from sim.seedbank import SeedBank
 from sim.census import Census
 from sim.waters import Waters
+from sim.varieties import CHECK_EVERY, Varieties
 from sim import genes as G
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
@@ -163,6 +164,7 @@ class World:
         self.seedbank = SeedBank(self)        # seeds waiting in the soil
         self.census = Census()                # plant counts over the years, for the graph
         self.waters = Waters(self)            # names, samples, stepping stones, log jams
+        self.varieties = Varieties(self)      # local varieties and rare forms (sim/varieties.py)
 
         # Births and deaths since the renderer last looked (so it can fade them in and out),
         # and things (logs, markers) that appeared, changed or went away.
@@ -205,6 +207,7 @@ class World:
         self.SP_SOIL = col(lambda s: s.soil)
         self.SP_WATER = col(lambda s: s.water)
         self.SP_TEMP = col(lambda s: s.temp)
+        self.SP_HAS_FLOWER = col(lambda s: s.flower_color is not None).astype(bool)
         self.SP_RANGE = col(lambda s: s.temp_range)
         self.SP_HEIGHT = col(lambda s: s.height, np.int8)
         self.SP_SIZE = col(lambda s: s.size, np.int8)
@@ -321,6 +324,8 @@ class World:
         plant = Plant(species, x, y, life, vigor,
                       self.store, self.sp_index[species.key], self.day, age, genes)
         self.plants[plant.id] = plant
+        if hasattr(self, "varieties") and plant.slot < len(self.varieties.var):
+            self.varieties.var[plant.slot] = -1           # (a reused slot: not a variety until the next look)
         self.grid[y][x] = plant
         self._occ[y, x] = species.height
         self.counts[species.key] += 1
@@ -523,6 +528,8 @@ class World:
         self.seedbank.new_day(self.rng)
         self.census.record(self)
         self.waters.new_day(self.random)
+        if self.day % CHECK_EVERY == 0:
+            self.varieties.update()
         if self.day % (config.DAYS_PER_YEAR // 2) == 0:
             self._grow_fairy_rings()
         self._weather_events()

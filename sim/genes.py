@@ -11,27 +11,35 @@ so over generations the genes drift, and the world sorts out which drifts pay:
   size    - how big it grows (log scale: +0.2 = about 22% bigger). Big plants stand above the
             shade but put less into seeds.
   seeds   - how many seeds it sets (log scale). More seeds, but a shorter life.
-  hue     - flower (or berry) color, in degrees around the color wheel. Costs nothing and helps
-            nothing, so it just wanders: neighbors share a color, far-off groups drift apart.
+  hue     - flower (or berry) color, a few degrees around the color wheel: a little pinker or
+            deeper. Costs nothing and helps nothing, so it just wanders.
+  pale    - 0 or 1: a white-flowered (or pale-berried) form. Only ever appears as a sport, like
+            the rare white fireweed or white lupine you can find in real meadows.
 
-About one seed in a hundred is a "sport": one gene takes a big jump (a dwarf, a giant, a white
-or pink-flowered one among the purple). Most sports don't last; a few find a place that suits
-them and start a new line.
+Everything stays within what real plants of one species do (a few degrees of hardiness, a
+third taller or shorter), so what you learn about a species stays true of the real one.
+
+About one seed in a hundred is a "sport": one gene takes a big jump (much hardier, a dwarf, a
+white-flowered one). Most sports don't last; a few find a place that suits them and start a
+new line.
 
 The genes are all small numbers kept in one array per plant (PlantStore.genes), so the daily
 rules can use them for thousands of plants at once.
 """
 import numpy as np
 
-NAMES = ("temp", "water", "shade", "size", "seeds", "hue")
-TEMP, WATER, SHADE, SIZE, SEEDS, HUE = range(6)
+NAMES = ("temp", "water", "shade", "size", "seeds", "hue", "pale")
+TEMP, WATER, SHADE, SIZE, SEEDS, HUE, PALE = range(7)
 N = len(NAMES)
-STEP = np.array([0.5, 0.025, 0.025, 0.04, 0.05, 5.0], np.float32)       # typical change per generation
-LIMIT = np.array([8.0, 0.35, 0.35, 0.6, 0.8, 180.0], np.float32)       # how far from the wild type
-START = 3.0                     # starting plants vary this many steps around the wild type
+STEP = np.array([0.2, 0.01, 0.01, 0.015, 0.02, 1.5, 0.0], np.float32)    # typical change per generation
+LIMIT = np.array([4.0, 0.2, 0.2, 0.35, 0.4, 30.0, 1.0], np.float32)     # how far from the wild type
+LOW = -LIMIT.copy()
+LOW[PALE] = 0.0
+START = 2.5                     # starting plants vary this many steps around the wild type
 SPORT = 0.01                    # chance a seed is a "sport": one gene takes a big jump
-SPORT_JUMP = np.array([3.0, 0.15, 0.15, 0.3, 0.3, 120.0], np.float32)
-HUE_BIN = 20                    # degrees of hue drift per drawn color (keeps the art cache small)
+SPORT_JUMP = np.array([1.5, 0.08, 0.08, 0.15, 0.15, 15.0, 1.0], np.float32)
+HUE_BIN = 10                    # degrees of hue drift per drawn color (keeps the art cache small)
+WHITE = 100                     # the drawn color code of a white-flowered form
 
 
 def mutate(parents, rng):
@@ -41,19 +49,27 @@ def mutate(parents, rng):
     if len(sport):                                 # now and then an odd one: much bigger, a new color...
         gene = rng.integers(0, N, len(sport))
         child[sport, gene] += rng.choice((-1.0, 1.0), len(sport)).astype(np.float32) * SPORT_JUMP[gene]
-    child[:, :HUE] = np.clip(child[:, :HUE], -LIMIT[:HUE], LIMIT[:HUE])
-    child[:, HUE] = (child[:, HUE] + 180.0) % 360.0 - 180.0
-    return child
+    return np.clip(child, LOW, LIMIT)
 
 
 def wild(n, rng):
     """Genes for plants with no parent here (the starting plants, spores blowing in)."""
     g = rng.normal(0.0, 1.0, (n, N)).astype(np.float32) * STEP * START
-    return np.clip(g, -LIMIT, LIMIT)
+    return np.clip(g, LOW, LIMIT)
 
 
 def hue_bin(g):
-    return int(round(float(g[HUE]) / HUE_BIN)) % (360 // HUE_BIN)
+    """The drawn flower color: WHITE for a white form, else steps of HUE_BIN degrees (0 = usual)."""
+    if g[PALE] >= 0.5:
+        return WHITE
+    return int(round(float(g[HUE]) / HUE_BIN))
+
+
+def flower(color, code):
+    """A flower color as drawn for a color code from hue_bin."""
+    if code == WHITE:
+        return tuple(round(c * 0.2 + 236 * 0.8) for c in color)     # white, with a hint of the usual
+    return rotate_hue(color, code * HUE_BIN)
 
 
 def rotate_hue(color, degrees):
@@ -81,5 +97,6 @@ def describe(g, sp):
     rows.append(("Seeds", "usual" if abs(e - 1) < 0.05 else f"{100 * (e - 1):+.0f}%"))
     if sp.flower_color:
         hb = hue_bin(g)
-        rows.append(("Color", "usual" if hb == 0 else "a little off" if hb in (1, 17) else "unusual"))
+        rows.append(("Color", "white form" if hb == WHITE else "usual" if hb == 0 else
+                     "a slightly different shade"))
     return rows

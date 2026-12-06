@@ -671,18 +671,38 @@ Each ends with something you can run and look at.
 12. ✅ **Mutation** (Dec 2026, sim/genes.py): every plant carries six genes, each an offset
     from its species' wild type: **temp** (favorite temperature: lower = frost-hardy), **water**
     (lower = drought-hardy), **shade** (tolerance), **size** (bigger stands above the shade but
-    sets fewer seeds), **seeds** (more seeds, shorter life) and **hue** (flower/berry color:
-    no cost, no benefit, so it just wanders). A seed gets its parent's genes plus a small random
+    sets fewer seeds), **seeds** (more seeds, shorter life), **hue** (a slightly different
+    shade of flower, no cost or benefit) and **pale** (a white-flowered or pale-berried form,
+    only ever as a sport). **Kept realistic** (Dec 2026): every gene stays within what one real
+    species does (about ±4 °C hardiness, ±40% size, flower color only a few degrees off), so
+    what you learn about a species stays true of the real one. A seed gets its parent's genes plus a small random
     change; about 1 seed in 100 is a "sport" with one big jump (a giant, a dwarf, a new flower
     color). The genes feed straight into sprouting (temperature, moisture, light fit),
     shading out, drought, frost and seed setting, so the world does the selecting: after 15
     years the temp gene tracks local climate (correlation ~+0.4 to +0.5 with tile temperature:
     cold valleys and high slopes breed hardier plants). Seeds waiting in the soil carry the
-    average genes of what was left there (per 16x16 tiles). Flower colors are drawn in 20°
+    average genes of what was left there (per 16x16 tiles). Flower colors are drawn in 10°
     steps. The inspector (I, identified plants) lists how this one differs ("Cold: hardier
     (-2.1 °C)", "Size: +22%"). No measurable cost per sim day.
-13. **Species tracking**: detect new varieties, auto-name them, family tree view. New varieties
-    show up as unknown plants to discover.
+13. ✅ **Species tracking** (Dec 2026, sim/varieties.py): new varieties, named simply the way
+    field guides do (a plain word before the species name), and only the kinds of differences
+    real botanists name:
+    - *Local varieties (ecotypes):* every 30 days each species' genes are averaged per 16x16
+      patch. A patch counts when its plants have moved far enough together **in the direction
+      the place pushes them** (Alpine/Mountain only where it's colder than the species likes,
+      Lowland where warmer, Dryland on drier ground, Streamside on wetter, Woodland in shade,
+      Dwarf on poor or cold ground, Tall on rich). Recognized once it holds in 3+ patches with
+      40+ plants for two looks running, so chance drift in one family patch doesn't count.
+      In a 20-year test the first appeared around year 8, ~9 by year 20 (Lowland Bracken Fern,
+      Dryland Meadow Grass, Alpine Big Bluestem...), each spreading where it suits.
+    - *Forms:* a single white-flowered (or pale-berried) plant from a sport: a rare find, ~16
+      over 20 years, now and then spreading into a small white patch.
+    - *Discovering them:* a plant of a variety you haven't identified shows as "Unusual
+      Fireweed" ("something about this one isn't like the others"); sample it even though you
+      know the species, study it at the lab, and it's named. Its species page lists the
+      varieties you've found and how many more are out there; the inspector shows the variety
+      name and what sets it apart. ~2 ms a sim day.
+    - Later: the evolution graph (13b) on top of this; varieties of varieties.
 13b. **Evolution graph (idea, Dec 2026)**: an Obsidian-style graph view in the journal or lab:
     nodes you can pan, zoom and drag, joined by links, that settle into place with a gentle
     force layout. Each node is a stage in a lineage: the real starting species, then each

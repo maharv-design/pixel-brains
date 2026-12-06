@@ -8,6 +8,7 @@ rows or bars in describe(); the panel sizes itself.
 import pygame
 
 from sim.genes import describe as genes_describe
+from sim.varieties import NOTES as VARIETY_NOTES
 
 import config
 from sim.journal import REACH, distance, unknown_name
@@ -156,9 +157,20 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             footprint = "1 tile (stunted)"
         else:
             footprint = "1 tile"
+        title, lines = sp.name, []
+        var = world.varieties.of(plant)
+        if var is not None and journal is not None:
+            if journal.knows_variety(var.key):
+                title = var.name
+                import textwrap
+                lines = textwrap.wrap(VARIETY_NOTES[var.trait].capitalize() + ".", 40)
+            else:
+                title = f"Unusual {sp.name}"
+                lines = ["Something about this one isn't like the", "others. Sample it (E) to find out."]
         return {
-            "title": sp.name,
+            "title": title,
             "subtitle": f"{plant.stage.capitalize()}, {age_text(plant.age)}",
+            "lines": lines,
             "art": art,
             "bars": [
                 ("Life", plant.age / plant.lifespan, (120, 190, 90)),
