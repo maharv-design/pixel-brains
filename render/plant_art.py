@@ -139,7 +139,7 @@ DORMANT = (168, 148, 100)       # winter straw
 
 def seasonal(sp, leaf, look):
     """Leaf color (None = no leaves) and species data (flowers removed out of season) for a look."""
-    no_flowers = replace(sp, flower_color=None) if sp.form in ("flower", "bush", "cushion", "lily", "sedge", "grass", "emergent") else sp
+    no_flowers = replace(sp, flower_color=None) if sp.form in ("flower", "bush", "cushion", "lily", "sedge", "grass", "emergent", "cactus", "yucca") else sp
     if look == "bloom":
         return leaf, sp
     if look == "green" and sp.bloom == "autumn":
@@ -628,6 +628,8 @@ def draw_conifer(sp, stage, size, leaf, rng, grow=1.0):
     loses the cone shape: see _ponderosa."""
     if sp.crown == "ponderosa" and grow >= 0.75 and stage in ("mature", "old"):
         return _ponderosa(sp, stage, leaf, rng, grow)
+    if sp.crown == "windswept" and stage != "sprout":
+        return _windswept(sp, stage, leaf, rng, grow)
     if sp.crown == "spire":                     # spruce: slim, tall, many drooping tiers
         trunk, cone_h, r, tiers = round(1 + 3 * grow), round(8 + 40 * grow), 2 + 5 * grow, 3 + int(7 * grow)
     else:                                       # pine
@@ -668,6 +670,34 @@ def draw_conifer(sp, stage, size, leaf, rng, grow=1.0):
             x, y = cx + rng.randint(-int(r), int(r)), top + rng.randint(2, max(3, cone_h - 1))
             if art.upright.get_at((int(x), int(y))).a:
                 art.upright.set_at((int(x), int(y)), sp.flower_color)
+    return art
+
+
+def _windswept(sp, stage, leaf, rng, grow):
+    """A pine shaped by the salt wind off the sea: a short, crooked trunk leaning inland and flat,
+    flag-like tufts of needles streaming to one side, with a flattened top."""
+    g = max(0.35, min(grow, 1.4))
+    h = round(10 + 18 * g)                                    # trunk height
+    W, H = round(18 + 16 * g), h + 12 + TH
+    cx, cy = W // 2 - round(3 * g), H - TH // 2
+    art = Art(W, H, (cx, cy))
+    ground_shadow(art.flat, cx + 2, cy, round(4 + 4 * g), 2)
+    bark = sp.bark_color or BARK
+    x = float(cx)
+    tops = []
+    for i in range(h + 1):                                    # a crooked, leaning trunk
+        x += 0.18 + rng.uniform(-0.25, 0.3)
+        tw = 2 if g > 0.6 and i < h * 0.6 else 1
+        for j in range(tw):
+            put(art.upright, round(x) + j, cy - i, shade(bark, 0.8 if j else 1.0))
+        if i > h * 0.35 and i % 4 == 0:
+            tops.append((round(x), cy - i))
+    tops.append((round(x), cy - h))
+    for k, (tx, ty) in enumerate(tops):                       # tufts blown downwind (to the right)
+        frac = k / max(1, len(tops) - 1)
+        rx = (3 + 5 * g) * (1.1 - 0.4 * frac)
+        blob(art.upright, rng, tx + rx * 0.55, ty - 1, rx, 2.0 + 0.8 * g, leaf,
+             holes=0.12 if stage == "old" else 0.03)
     return art
 
 
@@ -1175,6 +1205,145 @@ def draw_marker(ribbon, direction):
     return art
 
 
+def _pad(surf, rng, cx, cy, rx, ry, color, tilt=0.0):
+    """One prickly-pear pad: a flat oval, lit from the left, with pale spine dots."""
+    for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+        for x in range(int(cx - rx) - 2, int(cx + rx) + 3):
+            dx, dy = x - cx - tilt * (cy - y), y - cy
+            d = (dx / rx) ** 2 + (dy / ry) ** 2
+            if d > 1:
+                continue
+            light = 1.12 - 0.28 * (dx / rx) - 0.1 * (dy / ry)
+            if d > 0.65:
+                light *= 0.84                                   # rim
+            put(surf, x, y, shade(color, light))
+    for _ in range(int(rx * ry * 0.45)):                        # areoles: little tufts of spines
+        a, r = rng.uniform(0, math.tau), rng.uniform(0, 0.8)
+        put(surf, cx + math.cos(a) * r * rx, cy + math.sin(a) * r * ry, shade(color, 1.45))
+
+
+def _ribbed(surf, x0, y0, w, h, color, top_round=True):
+    """An upright ribbed column (barrel or saguaro trunk): vertical ribs, lit from the left,
+    with a rounded top."""
+    for y in range(h):
+        for x in range(w):
+            if top_round and y < 2 and (x == 0 or x == w - 1) and w > 2:
+                continue
+            light = 1.18 - 0.42 * x / max(1, w - 1)
+            if x % 2 == 1:
+                light *= 0.88                                   # the grooves between ribs
+            put(surf, x0 + x, y0 + y, shade(color, light))
+
+
+def draw_cactus(sp, stage, size, leaf, rng):
+    """Cacti, by species.crown: "pads" (prickly pear: a clump of flat oval pads), "barrel" (a squat
+    ribbed ball), "column" (saguaro: a tall ribbed trunk with arms turned up). Flowers in bloom."""
+    style = sp.crown
+    color = leaf or sp.leaf_color
+    if style == "column":
+        tall = {"sprout": 3, "young": 10, "mature": 30, "old": 34}[stage]
+        H, W = tall + 10, TW + 6
+        cx, cy = W // 2, H - TH // 2
+        art = Art(W, H, (cx, cy))
+        ground_shadow(art.flat, cx, cy, 3, 1)
+        tw = 3 if stage in ("sprout", "young") else 5
+        top = cy - tall
+        _ribbed(art.upright, cx - tw // 2, top, tw, tall + 1, color)
+        tips = [(cx, top)]
+        if stage in ("mature", "old"):                          # arms: out, then up
+            for k in range(rng.choice((1, 2, 2, 3)) if stage == "mature" else 3):
+                side = (-1, 1)[k % 2]
+                at = cy - rng.randint(int(tall * 0.35), int(tall * 0.6))
+                reach = rng.randint(3, 4)
+                up = rng.randint(5, int(tall * 0.35))
+                ax = cx + side * (tw // 2 + 1)
+                for i in range(reach):                          # the elbow
+                    put(art.upright, ax + side * i, at, shade(color, 1.0 if side < 0 else 0.8))
+                    put(art.upright, ax + side * i, at - 1, shade(color, 1.1 if side < 0 else 0.85))
+                ex = ax + side * (reach - 1) - 1
+                _ribbed(art.upright, ex, at - up, 3, up, color)
+                tips.append((ex + 1, at - up))
+        if stage == "mature" and sp.flower_color:
+            for x, y in tips:
+                for dx in (-1, 0, 1):
+                    put(art.upright, x + dx, y - 1, sp.flower_color)
+                put(art.upright, x, y - 2, sp.flower_color)
+        return art
+    H = TH + 16
+    cx, cy = TW // 2, H - TH // 2
+    art = Art(TW, H, (cx, cy))
+    if style == "barrel":
+        r = {"sprout": 1, "young": 2, "mature": 4, "old": 4}[stage]
+        h = {"sprout": 2, "young": 4, "mature": 9, "old": 8}[stage]
+        ground_shadow(art.flat, cx, cy, r + 1, 1)
+        _ribbed(art.upright, cx - r, cy - h, 2 * r + 1, h + 1, color)
+        if stage == "mature" and sp.flower_color:               # a ring of flowers on top
+            for dx in range(-r + 1, r):
+                put(art.upright, cx + dx, cy - h - (1 if abs(dx) < r - 1 else 0), sp.flower_color)
+        return art
+    # pads
+    n = {"sprout": 1, "young": 3, "mature": 7, "old": 6}[stage]
+    rx, ry = (1.5, 2.0) if stage == "sprout" else (2.4, 3.2)
+    ground_shadow(art.flat, cx, cy, 5 if n > 2 else 3, 1)
+    spots = [(cx + rng.uniform(-1, 1), cy - ry)]
+    tops = []
+    for i in range(n):
+        if i == 0:
+            x, y = spots[0]
+        else:                                                   # a new pad on the edge of an older one
+            px, py = spots[rng.randrange(len(spots))]
+            a = rng.uniform(-2.4, -0.7)
+            x, y = px + math.cos(a) * rx * 1.5, py + math.sin(a) * ry * 1.4
+            x = max(rx + 1, min(TW - rx - 2, x))
+            y = max(ry + 1, y)
+        _pad(art.upright, rng, x, y, rx, ry, shade(color, rng.uniform(0.92, 1.06)), rng.uniform(-0.3, 0.3))
+        spots.append((x, y))
+        tops.append((x, y - ry))
+    if stage == "mature" and sp.flower_color:
+        for x, y in rng.sample(tops, min(3, len(tops))):
+            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1)):
+                put(art.upright, x + dx, y + dy, sp.flower_color)
+    return art
+
+
+def draw_yucca(sp, stage, size, leaf, rng):
+    """A yucca: a rosette of stiff, sword-like leaves (on a short shaggy trunk when old), and in
+    bloom a tall stalk hung with creamy bells."""
+    color = leaf or sp.leaf_color
+    H = TH + 30
+    cx, cy = TW // 2, H - TH // 2
+    art = Art(TW, H, (cx, cy))
+    if stage == "sprout":
+        for dx, dy in ((0, 0), (0, -1), (-1, -1), (1, -2)):
+            put(art.upright, cx + dx, cy + dy, shade(color, 1.1))
+        return art
+    trunk = {"young": 0, "mature": 3, "old": 6}[stage]
+    length = {"young": 4, "mature": 7, "old": 6}[stage]
+    ground_shadow(art.flat, cx, cy, 4, 1)
+    for i in range(trunk):                                      # dead leaves hanging as a skirt
+        for dx in (-1, 0, 1):
+            put(art.upright, cx + dx, cy - i, shade((150, 130, 92), 0.9 + 0.1 * dx))
+    base = cy - trunk
+    leaves = 14 if stage != "young" else 8
+    for k in range(leaves):
+        a = math.pi * (0.08 + 0.84 * k / (leaves - 1)) + rng.uniform(-0.08, 0.08)
+        l = length * rng.uniform(0.7, 1.0) * (0.75 + 0.35 * math.sin(a))
+        for i in range(int(l) + 1):
+            x, y = cx + math.cos(a) * i, base - math.sin(a) * i
+            put(art.upright, x, y, shade(color, 1.05 - 0.25 * (math.cos(a) > 0.3) + 0.15 * i / max(1, l)))
+    if stage == "mature" and sp.flower_color:                   # the flower stalk
+        top = base - length - 14
+        for y in range(top, base - 2):
+            put(art.upright, cx, y, shade((120, 110, 70), 1.0))
+        for y in range(top, top + 9):
+            for dx in (-1, 1):
+                if (y + dx) % 2 == 0:
+                    put(art.upright, cx + dx, y, shade(sp.flower_color, 1.0 - 0.1 * (dx > 0)))
+            put(art.upright, cx, y, sp.flower_color)
+    return art
+
+
 DRAWERS = {"grass": draw_grass, "flower": draw_flower, "bush": draw_bush, "tree": draw_tree,
            "conifer": draw_conifer, "reed": draw_reed, "fern": draw_fern, "cushion": draw_cushion,
-           "sedge": draw_sedge, "lily": draw_lily, "mushroom": draw_mushroom, "emergent": draw_emergent}
+           "sedge": draw_sedge, "lily": draw_lily, "mushroom": draw_mushroom, "emergent": draw_emergent,
+           "cactus": draw_cactus, "yucca": draw_yucca}

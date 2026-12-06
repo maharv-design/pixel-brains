@@ -90,7 +90,8 @@ class Life:
         water = has & (lake | river)
         yy, xx = np.mgrid[0:PAGE, 0:PAGE]
         pix = (yy + y0) * 65536 + (xx + x0)
-        ys, xs = np.nonzero(water & (hash01(pix, 21) < 0.1))
+        deep = iso.depth[row, col] > 1.5               # (open water: fewer, so a big sea isn't a blizzard)
+        ys, xs = np.nonzero(water & (hash01(pix, 21) < np.where(deep, 0.035, 0.1)))
         ty, tx = row[ys, xs] // SUB, col[ys, xs] // SUB
         is_river = river[ys, xs]
         h = hash01(pix[ys, xs], 22)
@@ -98,7 +99,8 @@ class Life:
                "phase": hash01(pix[ys, xs], 23),
                "speed": np.where(is_river, 0.5 + 0.4 * h, 0.12 + 0.18 * h).astype(np.float32),
                "freeze": iso.sample_temps()[row[ys, xs], col[ys, xs]].astype(np.float32),   # ice below -2 C
-               "is_river": is_river}
+               "is_river": is_river,
+               "wtile": (ty * iso.world.width + tx).astype(np.int32)}
         # Which way each river glint slides: downstream, on screen (not off the water).
         ddx, ddy = self._flow[0][ty, tx], self._flow[1][ty, tx]
         sx, sy = (ddx - ddy) * config.TILE_W / 2, (ddx + ddy) * config.TILE_H / 2
@@ -139,7 +141,7 @@ class Life:
             m, mf = len(pts["gx"]), len(pts["fx"])
             self._blocks[k], self._fblocks[k] = (n, n + m), (nf, nf + mf)
             n, nf = n + m, nf + mf
-        for name in ("gx", "gy", "phase", "speed", "freeze", "is_river", "fdx", "fdy", "fx", "fy", "ftile", "fphase"):
+        for name in ("gx", "gy", "phase", "speed", "freeze", "is_river", "wtile", "fdx", "fdy", "fx", "fy", "ftile", "fphase"):
             arrs = [pts[name] for pts in parts]
             setattr(self, name, np.concatenate(arrs) if arrs else np.zeros(0, np.float32))
 
@@ -240,6 +242,8 @@ class Life:
         sel = self._visible(src)
         if len(sel):
             sel = sel[self.freeze[sel] + snow_offset > -1.5]               # not on ice
+            wet = self.r.world.rivers.wet.ravel()
+            sel = sel[~self.is_river[sel] | (wet[self.wtile[sel]] > self.phase[sel] * 0.6 + 0.1)]   # nor dry beds
             t = (now * self.speed[sel] + self.phase[sel]) % 1.0
             flows = (self.fdx[sel] != 0) | (self.fdy[sel] != 0)
             lit = t < np.where(flows, 0.3, 0.1)              # river glints show longer, sliding along
@@ -382,7 +386,7 @@ class Life:
             return None
         for _ in range(4):
             k = int(sel[self.rng.randrange(len(sel))])
-            if self.freeze[k] + (self.r._snow_offset or 0.0) > -1.5 and (rivers or not self.is_river[k]):
+            if self.freeze[k] + (self.r._snow_offset or 0.0) > -1.5 and (rivers or not self.is_river[k])                     and (not self.is_river[k] or self.r.world.rivers.wet.ravel()[self.wtile[k]] > 0.3):
                 return int(self.gx[k]), int(self.gy[k])
         return None
 

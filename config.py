@@ -23,7 +23,7 @@ TERRAIN_FLATNESS = 1.3  # above 1 = more lowland and fewer peaks
 WATER_FRACTION = 0.12   # roughly how much of the map is lake
 RIVERS = 6              # per 128 x 128 tiles of map
 CRAGS = 0.12            # how much of the high country is crags with cliffs (0..1)
-WALLS = 0.06            # share of the map that's sheer rock walls (huge, unclimbable massifs)
+WALLS = 0.04            # share of the map that's sheer rock walls (huge massifs, in the mountains)
 WALL_RISE = 24          # how many levels the rock walls tower above the highest ground
 CONIFER_BELOW = 7.5     # degrees C: colder than this is conifer forest...
 ALPINE_BELOW = 1.5      # ...and colder than this is alpine (rock, snow, tough little plants)

@@ -22,6 +22,7 @@ SAMPLE_WORDS = {
     "grass": "a few blades and a seed head", "sedge": "a few blades", "flower": "a stem and a flower",
     "fern": "a frond", "reed": "a stalk", "cushion": "a pinch of the cushion",
     "lily": "a pad and a flower", "emergent": "a leaf and a stalk", "mushroom": "a mushroom",
+    "cactus": "a spine and a sliver of flesh (carefully)", "yucca": "the tip of a leaf",
 }
 # What an unidentified plant is called (just what you can see).
 UNKNOWN_NAMES = {
@@ -29,8 +30,10 @@ UNKNOWN_NAMES = {
     "grass": "Unknown grass", "sedge": "Unknown grass-like plant", "flower": "Unknown flower",
     "fern": "Unknown fern", "reed": "Unknown reed", "cushion": "Unknown cushion plant",
     "lily": "Unknown floating plant", "emergent": "Unknown water plant", "mushroom": "Unknown mushroom",
+    "cactus": "Unknown cactus", "yucca": "Unknown spiky plant",
 }
-CATEGORIES = ["Trees", "Shrubs", "Grasses & sedges", "Wildflowers & ferns", "Wetland & water", "Mushrooms"]
+CATEGORIES = ["Trees", "Shrubs", "Cacti & succulents", "Grasses & sedges", "Wildflowers & ferns",
+              "Wetland & water", "Mushrooms"]
 
 
 def category(sp):
@@ -40,6 +43,8 @@ def category(sp):
         return "Trees"
     if sp.form == "bush":
         return "Shrubs"
+    if sp.form in ("cactus", "yucca"):
+        return "Cacti & succulents"
     if sp.form in ("grass", "sedge"):
         return "Grasses & sedges"
     if sp.aquatic or sp.floating or sp.form == "reed":

@@ -59,6 +59,9 @@ class Species:
     # (and make them rot faster). Hosts are species keys, or "log".
     fungus: bool = False
     hosts: tuple = ()
+    # Salt spray near the sea: 0 = can't take it at all (most plants), up to 1 = lives right in
+    # the dunes. Plants with salt >= 0.6 are seaside specialists and only grow near the sea.
+    salt: float = 0.0
 
 
 SPECIES = {s.key: s for s in [
@@ -204,6 +207,51 @@ SPECIES = {s.key: s for s in [
             mature_age=30, lifespan=(300, 700), seed_chance=0.05, seeds=2, seed_range=2,
             soil=0.5, water=0.88, temp=8, temp_range=9, shade=0.4, leaf_color=(64, 120, 58),
             flower_color=(250, 206, 40), aquatic=True),
+    # --- the plains (rolling grassland east of the mountains, like eastern Montana) ---
+    # Western wheatgrass: Montana's state grass, blue-green, spreading by runners into a sod.
+    Species(key="wheatgrass", name="Western Wheatgrass", form="grass", size=1, height=1,
+            mature_age=35, lifespan=(400, 900), seed_chance=0.06, seeds=1, seed_range=2,
+            soil=0.45, water=0.28, temp=12, temp_range=10, shade=0.1, leaf_color=(122, 152, 138),
+            flower_color=(176, 170, 120), crown="round"),
+    Species(key="needlegrass", name="Needle-and-Thread", form="grass", size=1, height=1,
+            mature_age=40, lifespan=(400, 900), seed_chance=0.05, seeds=1, seed_range=3,
+            soil=0.3, water=0.2, temp=13, temp_range=10, shade=0.1, leaf_color=(168, 166, 108),
+            flower_color=(214, 206, 160), crown="plume"),
+    Species(key="junegrass", name="Prairie Junegrass", form="grass", size=1, height=1,
+            mature_age=30, lifespan=(300, 700), seed_chance=0.06, seeds=1, seed_range=2,
+            soil=0.35, water=0.25, temp=11, temp_range=11, shade=0.15, leaf_color=(138, 160, 100),
+            flower_color=(190, 186, 130), crown="bunch"),
+    Species(key="coneflower", name="Purple Coneflower", form="flower", size=1, height=2,
+            mature_age=60, lifespan=(500, 1200), seed_chance=0.015, seeds=1, seed_range=3,
+            soil=0.4, water=0.25, temp=14, temp_range=10, shade=0.1, leaf_color=(108, 128, 80),
+            flower_color=(196, 112, 172)),
+    # Plains prickly pear and soapweed yucca: the odd spiny clump on dry, gravelly knolls.
+    Species(key="pricklypear", name="Plains Prickly Pear", form="cactus", size=1, height=2,
+            mature_age=120, lifespan=(1500, 3000), seed_chance=0.004, seeds=1, seed_range=2,
+            soil=0.15, water=0.12, temp=12, temp_range=10, shade=0.05, leaf_color=(112, 146, 84),
+            flower_color=(240, 208, 70), crown="pads", leaves="evergreen"),
+    Species(key="yucca", name="Soapweed Yucca", form="yucca", size=1, height=3,
+            mature_age=300, lifespan=(3000, 6000), seed_chance=0.004, seeds=1, seed_range=3,
+            soil=0.2, water=0.15, temp=12, temp_range=10, shade=0.05, leaf_color=(122, 142, 98),
+            flower_color=(238, 232, 204), leaves="evergreen"),
+    # --- the coast (sand and salt spray) ---
+    Species(key="beachgrass", name="American Beachgrass", form="grass", size=1, height=1,
+            mature_age=40, lifespan=(300, 800), seed_chance=0.06, seeds=1, seed_range=3,
+            soil=0.05, water=0.3, temp=13, temp_range=12, shade=0.05, leaf_color=(158, 172, 106),
+            flower_color=(204, 190, 124), crown="tall", salt=1.0),
+    Species(key="beachpea", name="Beach Pea", form="flower", size=1, height=2,
+            mature_age=50, lifespan=(300, 900), seed_chance=0.04, seeds=1, seed_range=3,
+            soil=0.1, water=0.35, temp=13, temp_range=12, shade=0.1, leaf_color=(102, 142, 92),
+            flower_color=(172, 104, 194), salt=0.9),
+    Species(key="searose", name="Beach Rose", form="bush", size=1, height=3,
+            mature_age=120, lifespan=(1200, 2500), seed_chance=0.02, seeds=1, seed_range=4,
+            soil=0.15, water=0.4, temp=12, temp_range=11, shade=0.15, leaf_color=(76, 126, 66),
+            flower_color=(228, 96, 152), crown="arching", leaves="deciduous", fall_color=(204, 152, 60),
+            salt=0.8),
+    Species(key="shorepine", name="Shore Pine", form="conifer", size=1, height=5,
+            mature_age=300, lifespan=(1500, 3500), seed_chance=0.014, seeds=1, seed_range=4,
+            soil=0.15, water=0.45, temp=11, temp_range=8, shade=0.25, leaf_color=(54, 98, 64),
+            bark_color=(116, 84, 58), crown="windswept", leaves="evergreen", salt=0.6),
     # --- mushrooms (the fungus lives for years underground; you only see it in autumn) ---
     Species(key="amanita", name="Fly Agaric", form="mushroom", size=1, height=1,
             mature_age=60, lifespan=(1500, 4000), seed_chance=0.012, seeds=1, seed_range=5,

@@ -76,4 +76,26 @@ NOTES = {
                  "flowers in the shade.",
     "bluejoint": "A tall grass of wet meadows and marsh edges, with soft purplish plumes.",
     "hairgrass": "Dense tufts with airy, silvery seed heads, in cold meadows high up.",
+    "pricklypear": "Flat, jointed pads covered in spines; each pad can root and start a new "
+                   "plant. Big yellow flowers in early summer. On the northern plains it hides "
+                   "low in the grass on dry knolls, and lies flat and shriveled through winter.",
+    "yucca": "A rosette of stiff, sword-shaped leaves that sends up a tall stalk of creamy "
+             "bells. Each kind of yucca is pollinated by its own tiny moth, and neither can "
+             "live without the other. Plains people made soap from its roots.",
+    "wheatgrass": "Montana's state grass: blue-green, tough, spreading by runners into a sod "
+                  "that holds the prairie together through drought and grazing.",
+    "needlegrass": "Its seeds have long, twisting tails that curl and uncurl as the air dries "
+                   "and dampens, drilling the seed into the soil all by itself.",
+    "junegrass": "A small, early grass of the prairie, with neat spikes that shine silver in "
+                 "June and are done by midsummer.",
+    "coneflower": "Drooping purple petals around a spiny, coppery cone. Its deep taproot reaches "
+                  "water long after the grass has dried. Used as a medicine for centuries.",
+    "beachgrass": "The dune builder. Wind-blown sand piles up around it and it grows up "
+                  "through the sand, so the dunes rise around it and its roots hold them in place.",
+    "beachpea": "A low, creeping pea of beaches and dunes, with purple flowers. Its seeds stay "
+                "alive for years floating in salt water, so it spreads along coasts by sea.",
+    "searose": "A thorny rose of the dunes and shores that shrugs off salt spray. Pink flowers "
+               "all summer, then big red hips.",
+    "shorepine": "A scrubby, twisted pine of windy coasts, shaped by the salt wind. Inland the "
+                 "same species grows tall and straight as the lodgepole pine.",
 }

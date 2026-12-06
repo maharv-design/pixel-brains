@@ -30,8 +30,21 @@ LAND, LAKE, RIVER = 0, 1, 2
 
 # Biomes, in order. Plants have favorite temperatures, moisture and soil, so each biome ends up
 # with its own plants; the biome itself is mostly a name and a ground color.
-MEADOW, FOREST, WETLAND, SCRUB, CONIFER, ALPINE, WALL = range(7)
-BIOME_NAMES = ["Meadow", "Broadleaf forest", "Wetland", "Dry scrub", "Conifer forest", "Alpine", "Rock wall"]
+MEADOW, FOREST, WETLAND, SCRUB, CONIFER, ALPINE, WALL, PRAIRIE, DUNES = range(9)
+BIOME_NAMES = ["Meadow", "Broadleaf forest", "Wetland", "Dry scrub", "Conifer forest", "Alpine", "Rock wall",
+               "Prairie", "Dunes"]
+# The big regions, laid out across the map like a walk inland from the Pacific Northwest coast to
+# Montana: the sea, the coast (dunes, salt spray), the heartland (forests, meadows, lakes: about
+# half the map, where most of the life is and the lab stands), a mountain range, and beyond it
+# the plains in the mountains' rain shadow (rolling grassland).
+SEA, COAST, HEARTLAND, MOUNTAINS, PLAINS = range(5)
+REGION_NAMES = ["The sea", "The coast", "The heartland", "The mountains", "The plains"]
+REGION_EDGES = (0.06, 0.15, 0.62, 0.82)      # where each region ends, from the sea side (0..1 across)
+
+
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def value_noise(rng, height, width, cell):
@@ -99,27 +112,52 @@ class Terrain:
         self.width, self.height = width, height
         levels = config.TERRAIN_LEVELS
 
-        # 1-2. Height -> whole levels. Broad octaves (sized to the map) make mountain ranges and
-        # wide valleys; the small ones make the hills and bumps on them.
         big = max(width, height)
         self._big = tuple(c for c in (big // 3, big // 6, 48) if c > 24)
+
+        # 0. Regions. "across" runs 0..1 from the sea's edge of the map to the far edge, with
+        # wavy borders, and the regions are bands along it. Which edge the sea is on is random.
+        yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+        u = [xx / (width - 1), 1 - xx / (width - 1), yy / (height - 1), 1 - yy / (height - 1)][int(rng.integers(4))]
+        wobble = fractal_noise(rng, height, width, cells=(max(32, big // 3), max(24, big // 8), 16), weights=(1.0, 0.45, 0.15))
+        u = u + (wobble - 0.5) * 0.16 * np.clip(u / 0.12, 0.25, 1) if big > 200 else u   # (straighter shore)
+        self.across = u.astype(np.float32)
+        self.region = np.searchsorted(np.array(REGION_EDGES), self.across).astype(np.int8)
+        mountains = smoothstep(0.59, 0.66, u) * (1 - smoothstep(0.78, 0.85, u))
+        self.plainsness = smoothstep(0.79, 0.87, u)
+        self.coastness = 1 - smoothstep(0.12, 0.20, u)
+
+        # 1-2. Height -> whole levels: a profile across the regions (sea floor, a low coastal
+        # plain, rolling heartland, a high range, rolling plains), plus noise that's gentle at
+        # the coast and on the plains and wild in the mountains (peaks, and passes between them).
         cells = self._big + (24, 12, 6, 3)
         weights = (1.0, 0.55, 0.3)[:len(self._big)] + (0.28, 0.13, 0.05, 0.02)
-        raw = fractal_noise(rng, height, width, cells, weights) ** config.TERRAIN_FLATNESS
+        noise = fractal_noise(rng, height, width, cells, weights)
+        if big > 200:
+            pts = [0.0, 0.045, 0.08, 0.15, 0.30, 0.45, 0.58, 0.65, 0.72, 0.79, 0.85, 0.92, 1.0]
+            profile = np.interp(u, pts, [0.0, 0.02, 0.15, 0.22, 0.25, 0.29, 0.36, 0.70, 0.96, 0.70, 0.40, 0.33, 0.31])
+            amp = np.interp(u, [0.0, 0.12, 0.25, 0.58, 0.66, 0.72, 0.80, 0.90], [0.3, 0.35, 0.62, 0.7, 0.95, 1.0, 0.8, 0.4])
+            raw = np.clip(profile + (noise - 0.5) * amp * 0.6, 0, 1)
+        else:                                         # (small test maps: just the noise)
+            raw = noise ** config.TERRAIN_FLATNESS
         h = np.minimum((raw * (levels + 1)).astype(int), levels)
-        # Crags: rocky patches high up where the ground steps down in tall terraces, 3 levels at a
-        # time (cliffs you can't climb: find a way around, or a pass through).
+        # Crags: rocky patches high in the mountains where the ground steps down in tall terraces,
+        # 3 levels at a time (cliffs you can't climb: find a way around, or a pass through).
         crag_noise = fractal_noise(rng, height, width, cells=(20, 9, 4), weights=(1.0, 0.5, 0.25))
-        rugged = np.clip((h / levels - 0.35) / 0.4, 0, 1.4)              # more of it higher up
+        rugged = np.clip((h / levels - 0.35) / 0.4, 0, 1.4) * (mountains if big > 200 else 1)
         self.crag = crag_noise > 1 - config.CRAGS * rugged
         h = np.where(self.crag, (h // 3) * 3 + 2, h)
         h = np.minimum(h, levels)
 
-        # 3. Lakes: pick the water level so about WATER_FRACTION of the map is underwater.
-        self.water_level = min(range(levels + 1), key=lambda lv: abs((h <= lv).mean() - config.WATER_FRACTION))
+        # 3. Lakes and the sea: everything at or below the water level.
+        if big > 200:
+            self.water_level = max(1, round(levels * 0.1))
+        else:
+            self.water_level = min(range(levels + 1), key=lambda lv: abs((h <= lv).mean() - config.WATER_FRACTION))
 
         # 4. Rivers (more on a bigger map): each runs from high ground down the way water would
-        # spill to a lake or off the map, cutting its bed into the ground (a gorge through crags).
+        # spill to a lake, the sea or off the map, cutting its bed into the ground (a gorge
+        # through crags). A couple of them run out east across the plains.
         river = self._carve_rivers(h, rng, round(config.RIVERS * math.sqrt(width * height) / 128))
 
         # Then no step steeper than 1 level (3 in crags): valleys open out around the rivers.
@@ -137,25 +175,40 @@ class Terrain:
         self.is_water = water
         # Water depth in levels: 0 on land, 1 for rivers and lake shallows, more out in the lake.
         self.depth = np.where(self.kind == LAKE, self.water_level - self.elevation + 1, water.astype(int))
+        # The sea: the water joined to the sea's edge of the map. Salt spray on the land near it.
+        self.sea = self._sea()
+        self.sea_dist = self._distance_to(self.sea) if self.sea.any() else np.full((height, width), 999.0)
+        self.salt = np.where(water, 0.0, np.clip(1 - (self.sea_dist - 1) / 16, 0, 1)).astype(np.float32)
 
         # 5. Moisture: wetter near water and low down, plus broad wet and dry country (where the
         # rain falls), so a big map has marshy basins and dry uplands, not just wet shores.
         dist = self._water_dist
         low = 1 - self.elevation / levels
         broad = fractal_noise(rng, height, width, self._big + (24, 8), (1.0, 0.6, 0.4)[:len(self._big)] + (0.3, 0.1))
-        moist = (np.exp(-dist / 6.0) * 0.55 + low * 0.2 + (broad - 0.5) * 0.7 + 0.2
-                 + (fractal_noise(rng, height, width) - 0.5) * 0.15)
+        moist = (np.exp(-dist / 6.0) * 0.55 + low * 0.2 + (broad - 0.5) * 0.5 + 0.2
+                 + (fractal_noise(rng, height, width) - 0.5) * 0.15
+                 + 0.1 * self.coastness                                   # sea air
+                 + 0.07 * (1 - smoothstep(0.55, 0.66, self.across))         # the wet northwest side
+                 + 0.1 * smoothstep(0.5, 0.7, self.across) * (1 - self.plainsness)  # rain on the slopes
+                 - 0.08 * self.plainsness)                                 # the rain shadow: semi-dry
         self.moisture = np.clip(np.where(water, 1.0, moist), 0, 1)
 
         # 6. Temperature in degrees C: colder higher up (the peaks are always about -4 C).
         lapse = 26.4 / levels
-        self.temperature = 22.0 - lapse * self.elevation + (fractal_noise(rng, height, width) - 0.5) * 2
+        self.temperature = (22.0 - lapse * self.elevation + (fractal_noise(rng, height, width) - 0.5) * 2
+                            + 1.5 * self.plainsness - 1.0 * self.coastness)
 
         # 7. Soil fertility.
         self.beach = (~water) & (self.elevation <= self.water_level + 1) & self._near(self.kind == LAKE)
         rich = fractal_noise(rng, height, width, self._big + (24, 6), (1.0, 0.5, 0.3)[:len(self._big)] + (0.4, 0.15))
         soil = (0.55 * rich + 0.35 * self.moisture - 0.3 * (self.elevation / levels) + 0.2)
         soil = np.where(self.beach, soil * 0.4, soil)
+        dune_noise = fractal_noise(rng, height, width, cells=(16, 6), weights=(1.0, 0.4))
+        fresh = water & ~self.sea
+        near_fresh = _grow(fresh, 2) if fresh.any() else np.zeros_like(fresh)
+        self.dunes = (~water) & (self.sea_dist <= 8 + 22 * dune_noise) & (self.coastness > 0.5) & ~near_fresh
+        soil = np.where(self.dunes, soil * 0.35, soil)                    # sand
+        soil = soil + 0.1 * self.plainsness                                # deep prairie soil
         self.fertility = np.clip(np.where(water | self.wall, 0.0, soil), 0, 1)
 
         # 8. Biomes: cold beats everything (high up), then wet, then dry, then rich vs. ordinary.
@@ -164,6 +217,8 @@ class Terrain:
         biome = np.where((moist > 0.45) & (fert > 0.45), FOREST, biome)
         biome = np.where((moist < 0.3) | (fert < 0.17), SCRUB, biome)
         biome = np.where(moist > 0.68, WETLAND, biome)
+        biome = np.where((self.plainsness > 0.5) & (moist < 0.45) & (temp > 8), PRAIRIE, biome)
+        biome = np.where(self.dunes, DUNES, biome)
         biome = np.where(temp < config.CONIFER_BELOW, CONIFER, biome)
         biome = np.where(temp < config.ALPINE_BELOW, ALPINE, biome)
         biome = np.where(self.wall, WALL, biome)
@@ -174,7 +229,7 @@ class Terrain:
         odds = (config.BOULDERS * (0.2 + 1.8 * (self.elevation / levels) + 0.4 * (1 - moist))
                 * np.clip((clump - 0.45) * 4, 0, 1))
         odds = odds + 0.3 * np.clip(1 - (self.wall_dist - 1) / 3, 0, 1)   # rockfall at the walls' foot
-        self.rocks = (~water) & ~self.beach & ~self.wall & (rng.random((height, width)) < odds)
+        self.rocks = (~water) & ~self.beach & ~self.dunes & ~self.wall & (rng.random((height, width)) < odds)
 
         # 10. Smooth heights (in levels, at tile centers). The walls are left out of the blending
         # (as if the land ran on under them), so the ground at their foot doesn't ramp up: they
@@ -232,6 +287,25 @@ class Terrain:
             return False
         return abs(int(self.elevation[y1, x1]) - int(self.elevation[y0, x0])) < 2
 
+    def _sea(self):
+        """Lake tiles joined (through water) to the sea's edge of the map."""
+        h, w = self.kind.shape
+        lake = self.kind == LAKE
+        sea = np.zeros((h, w), bool)
+        if max(h, w) <= 200:
+            return sea
+        start = lake & (self.across < 0.04)
+        stack = [(int(x), int(y)) for y, x in np.argwhere(start)]
+        for x, y in stack:
+            sea[y, x] = True
+        while stack:
+            x, y = stack.pop()
+            for nx, ny in neighbors4(x, y, w, h):
+                if lake[ny, nx] and not sea[ny, nx]:
+                    sea[ny, nx] = True
+                    stack.append((nx, ny))
+        return sea
+
     def _rock_walls(self, rng):
         """Where the rock walls stand: big blobs from broad noise, favoring high ground, kept a
         few tiles back from water, with ragged bits and specks trimmed off."""
@@ -243,6 +317,8 @@ class Terrain:
                              weights=(1.0, 0.5, 0.2, 0.08))
         score = blob + 1.3 * self.elevation / config.TERRAIN_LEVELS     # mostly in the high country
         free = (self.kind == LAND) & (self._water_dist > 3)
+        if big > 200:                                 # only in the mountains
+            free &= (self.across > 0.6) & (self.across < 0.84)
         if not free.any():
             return np.zeros((h, w), bool)
         share = min(0.95, config.WALLS * h * w / free.sum())
@@ -267,7 +343,7 @@ class Terrain:
                 wall[list(ys), list(xs)] = False
         return wall
 
-    def _carve_rivers(self, h, rng, count):
+    def _carve_rivers(self, h, rng, count, sources_ok=None):
         """Rivers, carved into the heights h (changed in place). Returns where they run.
 
         Every tile is given the way its water would spill out ("priority flood": grow outward
@@ -301,11 +377,15 @@ class Terrain:
                 heapq.heappush(heap, (max(lv, int(flat[j])), int(rng.integers(1 << 30)), j))
         river = np.zeros(H * W, bool)
         lake_flat = lake.ravel()
-        high = np.flatnonzero(((h >= config.TERRAIN_LEVELS * 0.55) & ~lake).ravel())
+        ok = (h >= config.TERRAIN_LEVELS * 0.55) & ~lake
+        if sources_ok is not None:
+            ok &= sources_ok
+        high = np.flatnonzero(ok.ravel())
         if not len(high):
             return river.reshape(H, W)
         sources = rng.choice(high, size=min(count * 6, len(high)), replace=False)
-        made = 0
+        made, plains_rivers = 0, 0
+        across = getattr(self, "across", None)
         for src in sources:
             if made >= count:
                 break
@@ -319,6 +399,10 @@ class Terrain:
                 i = int(parent[i])
             if len(path) < 25:
                 continue
+            if across is not None and (across.ravel()[path] > 0.84).sum() > 15:
+                if plains_rivers >= 2:
+                    continue                                 # two rivers out across the plains at most
+                plains_rivers += 1
             bed = int(flat[path[0]])
             floor = self.water_level + 1
             for k in path:
@@ -402,16 +486,19 @@ class Terrain:
 
     def biome_name(self, tx, ty):
         if self.kind[ty, tx] != LAND:
-            return "Water"
+            return "Sea" if self.sea[ty, tx] else "Water"
         return BIOME_NAMES[self.biome[ty, tx]]
 
     def kind_name(self, tx, ty):
         k = self.kind[ty, tx]
         if k == LAKE:
             depth = self.water_level - self.elevation[ty, tx] + 1
+            if self.sea[ty, tx]:
+                return "Sea (shallows)" if depth <= 1 else "Sea"
             return "Lake (shallow)" if depth <= 1 else "Lake (deep)"
         if k == RIVER:
-            return "River"
+            rivers = getattr(self, "rivers", None)      # (set by the world: how full it is today)
+            return (rivers.flow_name(tx, ty) if rivers is not None else None) or "River"
         if self.beach[ty, tx]:
             return "Beach"
         if self.elevation[ty, tx] >= config.TERRAIN_LEVELS - 2:

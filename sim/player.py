@@ -80,8 +80,8 @@ class Player:
         if (tx, ty) != self.breadcrumbs[-1]:
             self.breadcrumbs.append((tx, ty))
             del self.breadcrumbs[:-400]
-        target_z = world.terrain.surface_height(self.x, self.y) - (0.3 if world.terrain.depth[ty, tx] > 0
-                                                                    else 0.12 if world.floods.flooded[ty, tx] else 0)
+        wade = 0.3 * min(1.0, 2 * float(world.rivers.wet[ty, tx])) if world.terrain.depth[ty, tx] > 0 else 0.0
+        target_z = world.terrain.surface_height(self.x, self.y) - (wade or (0.12 if world.floods.flooded[ty, tx] else 0))
         self.z += (target_z - self.z) * (1 - math.exp(-25 * dt))
 
         self.moving = speed > 6

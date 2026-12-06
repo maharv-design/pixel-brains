@@ -186,6 +186,11 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
         elif t.is_water[ty, tx]:
             title = t.kind_name(tx, ty)
             subtitle = "Shallow: wade, reeds can grow" if t.depth[ty, tx] <= 1 else "Too deep to wade"
+            fill = float(world.rivers.wet[ty, tx])
+            if fill <= 0:
+                subtitle = "Dried up: a thin winter's snow, or a dry spell. It will run again"
+            elif fill < 0.5:
+                subtitle = "Running low: a trickle between gravel bars"
             if cond:
                 title, subtitle = "Ford", "The trail wades across here"
         else:

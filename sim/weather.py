@@ -13,6 +13,9 @@
   Wind        - a strength (0 calm .. 1 gale) and a direction for the day. Mostly from the west
                 (the -x side of the map), calm in fog, breezy with fronts, strong in storms.
                 Plants sway with it on screen, and wildfires run with it.
+  Snowy & thin winters - each winter gets its own "snow luck" too, so some winters pile deep
+                snow on the mountains and some leave them nearly bare (rivers.py turns that into
+                how much the snow-fed rivers carry next summer).
   Floods      - recent rain (and snowmelt in spring) fills the rivers and lakes; after a wet
                 spell they rise over their banks for a few days (`flood`, in levels), then go
                 back down. World.py decides what gets wet.
@@ -51,6 +54,8 @@ class Climate:
         self.anomaly = 0.0               # today's temperature difference from normal, deg C
         self.wetness = 0.0               # -0.3 (drought) .. +0.2 (soaked), added to moisture
         self.rain_luck = 0.0             # this year's: below 0 = dry year, above 0 = wet year
+        self.snow_luck = 0.0             # this winter's: below 0 = little snow, above 0 = snowy
+        self.melt_in = 0.0               # snowmelt reaching the rivers (set daily by rivers.py)
         self.day = 0
         self.log = []                    # notable things that happened, (day, text), newest last
         self.wind = 0.2                  # 0 calm .. 1 gale
@@ -98,6 +103,13 @@ class Climate:
                 self.note("A dry year begins")
             elif self.rain_luck > 0.3:
                 self.note("A wet year begins")
+        if day % config.DAYS_PER_YEAR == config.DAYS_PER_YEAR // 2:      # the cold half starts
+            self.snow_luck = max(-0.8, min(0.8, rng.gauss(0, 0.35)))
+        if day % config.DAYS_PER_YEAR == int(config.DAYS_PER_YEAR * 0.9):  # late winter: how did it go?
+            if self.snow_luck < -0.3:
+                self.note("Little snow this winter: the rivers may run low this summer")
+            elif self.snow_luck > 0.3:
+                self.note("Deep snow in the mountains this winter")
 
         # Temperature anomaly wanders: mostly follows yesterday, plus a random nudge.
         self.anomaly = self.anomaly * 0.8 + rng.gauss(0, 1.3)
@@ -107,14 +119,17 @@ class Climate:
         # Dry years shift the odds away from rain and storms.
         if rng.random() > PERSIST:
             odds = list(SEASON_ODDS[self.season()])
-            odds[RAIN] *= 1 + self.rain_luck
-            odds[STORM] *= 1 + self.rain_luck
-            odds[CLEAR] *= 1 - self.rain_luck * 0.5
+            luck = self.luck()
+            odds[RAIN] *= 1 + luck
+            odds[STORM] *= 1 + luck
+            odds[CLEAR] *= 1 - luck * 0.5
             self.weather = rng.choices(range(5), weights=odds)[0]
         # A storm in a dry, warm spell is often a *dry* thunderstorm: lightning, hardly any rain.
         self.dry_storm = (self.weather == STORM and self.wetness < -0.05
                           and self.season() in ("Spring", "Summer", "Autumn") and rng.random() < 0.7)
         self.rain_today = RAIN_AMOUNT[self.weather] * (0.15 if self.dry_storm else 1.0)
+        if self.seasonal_offset(day + 0.5) < 0:                  # snow season: storms bring more or less
+            self.rain_today *= 1 + 0.6 * self.snow_luck
         if self.weather == STORM and (yesterday != STORM or self.dry_storm):
             self.note("A dry thunderstorm: lightning, but hardly any rain" if self.dry_storm else "A storm rolls in")
 
@@ -129,10 +144,8 @@ class Climate:
         self.wind_dir = PREVAILING + max(-1.4, min(1.4, rng.gauss(0, 0.6)))
 
         # Runoff and floods: rain runs off into the rivers; in spring the snow melts too.
-        p = self.phase(day + 0.5)
-        melt = 0.45 if 0.03 < p < 0.2 else 0.0
         soak = 1.6 if self.wetness > 0.1 else 1.0                 # soaked ground can't take any more
-        self.runoff = self.runoff * RUNOFF_KEEP + (self.rain_today * soak + melt) * (1 + self.rain_luck)
+        self.runoff = self.runoff * RUNOFF_KEEP + self.rain_today * soak * (1 + self.rain_luck) + self.melt_in
         was_flood = self.flood
         target = max(0.0, min(2.0, (self.runoff - FLOOD_START) / FLOOD_SCALE))
         self.flood = target if target > self.flood else self.flood * 0.6 + target * 0.4   # rises fast, falls slowly
@@ -147,6 +160,19 @@ class Climate:
             self.note("Drought: the ground is drying out")
         elif was_drought and not self.drought:
             self.note("The drought breaks")
+
+    def luck(self, time=None):
+        """Wet or dry luck right now: the winter's snow luck in the cold half of the year,
+        the year's rain luck otherwise."""
+        t = self.day + 0.5 if time is None else time
+        return self.snow_luck if self.seasonal_offset(t) < 0 else self.rain_luck
+
+    def snow_bias(self, time):
+        """Degrees to shift the drawn snowline by: a snowy winter's snow lies lower and lasts
+        longer into spring, a thin one's barely reaches below the peaks."""
+        p = self.phase(time)
+        w = min(1.0, max(0.0, (p - 0.5) / 0.1)) if p >= 0.5 else min(1.0, max(0.0, (0.25 - p) / 0.1))
+        return -3.0 * self.snow_luck * w
 
     def note(self, text):
         self.log.append((self.day, text))

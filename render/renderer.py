@@ -167,6 +167,7 @@ class Renderer:
         self.fire_fx = FireFx(self)
         # Per block: [surface, what it shows (a key), anything to show]
         self._snow_pages, self._scorch_pages, self._flood_pages = {}, {}, {}
+        self._bed_pages, self._bed_key, self._bed_dry = {}, None, None
         self._scorch_key = None      # what the burn scars show (fires changed, day) and when built
         self._scorch_char = None
         self._scorch_any = False
@@ -316,7 +317,7 @@ class Renderer:
             for b in gone:
                 self.loaded.discard(b)
                 self.dirty.discard(b)
-                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages):
+                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages, self._bed_pages):
                     layer.pop(b, None)
                 self.shadows.forget(b)
             if gone:
@@ -838,6 +839,7 @@ class Renderer:
         blocks = self.blocks_in(src)
         pos = {b: (b[0] * BLOCK - ix, b[1] * BLOCK - iy) for b in blocks}
         canvas.fblits([(self.flat[b], pos[b]) for b in blocks if b in self.flat])
+        self._draw_riverbeds(canvas, blocks, pos)
         sway_flats, sway_uprights = self._sway_draws(src)
         if sway_flats:
             canvas.fblits(sway_flats)
@@ -867,7 +869,7 @@ class Renderer:
         snowline glides instead of jumping at midnight), and the blocks are repainted at most a few
         times a second, only when the snowline has moved by half a degree."""
         c = self.world.climate
-        target = c.seasonal_offset(self.world.time) + c.anomaly
+        target = c.seasonal_offset(self.world.time) + c.anomaly + c.snow_bias(self.world.time)
         if self._snow_offset is None:
             self._snow_offset = target
         self._snow_offset += (target - self._snow_offset) * (1 - math.exp(-dt / 3))
@@ -908,6 +910,24 @@ class Renderer:
             if pg[1] != self._scorch_key:
                 pg[2] = self.iso.paint_tile_page(b, pg[0], self._scorch_char, (38, 32, 28), 205, patchy=0.35)
                 pg[1] = self._scorch_key
+            if pg[2]:
+                canvas.blit(pg[0], pos[b])
+
+    def _draw_riverbeds(self, canvas, blocks, pos):
+        """Gravel bars and dry beds where the rivers have shrunk (sim/rivers.py). Repainted
+        (the blocks in view) when the water has visibly changed."""
+        rivers = self.world.rivers
+        if rivers.version != self._bed_key:
+            self._bed_key = rivers.version
+            dry = rivers.bed_dryness()
+            self._bed_dry = dry if (dry > 0.02).any() else None
+        if self._bed_dry is None:
+            return
+        for b in blocks:
+            pg = self._page(self._bed_pages, b)
+            if pg[1] != self._bed_key:
+                pg[2] = self.iso.paint_riverbed(b, pg[0], self._bed_dry)
+                pg[1] = self._bed_key
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 

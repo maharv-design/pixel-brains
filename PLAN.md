@@ -413,7 +413,7 @@ Each ends with something you can run and look at.
    burn scars fade over ~1.5 years; new fire follower **fireweed**; flames, smoke, embers, night
    glow in render/fire_fx.py) and **floods** (sim/flood.py: runoff and spring snowmelt lift the
    rivers and lakes over low banks for a few days, drowning dry-ground plants, leaving rich silt,
-   floating logs away; wadeable floodwater layer). About one fire every 2-5 years, a flood
+   floating logs away; wadeable floodwater layer; since 6h the melt comes from the real snowpack). About one fire every 2-5 years, a flood
    every year or two.
    Dec 2026, part 3: new tree shapes (oak: a lumpy cloud crown; maple: a dense oval; grown pines
    open into tall orange-barked ponderosas with tufted crowns; spruce: ragged tiers to a spire).
@@ -435,7 +435,11 @@ Each ends with something you can run and look at.
    (bare, wide, signposts at forks that name where each branch goes, fallen trees cleared within
    weeks). Farther out it's **rough** (narrower, grass on it, trees that fall beside it land
    across it and rot for 2-5 years: walk around; about one every 60-80 trail tiles). Above the treeline and in the dry hills it
-   fades to a **faint trail with cairns**. Walking is quicker on trails. **F** leaves a numbered,
+   fades to a **faint trail with cairns**. **No dead ends** (Dec 2026): from each destination
+   the trail carries on and comes back a different way (swinging out wide rather than doubling
+   back beside itself) until it meets another trail, so the network is loops with forks, and
+   wherever you find a trail, either way along it leads back to the lab in the end (trails off
+   the map's edge stay open-ended). Walking is quicker on trails. **F** leaves a numbered,
    colored ribbon marker with a pebble arrow pointing back the way you came (from your recent
    footsteps); F again picks it up. No minimap, on purpose: finding your way back is the game.
    Trails, the lab and logs are fixed for now; later: trails you wear in yourself, trails that
@@ -463,19 +467,49 @@ Each ends with something you can run and look at.
    rivers cut gorges through and shores stay open, so there are ways around. Anything behind
    a wall is hidden completely; if you walk behind one, you show as a pale silhouette.
    (First try had the faces fade to black, like the world went on out of sight: too unreal.)
-6f. **Big, harsh regions** (idea, not started): biomes are still small next to the character
-   (a few screens at most) and too alike. Plan: split the map into a few big **regions**, each
-   several screens across with a strong character, blending over a wide band so crossing
-   from one to the next feels like a journey. The local biomes still vary inside each region.
-   - **Coast**: a real sea along one edge of the map; wide sand beaches, dunes with dune
-     grass, salt marsh, driftwood, steady wind.
-   - **Desert**: a hot, dry basin in the rain shadow behind the mountains; sand and pale rock,
-     cacti, yucca, creosote; wildflowers that bloom only after the rare rain; dry washes
-     that flash-flood; hot days, cold nights, heat shimmer.
-   - **High mountains**: above the treeline; rock, scree, snowfields, tarns, cushion plants,
-     and the rock walls.
-   - **The heartland**: today's mix of meadow, forest, wetland and pine woods, where the lab is.
-   Needs new species and art for the coast and desert, and the weather to vary by region.
+6f. ✅ **Big regions, a Montana / Pacific-northwest transect** (Dec 2026): the map is laid out
+    like a walk inland from the sea, across the map from a random side, with wavy borders; each
+    region is several screens deep:
+    - **The sea** (~5%): a real sea along one edge, deep blue out past a lighter shallow band,
+      named "Sea" (not lake) in the inspector. Nothing grows in it (the water plants are
+      freshwater ones). Fewer glints out on open water.
+    - **The coast** (~8%): a belt of **dunes** (pale sand) along the shore, then meadow and forest.
+      **Salt spray** reaches ~16 tiles inland: most plants can't take it (no ordinary pines), and
+      seaside specialists only grow in it. New: American beachgrass, beach pea, beach rose, and
+      shore pine (a low, wind-bent "windswept" crown). New trail destination: the seashore.
+    - **The heartland** (~47%, the main region): the wet northwest side, low and rolling, with
+      meadow, forest, wetland, scrub and pine woods, many lakes and rivers. Most plants (and later
+      animals) live here. The lab is always here.
+    - **The mountains** (~20%): a high range with peaks, passes, crags, alpine and snow; the rock
+      walls are only here. Rivers rise on the wet (sea) side.
+    - **The plains** (~20%): rolling grassland in the rain shadow east of the range, like eastern
+      Montana (warmer, somewhat drier, deep soil), at most two rivers. Mostly grasses with the odd
+      shrub: western wheatgrass, needle-and-thread, prairie junegrass, blue grama, purple
+      coneflower, with sagebrush, rabbitbrush and the occasional plains prickly pear and soapweed
+      yucca. On the driest knolls grasses knit only a thin sod and shrubs keep their distance.
+      New forms (cactus, yucca) and a "Cacti & succulents" journal category. (This replaced a
+      first-try desert, which felt too lush and too big.)
+    Still to do: waves and surf on the shore, wind-rippled dunes, region-specific weather (coastal
+    fog, plains thunderstorms and wind), the regions named in the inspector, and smoother frames
+    where dense grass sways (~1,300 swaying plants on screen in lush meadow).
+6h. ✅ **Snowpack and rivers that run low** (Dec 2026, sim/rivers.py): every tile keeps its own
+    snow. Cold tiles (the mountains all winter) pile up snowfall and melt it once it warms, low
+    slopes first, peaks into summer; deep snow past ~20 is permanent snowfield. Each winter has
+    its own **snow luck** (snowy or thin), separate from the year's rain luck, and the drawn
+    snowline shifts with it. Every land tile drains into a river tile (catchments spread uphill
+    from the water, so ridges split them); a river tile carries its catchment and everything
+    upstream. Rain mostly runs straight off (a few days' rise after a storm), while snowmelt
+    soaks in and seeps out over weeks: that **baseflow** keeps mountain rivers running through
+    summer. Summer heat evaporates most summer rain. Frozen rivers keep their water under the ice.
+    When a tile's flow falls well below its normal (a two-year running average) the river
+    shrinks to a trickle between gravel bars and then dries to a cobbled bed. Small creeks near
+    their source dry first; big rivers far downstream only shrink. After snowy winters almost
+    nothing dries; after a thin winter or a drought, roughly 5-25% of river tiles go dry in late
+    summer and up to ~75% run low. Dry beds aren't wet to stand in, show no glints, and the
+    inspector says "Dry riverbed" / "River (running low)". The journal log notes thin and snowy
+    winters, creeks drying and running again. Spring floods now come from the real melt (big
+    snow years flood more). Still to do: plants beside a dried-up river feeling it (the moisture
+    map is still fixed), seedlings in long-dry beds, fish and the river-health side loop (11b).
 6g. **Rare finds** (idea, not started): things that turn up only now and then, far apart,
    so there's always a reason to go over the next ridge. The game stays mostly educational,
    but these are the fun surprises. They don't have to be fantasy; they're for exploring.

@@ -31,6 +31,8 @@ Disturbances keep the landscape a patchwork instead of one closed forest:
                            others die and stand as charred snags; burned ground is a seedbed.
   floods (sim/flood.py)  - after wet spells and snowmelt the rivers and lakes rise over low banks
                            for a few days, drowning dry-ground plants and leaving rich silt.
+  low water (sim/rivers.py) - snow piles up on the mountains and melts into the rivers; after a
+                           thin winter or a drought, small creeks run low and dry up.
 """
 import math
 import random
@@ -44,6 +46,7 @@ from sim.species import SPECIES
 from sim.terrain import LAKE, LAND, Terrain, fractal_noise
 from sim.fire import Fires
 from sim.flood import Floods
+from sim.rivers import Rivers
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
@@ -85,7 +88,13 @@ class World:
         self._level = self.terrain.elevation.tolist()
         self._temp = self.terrain.temperature.tolist()
         self._rock = self.terrain.rocks.tolist()
-        bed = ~self._bare_bed
+        self._salt = self.terrain.salt.tolist()
+        # Desert: roots spread wide for the little water there is, so plants keep their distance
+        # (no seedling right next to another plant) and fewer seeds take at all. Dunes: only
+        # no seedlings right beside a shrub or tree (low dune plants grow in drifts).
+        self._dry = self.terrain.moisture < 0.12
+        self._sparse = self._dry | self.terrain.dunes
+        bed = ~self._bare_bed & ~t.sea
         self._shallow = ((t.kind == LAKE) & (t.depth == 1) & bed).tolist()   # where reeds can stand
         self._pond = ((t.kind == LAKE) & (t.depth == 2) & bed).tolist()      # ...and lilies, a level deeper
 
@@ -102,7 +111,8 @@ class World:
         self._trail_max = np.where(cond == KEPT, 0, np.where(cond == ROUGH, 1, np.where(cond == FAINT, 2, 99)))
         shallow = (t.kind == LAKE) & (t.depth == 1) & bed
         pond = (t.kind == LAKE) & (t.depth == 2) & bed
-        self._water_kind = np.where(t.wall, 3, np.where(~t.is_water, 0, np.where(shallow, 1, np.where(pond, 2, 3)))).astype(np.int8)
+        # (nothing grows in the sea: these are freshwater plants)
+        self._water_kind = np.where(t.wall | t.sea, 3, np.where(~t.is_water, 0, np.where(shallow, 1, np.where(pond, 2, 3)))).astype(np.int8)
         self._occ = np.zeros((height, width), np.int8)
         self.shade = np.zeros((height, width), np.float32)      # 0 full sun .. 1 deep shade
         self.updated = []            # slots updated since the renderer last looked (arrays)
@@ -133,6 +143,8 @@ class World:
         self._check_stress()
         self.fires = Fires(self)
         self.floods = Floods(self, np.random.default_rng(seed * 13 + 5))
+        self.rivers = Rivers(self)
+        self.terrain.rivers = self.rivers                # (so the inspector can say "Dry riverbed")
 
         self.day = 0          # the day in progress (whole number)
         self.time = 0.0       # continuous time in days, e.g. 12.5 = halfway through day 12
@@ -180,6 +192,7 @@ class World:
         self.SP_RANGE = col(lambda s: s.temp_range)
         self.SP_HEIGHT = col(lambda s: s.height, np.int8)
         self.SP_SIZE = col(lambda s: s.size, np.int8)
+        self.SP_GRASS = col(lambda s: s.form == "grass", bool)
         self.SP_AQUATIC = col(lambda s: s.aquatic, bool)
         self.SP_FLOATING = col(lambda s: s.floating, bool)
         self.SP_DEEP = col(lambda s: s.deep, bool)
@@ -189,6 +202,7 @@ class World:
         self.SP_TREE = col(lambda s: s.form in TREE_FORMS, bool)
         self.SP_COLD = self.SP_TEMP - self.SP_RANGE - 6              # far colder than it can stand
         self.SP_SHADE = col(lambda s: s.shade)
+        self.SP_SALT = col(lambda s: s.salt)
         self.SP_DECIDUOUS = col(lambda s: s.leaves == "deciduous", bool)
         # How much shade it casts: trees by size (worked out from growth), bushes a little.
         self.SP_CANOPY = col(lambda s: 1.0 if s.form in TREE_FORMS else 0.25 if s.form == "bush" else 0.0)
@@ -341,7 +355,7 @@ class World:
 
     def is_wet(self, tx, ty):
         """Standing in water: a river, a lake's shallows, or floodwater."""
-        return self.terrain.depth[ty, tx] > 0 or self.floods.flooded[ty, tx]
+        return (self.terrain.depth[ty, tx] > 0 and not self.rivers.dry[ty, tx]) or self.floods.flooded[ty, tx]
 
     def add_snag(self, tree):
         """A tree killed by fire stays standing, charred, for a few years before it falls."""
@@ -365,6 +379,9 @@ class World:
             return False
         if species.fungus and not self._host[self.sp_index[species.key], ty, tx]:
             return False
+        salt = self._salt[ty][tx]
+        if salt > species.salt + 0.25 or (species.salt >= 0.6 and salt <= 0.1):
+            return False                                 # too salty here, or not seaside enough
         trail = self.trails.condition(tx, ty)
         if trail == KEPT or (trail == ROUGH and species.height > 1) or (trail == FAINT and species.height > 2):
             return False
@@ -460,6 +477,7 @@ class World:
         self.day += 1
         self.climate.start_day(self.day)
         self._temp_offset = self.climate.temp_offset()
+        self._update_rivers()
         self._check_stress()
         self.floods.new_day(self.rng)
         self._weather_events()
@@ -471,6 +489,19 @@ class World:
             self.fires.seed_rain(self.rng)
         self._queue = self.store.living()               # plants born today join tomorrow
         self._cursor = 0
+
+    def _update_rivers(self):
+        """Snow piles up and melts, and the rivers rise and fall with it (sim/rivers.py)."""
+        rv, c = self.rivers, self.climate
+        was_dry, was_low = rv.dry_share, rv.low_share
+        rv.new_day(c, self.day)
+        c.melt_in = rv.melt
+        if rv.dry_share >= 0.08 and was_dry < 0.08:
+            c.note("Some of the creeks have dried up")
+        elif rv.low_share >= 0.3 and was_low < 0.3:
+            c.note("The rivers are running low")
+        elif was_dry >= 0.04 and rv.dry_share < 0.02:
+            c.note("The creeks are running again")
 
     def _update_until(self, end):
         if end > self._cursor:
@@ -771,12 +802,26 @@ class World:
         warm = 1 - np.abs(temp - self.SP_TEMP[sp]) / self.SP_RANGE[sp]
         light = 1 - shade * (1 - self.SP_SHADE[sp])       # sun-lovers hardly sprout under trees
         ok &= (soil > 0) & (water > 0) & (warm > 0)
+        salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
+        ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))
         chance = (np.maximum(0.01, soil * water * warm) * light
                   * np.where(occ > 0, config.OVERGROW_CHANCE, 1.0) * chance_scale)
         # Fresh ash and flood mud are good seedbeds; fire followers (fireweed) need the ash.
         burn = self.fires.recent(tx, ty, self.day)
         silt = self.floods.recent_silt(tx, ty, self.day)
         chance *= np.where(self.fires.SP_FOLLOWER[sp], 0.04 + 4 * burn, 1 + burn + 0.8 * silt)
+        sparse = self._sparse[ty, tx]
+        if sparse.any():
+            occ_p = np.pad(self._occ, 1)
+            crowd = np.zeros(len(sp), np.int8)
+            for dy in (0, 1, 2):
+                for dx in (0, 1, 2):
+                    if dx != 1 or dy != 1:
+                        crowd = np.maximum(crowd, occ_p[ty + dy, tx + dx])
+            dry = self._dry[ty, tx]
+            grass = self.SP_GRASS[sp]                    # grasses still knit a thin sod on dry ground;
+            ok &= ~sparse | (crowd <= np.where(dry & ~grass, 0, np.where(dry, 1, 2)))  # shrubs keep apart
+            chance = np.where(dry, chance * np.where(grass, 0.6, 0.3), chance)
         ok &= rng.random(len(sp)) < chance
 
         species = self.species_list

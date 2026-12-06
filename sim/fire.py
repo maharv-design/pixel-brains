@@ -35,7 +35,7 @@ NO_FIRE = -1e9
 
 # Fuel by growth form (how easily it catches), with species exceptions.
 FORM_FUEL = {"grass": 1.0, "sedge": 0.5, "flower": 0.7, "fern": 0.6, "cushion": 0.3, "bush": 0.9,
-             "tree": 0.5, "conifer": 0.8}
+             "tree": 0.5, "conifer": 0.8, "cactus": 0.1, "yucca": 0.5}
 KEY_FUEL = {"aspen": 0.25, "willow": 0.3, "dogwood": 0.4, "maple": 0.45, "oak": 0.55, "juniper": 1.2,
             "cjuniper": 1.2, "sage": 1.3, "rabbitbrush": 1.1, "bunchgrass": 1.1, "hairgrass": 0.6,
             "bluejoint": 0.6, "fireweed": 0.5}
@@ -44,10 +44,11 @@ NEEDLES = 0.4                 # ...and under trees a carpet of needles and dead 
 LOG_FUEL = 0.8
 # How long a tile burns (in ticks) and how hot (for spreading and embers), by what was on it.
 FORM_BURN = {"grass": (2, 1.0), "sedge": (2, 0.8), "flower": (2, 0.9), "fern": (2, 0.9),
-             "cushion": (3, 0.8), "bush": (5, 1.3), "tree": (10, 1.4), "conifer": (8, 1.6)}
+             "cushion": (3, 0.8), "bush": (5, 1.3), "tree": (10, 1.4), "conifer": (8, 1.6),
+             "cactus": (3, 0.5), "yucca": (4, 1.0)}
 LITTER_BURN, LOG_BURN = (1, 0.7), (16, 1.2)
 BARK_SURVIVAL = 0.65          # chance a grown pine or oak lives through the fire
-KILLED = {"spruce", "maple", "juniper", "cjuniper", "sage", "cushion"}
+KILLED = {"spruce", "maple", "juniper", "cjuniper", "sage", "cushion", "pricklypear", "shorepine"}
 BARK = {"pine", "oak"}
 FOLLOWERS = {"fireweed"}
 NEIGHBORS = [(dx, dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy]

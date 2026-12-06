@@ -26,7 +26,7 @@ import numpy as np
 import pygame
 
 import config
-from sim.terrain import ALPINE, CONIFER, FOREST, LAKE, RIVER, SCRUB, WALL, WETLAND
+from sim.terrain import ALPINE, CONIFER, PRAIRIE, DUNES, FOREST, LAKE, RIVER, SCRUB, WALL, WETLAND
 from sim.trails import FAINT, KEPT, ROUGH
 
 TW, TH, BH = config.TILE_W, config.TILE_H, config.BLOCK_H
@@ -44,6 +44,7 @@ HAZE = (176, 186, 198)           # the air: high rock faces fade toward it
 WATER_SHALLOW = (86, 150, 180)
 WATER_DEEP = (44, 92, 140)
 RIVER_COLOR = (90, 156, 186)
+RIVERBED = (140, 138, 128)        # a dried-up river's gravel and cobbles
 MEADOW_TINT = (112, 128, 76)     # moist rich ground looks a little green even before plants arrive
 SNOW = (226, 232, 238)
 TRAIL_DIRT = (200, 176, 132)     # trodden earth, paler than the soil around it
@@ -59,10 +60,12 @@ BIOME_GROUND = {
     CONIFER: ((92, 80, 60), 0.45),     # needle litter
     ALPINE: ((140, 136, 128), 0.65),   # bare rock and gravel
     WALL: ((128, 120, 110), 0.95),     # granite
+    PRAIRIE: ((170, 154, 104), 0.4),   # tawny dry-grass ground
+    DUNES: ((226, 210, 164), 0.85),    # pale sea sand
 }
 # Biome overlay colors, in BIOME_NAMES order (meadow, forest, wetland, scrub, conifer, alpine).
 BIOME_COLORS = np.array([(150, 210, 90), (40, 130, 50), (60, 170, 170), (220, 190, 100),
-                         (30, 90, 80), (235, 235, 245), (40, 38, 40)], float)
+                         (30, 90, 80), (235, 235, 245), (40, 38, 40), (196, 176, 110), (245, 230, 170)], float)
 
 
 def chaikin(points, rounds=2):
@@ -125,10 +128,12 @@ class GroundPage:
     """One page of the ground: its picture and, per pixel ([y, x]), how far forward the ground
     drawn there is, which sample it shows (-1: none) and which land tile (-1: water or none)."""
     __slots__ = ("surface", "depth", "index", "tiles", "noise", "snow", "snow_rgb", "snow_surf",
-                 "overlay", "rowmax")
+                 "overlay", "rowmax", "rtiles", "rcore")
 
-    def __init__(self, surface, depth, index, tiles, noise):
+    def __init__(self, surface, depth, index, tiles, noise, rtiles=None, rcore=None):
         self.surface, self.depth, self.index, self.tiles, self.noise = surface, depth, index, tiles, noise
+        self.rtiles = rtiles         # per pixel: the tile of the river drawn there (-1: not river)
+        self.rcore = rcore           # and how near the middle of the river it is (0.45 edge .. 1)
         self.rowmax = depth.max(axis=1)              # the nearest ground in each row (quick checks)
         self.snow = None             # (base, scale, top) arrays for the snow, made when first needed
         self.snow_rgb = None         # the snow's colors (lit like the ground under it)
@@ -221,6 +226,7 @@ class IsoMap:
         ground = np.where(near_lake & (lake <= 0.5), np.maximum(ground, t.lake_surface + 0.05), ground)
         self.is_lake = lake > 0.5
         self.is_river = (river > 0.45) & ~self.is_lake
+        self.river_core = np.where(self.is_river, river, 0).astype(np.float16)   # (dry beds show from the edges in)
         del lake, river
         color = self._paint_trails(color)
         self.height = np.where(self.is_lake, t.lake_surface, np.where(self.is_river, ground + 0.15, ground)).astype(np.float32)
@@ -423,15 +429,20 @@ class IsoMap:
         row_s, col_s = safe // n_x, safe % n_x
         tiles = ((row_s // SUB) * self.world.width + col_s // SUB).astype(np.int32)
         land = (index >= 0) & ~(self.is_lake | self.is_river)[row_s, col_s]
+        rtiles = ((row_s // SUB) * self.world.width + col_s // SUB).astype(np.int32)
+        on_river = (index >= 0) & self.is_river[row_s, col_s]
+        rtiles[~on_river] = -1
+        rcore = np.where(on_river, self.river_core[row_s, col_s], 0).astype(np.float16)
         tiles[~land] = -1
         noise = hash01(safe, 11)
-        return GroundPage(surf, depth, index, tiles, noise)
+        return GroundPage(surf, depth, index, tiles, noise, rtiles, rcore)
 
     def _empty_page(self):
         surf = pygame.Surface((PAGE, PAGE), pygame.SRCALPHA)
         z = np.zeros((PAGE, PAGE), np.float32)
         return GroundPage(surf, np.full((PAGE, PAGE), -1e9, np.float32), np.full((PAGE, PAGE), -1, np.int32),
-                          np.full((PAGE, PAGE), -1, np.int32), z)
+                          np.full((PAGE, PAGE), -1, np.int32), z, np.full((PAGE, PAGE), -1, np.int32),
+                          np.zeros((PAGE, PAGE), np.float16))
 
     def pages_in(self, x0, y0, x1, y1):
         """Keys of the pages a pixel rectangle overlaps (within the map)."""
@@ -551,6 +562,32 @@ class IsoMap:
         alpha[...] = a.T
         del alpha
         return bool(a.any())
+
+    def paint_riverbed(self, key, surf, dryness):
+        """Paint the exposed gravel of shrinking and dried-up rivers into one page. `dryness` is
+        per tile (0 full .. 1 dry): the gravel shows from the river's edges inward, so a low river
+        is a trickle between gravel bars and a dry one is all cobbles. Returns whether any shows."""
+        pg = self.page(key)
+        on = pg.rtiles >= 0
+        if not on.any():
+            return False
+        d = np.where(on, dryness.ravel()[np.maximum(pg.rtiles, 0)], 0.0)
+        core = pg.rcore.astype(np.float32) + 0.12 * pg.noise
+        show = on & (d > 0.02) & (core < 0.45 + 0.75 * d)
+        if not show.any():
+            return False
+        n = pg.noise
+        stone = n < 0.3                                                    # pale cobbles in darker gravel
+        k = np.where(stone, 1.2 + 0.25 * (n / 0.3), 0.72 + 0.2 * n)[..., None]
+        damp = np.clip((0.45 + 0.75 * d - core) * 4, 0, 1)[..., None]          # damp, darker beside the water
+        rgb_ = np.array(RIVERBED, np.float32) * k * (0.75 + 0.25 * damp)
+        rgb = pygame.surfarray.pixels3d(surf)
+        rgb[...] = np.clip(rgb_, 0, 255).astype(np.uint8).transpose(1, 0, 2)
+        del rgb
+        alpha = pygame.surfarray.pixels_alpha(surf)
+        alpha[...] = np.where(show, 255, 0).astype(np.uint8).T
+        del alpha
+        return True
 
     def light_at(self, x, y):
         """Slope lighting (about 0.7 dark .. 1.3 bright) at a point in tile coordinates."""
