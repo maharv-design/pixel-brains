@@ -75,6 +75,13 @@ def describe_thing(world, plant_art, thing, journal=None):
         info["lines"] = ["Killed by fire, still standing.", f"Falls in about {max(1, round(years))} years."]
     elif thing.kind == "cairn":
         info["subtitle"] = "Stacked stones marking the trail"
+    elif thing.kind == "stones":
+        info["subtitle"] = "You laid them across the ford"
+        info["lines"] = ["The crossing stirs up far less mud,", "and you keep your feet dry.", f"Laid {thing.placed}."]
+    elif thing.kind == "jam":
+        info["subtitle"] = f"A fallen {thing.tree_name.lower()} wedged by a flood"
+        info["lines"] = ["It catches mud, and the pool behind", "it is deep, cool water fish love.",
+                         "Leave it, or clear it (E): up to you."]
     elif thing.kind == "signpost":
         info["subtitle"] = "Carved by the trail crew"
         info["lines"] = []
@@ -185,6 +192,9 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             title, subtitle = CONDITION_NAMES[cond], TRAIL_NOTES[cond]
         elif t.is_water[ty, tx]:
             title = t.kind_name(tx, ty)
+            body = world.waters.body_at(tx, ty)
+            if body is not None and journal is not None and journal.water_page(world, body):
+                title = world.waters.name(body)                   # you've tested it: you know its name
             subtitle = "Shallow: wade, reeds can grow" if t.depth[ty, tx] <= 1 else "Too deep to wade"
             fill = float(world.rivers.wet[ty, tx])
             if fill <= 0:
@@ -192,9 +202,12 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             elif fill < 0.5:
                 subtitle = "Running low: a trickle between gravel bars"
             if cond:
-                title, subtitle = "Ford", "The trail wades across here"
+                title, subtitle = "Ford", "The trail wades across: E to lay stepping stones"
         else:
             title, subtitle = t.biome_name(tx, ty), f"{t.kind_name(tx, ty)}, nothing growing"
+            from sim.care import bank_tile
+            if bank_tile(world, tx, ty):
+                subtitle = "Bare bank: E to plant a cutting"
         if world.fires.heat[ty, tx] > 0:
             subtitle = "On fire!"
         elif world.floods.flooded[ty, tx]:
@@ -202,6 +215,17 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
         elif world.day - world.fires.burned_day[ty, tx] < 180:
             subtitle = f"Burned {int(world.day - world.fires.burned_day[ty, tx])} days ago"
         looks = world.water.describe(tx, ty)                 # how the water looks: clear, muddy, green
+        rows = [("Elevation", f"level {t.elevation[ty, tx]}"),
+                ("Temp now", f"{world.temperature_now(tx, ty):.0f} °C"),
+                ("Temp average", f"{t.temperature[ty, tx]:.0f} \N{DEGREE SIGN}C"),
+                ("Tile", f"{tx}, {ty}")]
+        waiting = world.seedbank.at(tx, ty)                  # seeds lying dormant in the soil
+        if waiting:
+            n = sum(c for _, c in waiting)
+            names = [sp.name for sp, _ in waiting if journal is not None and journal.known(sp.key)]
+            if len(names) < len(waiting):
+                names.append("unknown kinds" if len(waiting) - len(names) > 1 else "an unknown kind")
+            rows.insert(0, ("Seeds in soil", f"{n}: {', '.join(names)}"))
         return {
             "title": title,
             "subtitle": subtitle,
@@ -209,10 +233,7 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             "bars": [("Soil", world.fertility[ty, tx], (170, 125, 80)),
                      ("Water", world.moisture[ty, tx], (80, 140, 210)),
                      ("Light", 1 - float(world.shade[ty, tx]), (240, 220, 120))],
-            "rows": [("Elevation", f"level {t.elevation[ty, tx]}"),
-                     ("Temp now", f"{world.temperature_now(tx, ty):.0f} °C"),
-                     ("Temp average", f"{t.temperature[ty, tx]:.0f} \N{DEGREE SIGN}C"),
-                     ("Tile", f"{tx}, {ty}")],
+            "rows": rows,
         }
     return {"title": "Inspector", "subtitle": "Point at something to look at it"}
 

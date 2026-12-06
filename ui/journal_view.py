@@ -1,13 +1,15 @@
 """The field journal (J): every species, grouped by kind. The ones you've identified get a page
 with a picture, field notes and what you've learned; the rest are blank lines to fill.
 
-W/S or the arrow keys (or the mouse wheel, or a click) move through the list; J or Esc closes it.
+W/S or the arrow keys (or the mouse wheel, or a click) move through the list; Tab switches
+between the plants and the waters (the lakes and rivers you've tested); J or Esc closes it.
 """
 import pygame
 
 import config
 from sim.field_notes import NOTES
-from sim.journal import CAPACITY, CATEGORIES, category, unknown_name
+from sim.journal import CAPACITY, CATEGORIES, WaterSample, category, unknown_name
+from sim.waters import verdict, words
 
 TEXT = (235, 235, 220)
 DIM = (150, 150, 138)
@@ -73,6 +75,8 @@ def wrap(font, text, width):
 class JournalView:
     def __init__(self):
         self.open = False
+        self.mode = "plants"         # or "waters"
+        self.water_sel = 0
         self.selected = 0
         self.scroll = 0
         self.font = pygame.font.Font(None, 19)
@@ -86,14 +90,24 @@ class JournalView:
         """Species in journal order: by category, then as listed in species.py."""
         return [sp for c in CATEGORIES for sp in world.species_list if category(sp) == c]
 
-    def move(self, step, world):
+    def move(self, step, world, journal=None):
+        if self.mode == "waters":
+            n = len(journal.world_waters(world)) if journal else 0
+            self.water_sel = (self.water_sel + step) % n if n else 0
+            return
         n = len(world.species_list)
         self.selected = (self.selected + step) % n
+
+    def toggle(self):
+        self.mode = "waters" if self.mode == "plants" else "plants"
 
     def click(self, pos):
         for rect, i in self._rows:
             if rect.collidepoint(pos):
-                self.selected = i
+                if self.mode == "waters":
+                    self.water_sel = i
+                else:
+                    self.selected = i
                 return True
         return False
 
@@ -121,6 +135,115 @@ class JournalView:
         pygame.draw.rect(panel, (255, 240, 150, 90), panel.get_rect(), 1)
         pygame.draw.line(panel, (255, 240, 150, 50), (LIST_W, 12), (LIST_W, H - 40))
         screen.blit(panel, (x0, y0))
+        if self.mode == "waters":
+            self._draw_waters(screen, journal, world, x0, y0)
+        else:
+            self._draw_plants(screen, journal, world, plant_art, x0, y0)
+        self._footer(screen, journal, world, x0, y0)
+
+    def _footer(self, screen, journal, world, x0, y0):
+        names = [f"water ({s.name if journal.water_page(world, s.body) else 'unnamed'})"
+                 if isinstance(s, WaterSample) else unknown_name(world.species_list[world.sp_index[s.key]])
+                 for s in journal.backpack]
+        bag = f"Backpack {len(journal.backpack)}/{CAPACITY}" + (":  " + ", ".join(names) if names else ":  empty")
+        self._text(screen, bag if self.font.size(bag)[0] < W - 200 else bag[:80] + "...", (x0 + 14, y0 + H - 30), DIM)
+        hint = "W/S move   Tab plants/waters   J close"
+        self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 28), FAINT, self.small)
+
+    def _draw_waters(self, screen, journal, world, x0, y0):
+        waters = journal.world_waters(world)
+        self._text(screen, "Lakes & Rivers", (x0 + 14, y0 + 12), GOLD, self.head)
+        self._text(screen, f"{len(waters)} tested in this world", (x0 + 14, y0 + 32), DIM, self.small)
+        lh = self.font.get_linesize()
+        px, py, pw = x0 + LIST_W + 20, y0 + 16, W - LIST_W - 40
+        self._rows = []
+        if not waters:
+            hint = ("No water tested yet. Point at a lake or river and press E to fill a sample jar, "
+                    "then study it at the lab: you'll learn the water's name and start its record.")
+            for n, line in enumerate(wrap(self.font, hint, pw)):
+                self._text(screen, line, (px, py + 40 + n * lh), DIM)
+            return
+        self.water_sel = min(self.water_sel, len(waters) - 1)
+        top = y0 + 54
+        for n, (body, page) in enumerate(waters[:(H - 100) // lh]):
+            y = top + n * lh
+            rect = pygame.Rect(x0 + 8, y, LIST_W - 16, lh)
+            self._rows.append((rect, n))
+            if n == self.water_sel:
+                glow = pygame.Surface(rect.size, pygame.SRCALPHA)
+                glow.fill((255, 240, 150, 36))
+                screen.blit(glow, rect)
+                pygame.draw.rect(screen, (255, 240, 150), rect, 1)
+            self._text(screen, page.name, (x0 + 24, y + 1))
+
+        body, page = waters[self.water_sel]
+        f = world.waters.facts(body)
+        self._text(screen, page.name, (px, py), TEXT, self.title)
+        kind = ("Lake" if page.kind == "lake" else "River system") + f", {f['size']} tiles of water"
+        self._text(screen, kind, (px, py + 34), DIM)
+        y = py + 60
+        last = page.readings[-1][1]
+        for line in wrap(self.font, verdict(last), pw):
+            self._text(screen, line, (px, y), GOLD)
+            y += lh
+        # The readings, newest first.
+        y += 6
+        cols = [("Sampled", 0), ("Clarity", 150), ("Temp", 215), ("Nutrients", 265), ("Algae", 340), ("Oxygen", 395)]
+        for label, dx in cols:
+            self._text(screen, label, (px + dx, y), DIM, self.small)
+        y += lh
+        for date, r in list(reversed(page.readings))[:7]:
+            wd = words(r)
+            vals = [date.replace("Year ", "Y").replace(" day ", " "), wd["clarity"], wd["temp"], wd["nutrients"],
+                    wd["algae"], wd["oxygen"]]
+            for (label, dx), v in zip(cols, vals):
+                self._text(screen, v, (px + dx, y), TEXT, self.small)
+            y += lh - 2
+        if len(page.readings) > 7:
+            self._text(screen, f"...and {len(page.readings) - 7} older", (px, y), FAINT, self.small)
+            y += lh - 2
+        # What lives in it, and what's muddying it (as it is today).
+        y += 8
+        plants = sorted(f["plants"].items(), key=lambda kv: -kv[1])
+        known = [world.species_list[world.sp_index[k]].name for k, _ in plants if journal.known(k)]
+        unknown = sum(1 for k, _ in plants if not journal.known(k))
+        grows = ", ".join(known[:6]) + (f", and {unknown} you don't know yet" if unknown else "")
+        clues = []
+        if f["fords"]:
+            clues.append(f"{f['fords']} trail ford{'s' if f['fords'] != 1 else ''}"
+                         + (f" ({f['stones']} with stepping stones)" if f["stones"] else " stirring up mud"))
+        if f["bare"] > 0.25:
+            clues.append(f"bare banks ({100 * f['bare']:.0f}% of the shore): cuttings would hold them")
+        if f["burned"]:
+            clues.append("fresh burns upstream washing ash and mud in")
+        if f["jams"]:
+            clues.append(f"{f['jams']} log jam{'s' if f['jams'] != 1 else ''} catching mud, with deep pools")
+        facts = [("Water plants", grows or "none yet"), ("Affected by", "; ".join(clues) or "nothing much: it's left alone"),
+                 ("First tested", page.first_date), ("Samples", str(len(page.readings)))]
+        for label, value in facts:
+            self._text(screen, label, (px, y), DIM)
+            lines = wrap(self.font, value, pw - 120)
+            for n, line in enumerate(lines):
+                self._text(screen, line, (px + 120, y + n * lh))
+            y += lh * max(1, len(lines)) + 2
+        # Every reading so far, as a little chart: is it getting better or worse?
+        if len(page.readings) >= 2:
+            y += 10
+            ch = min(100, y0 + H - 78 - y)
+            if ch > 40:
+                pygame.draw.rect(screen, FAINT, (px, y, pw, ch), 1)
+                rs = [r for _, r in page.readings]
+                n = len(rs)
+                for label, color, vals, lx in (("clarity", (150, 200, 230), [1 - r["mud"] for r in rs], 0),
+                                               ("oxygen", (140, 210, 140), [r["oxygen"] for r in rs], 70),
+                                               ("algae", (200, 210, 90), [r["algae"] for r in rs], 140)):
+                    pts = [(px + 4 + (pw - 8) * k / (n - 1), y + ch - 4 - (ch - 8) * v) for k, v in enumerate(vals)]
+                    pygame.draw.lines(screen, color, False, pts, 2)
+                    self._text(screen, label, (px + lx, y + ch + 4), color, self.small)
+                note = "every sample, oldest to newest"
+                self._text(screen, note, (px + pw - self.small.size(note)[0], y + ch + 4), FAINT, self.small)
+
+    def _draw_plants(self, screen, journal, world, plant_art, x0, y0):
         species = self.order(world)
         found = sum(journal.known(sp.key) for sp in species)
         self._text(screen, "Field Journal", (x0 + 14, y0 + 12), GOLD, self.head)
@@ -196,9 +319,3 @@ class JournalView:
                     self._text(screen, line, (px + 140, y + n * lh))
                 y += lh * max(1, len(wrap(self.font, value, pw - 140))) + 2
 
-        # --- footer: the backpack ---
-        names = [unknown_name(world.species_list[world.sp_index[s.key]]) for s in journal.backpack]
-        bag = f"Backpack {len(journal.backpack)}/{CAPACITY}" + (":  " + ", ".join(names) if names else ":  empty")
-        self._text(screen, bag if self.font.size(bag)[0] < W - 28 else bag[:110] + "...", (x0 + 14, y0 + H - 30), DIM)
-        hint = "W/S move   J close"
-        self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 28), FAINT, self.small)

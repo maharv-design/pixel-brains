@@ -5,6 +5,10 @@ Every species starts unknown. Walk up to a plant, point at it and press E to tak
 (a twig, a frond, a mushroom...); bring samples back to the lab door and press E to study them.
 Studying one names the species and opens its page in the journal (J).
 
+Water works the same way: point at a lake or river and press E to fill a sample jar. Studying
+it at the lab names that water and adds the reading to its page, so you build up a record of
+how each lake and river is doing over the years.
+
 The journal belongs to you, not the world: a new world (N) has the same species, so what
 you've learned carries over.
 """
@@ -99,6 +103,24 @@ class Sample:
 
 
 @dataclass
+class WaterSample:
+    body: tuple          # ("lake", id) or ("river", root)
+    name: str
+    date: str
+    tile: tuple
+    reading: dict        # how the water was when you took it
+    key: str = None      # (not a plant)
+
+
+@dataclass
+class WaterPage:
+    name: str
+    kind: str            # "lake" or "river"
+    first_date: str
+    readings: list = field(default_factory=list)   # [(date, reading)], oldest first
+
+
+@dataclass
 class Entry:
     key: str
     first_date: str      # when you first took a sample of it
@@ -112,6 +134,7 @@ class Journal:
     def __init__(self):
         self.backpack = []
         self.entries = {}            # species key -> Entry, for identified species
+        self.waters = {}             # (world seed, body) -> WaterPage: lakes and rivers sampled
 
     def known(self, key):
         return key in self.entries
@@ -133,11 +156,44 @@ class Journal:
         self.backpack.append(Sample(sp.key, date, world.terrain.biome_name(plant.x, plant.y), (plant.x, plant.y)))
         return f"You take {SAMPLE_WORDS.get(sp.form, 'a sample')}  ({len(self.backpack)}/{CAPACITY} in your backpack)"
 
-    def study(self, date, species):
-        """Study every sample in the backpack. Returns the species keys newly identified and
-        the hours it took."""
-        new = []
+    def water_page(self, world, body):
+        return self.waters.get((world.seed, body))
+
+    def world_waters(self, world):
+        """[(body, page)] for this world, in the order you first sampled them."""
+        return [(k[1], p) for k, p in self.waters.items() if k[0] == world.seed]
+
+    def take_water(self, world, tx, ty, date):
+        """Fill a jar from the lake or river here. Returns the message to show."""
+        body = world.waters.body_at(tx, ty)
+        if body is None:
+            return "That's sea water: nothing to learn about the land from it"
+        if world.rivers.dry[ty, tx]:
+            return "The bed is dry here: nothing to sample"
+        if any(isinstance(s, WaterSample) and s.body == body for s in self.backpack):
+            return "You already have a jar from this water in your backpack"
+        if len(self.backpack) >= CAPACITY:
+            return f"Your backpack is full ({CAPACITY} samples): take them back to the lab"
+        name = world.waters.name(body)
+        self.backpack.append(WaterSample(body, name, date, (tx, ty), world.waters.reading(tx, ty)))
+        known = self.water_page(world, body)
+        where = name if known else ("this lake" if body[0] == "lake" else "this river")
+        return f"You fill a sample jar from {where}  ({len(self.backpack)}/{CAPACITY} in your backpack)"
+
+    def study(self, date, species, seed=None):
+        """Study every sample in the backpack. Returns the species keys newly identified, the
+        hours it took, and the names of waters studied (first time ones marked new)."""
+        new, waters = [], []
         for s in self.backpack:
+            if isinstance(s, WaterSample):
+                page = self.waters.get((seed, s.body))
+                if page is None:
+                    page = self.waters[(seed, s.body)] = WaterPage(s.name, s.body[0], s.date)
+                    waters.append(s.name + " (new)")
+                else:
+                    waters.append(s.name)
+                page.readings.append((s.date, s.reading))
+                continue
             e = self.entries.get(s.key)
             if e is None:
                 e = self.entries[s.key] = Entry(s.key, s.date, s.biome, date)
@@ -147,7 +203,7 @@ class Journal:
                 e.biomes.append(s.biome)
         hours = len(self.backpack) * HOURS_PER_SAMPLE
         self.backpack.clear()
-        return new, hours
+        return new, hours, waters
 
     def counts(self, species):
         """(identified, total) per category, in CATEGORIES order."""

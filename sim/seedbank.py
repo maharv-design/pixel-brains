@@ -1,0 +1,80 @@
+"""The seed bank: seeds waiting in the soil. Pure data, no drawing.
+
+Most seeds that land never sprout: the ground is taken, it's the wrong season, or it's too
+shady. For some species (annuals, fireweed, meadow grass: the `bank` field, in days) those
+seeds don't just vanish: they wait in the soil for months or years, slowly dying off.
+
+  Deposit     - a banking species' seed that lands on soil and doesn't sprout joins the bank
+                there. An annual that dies at the first frosts leaves its last seeds too.
+  Waiting     - every few days some of the waiting seeds die (rot, mice, old age), so each kind
+                keeps for about its `bank` days on average.
+  Sprouting   - every day a few of them try to come up. Annuals mostly come back this way each
+                spring. Disturbance wakes them: fresh ash after a fire, mud left by a flood, and
+                open ground where a plant has just died, so a burn or a flood flat flushes with
+                wildflowers, fireweed and sunflowers.
+
+This is why an annual meadow survives a bad year, and why a burned slope turns pink so fast:
+the seeds were already there.
+"""
+import numpy as np
+
+CAP = 30                 # most seeds of one kind waiting on one tile
+SAMPLE = 40000           # tiles looked at each day (a random sample)
+
+
+class SeedBank:
+    def __init__(self, world):
+        sl = world.species_list
+        h, w = world.height, world.width
+        self.world = world
+        self.species = [i for i, s in enumerate(sl) if s.bank > 0]
+        self.row_of = np.full(len(sl), -1, np.int64)
+        self.row_of[self.species] = np.arange(len(self.species))
+        self.longevity = np.array([sl[i].bank for i in self.species], np.float64)
+        self.annual = np.array([sl[i].annual for i in self.species], bool)
+        self.seeds = np.zeros((len(self.species), h, w), np.uint8)
+
+    def deposit(self, sp, tx, ty, n=1):
+        """Seeds of species sp (arrays) waiting at tiles (tx, ty) from now on."""
+        rows = self.row_of[sp]
+        keep = rows >= 0
+        if not keep.any():
+            return
+        r, y, x = rows[keep], ty[keep], tx[keep]
+        cur = self.seeds[r, y, x].astype(np.int32)
+        self.seeds[r, y, x] = np.minimum(CAP, cur + n).astype(np.uint8)
+
+    def new_day(self, rng):
+        """Some waiting seeds die, and some come up. Done on a random sample of tiles each day
+        (with the odds scaled up to match), which is much cheaper than visiting every tile."""
+        world = self.world
+        day = world.day
+        n = world.width * world.height
+        m = min(n, SAMPLE)
+        idx = np.unique(rng.integers(0, n, m))
+        scale = n / len(idx)
+        w = world.width
+        ty, tx = (idx // w).astype(np.int32), (idx % w).astype(np.int32)
+        spring = world.climate.phase(day + 0.5) < 0.22
+        burn = world.fires.recent(tx, ty, day)
+        silt = world.floods.recent_silt(tx, ty, day)
+        wake = (1 + 12 * burn + 6 * silt) * np.where(world._occ[ty, tx] == 0, 2.0, 0.4)
+        for k, sp in enumerate(self.species):
+            flat = self.seeds[k].ravel()
+            have = flat[idx]
+            on = have > 0
+            if not on.any():
+                continue
+            i, b = idx[on], have[on].astype(np.float64)
+            die = rng.random(len(i)) < np.minimum(1.0, b / self.longevity[k] * scale)
+            base = (0.05 if spring else 0.003) if self.annual[k] else 0.0015
+            go = ~die & (rng.random(len(i)) < np.minimum(0.9, base * scale * wake[on]))
+            flat[i[die | go]] -= 1
+            if go.any():
+                world._sprout(np.full(int(go.sum()), sp, np.int64), tx[on][go], ty[on][go], banked=False)
+
+    def at(self, tx, ty):
+        """[(species, seeds)] waiting on one tile."""
+        sl = self.world.species_list
+        return [(sl[sp], int(self.seeds[k, ty, tx])) for k, sp in enumerate(self.species)
+                if self.seeds[k, ty, tx]]

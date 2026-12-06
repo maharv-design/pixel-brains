@@ -345,7 +345,7 @@ pixel-brains/
     overlays.py        moisture/light/etc. heatmaps
   ui/
     inspector.py       click a tile: show the plant's genes, stage, energy
-    graph.py           population per species over time
+    graph.py           population per kind over time (G)
   ideas/               parked ideas (critter plan v1)
   saves/
   requirements.txt
@@ -515,7 +515,7 @@ Each ends with something you can run and look at.
 6g. **Rare finds** (idea, not started): things that turn up only now and then, far apart,
    so there's always a reason to go over the next ridge. The game stays mostly educational,
    but these are the fun surprises. They don't have to be fantasy; they're for exploring.
-   - **Real but rare sights**: fairy rings (a circle of mushrooms that widens a little each
+   - **Real but rare sights**: fairy rings (done, see 11: a circle of mushrooms that widens a little each
      year), a lone giant old tree, an albino or oddly colored plant, a ghost pipe in deep shade,
      a meadow that blooms all at once after a wet spring, glowing fungi on old logs at night.
    - **A few made-up plants**, obviously not from reality but believable in the world, and
@@ -555,8 +555,19 @@ Each ends with something you can run and look at.
      positions, fade under clouds, and vanish at night. At fast speeds they stay in the
      afternoon position. They're baked into a map layer, so they cost about 2 ms a frame.
    - Inspector shows a Light bar and each species' shade tolerance; O has a Shade overlay.
-10. **Seasons & climate**: ◐ mostly done in 6c; still: annuals vs perennials, seed banks.
-11. ◐ **The full starter set**: ~12+ species spread over the biomes, procedural art per growth form,
+10. ✅ **Seasons & climate**: mostly done in 6c. Annuals and seed banks done (Dec 2026):
+    - *Annuals* (`annual` flag): wildflower, common sunflower, blue-eyed Mary. They die with the
+      first cold of autumn (by midwinter at the latest), leaving seed in the soil, and come
+      back from it each spring. Counts swing from thousands in summer to a few dozen in winter.
+    - *Seed bank* (sim/seedbank.py, `bank` = days seeds can wait): when a seed lands where it
+      can grow but doesn't come up, it may wait in the soil (up to 30 per tile per kind), slowly
+      dying off. Each day a random sample of tiles is checked: annuals wake mostly in spring,
+      and any waiting seed wakes much more after a fire or a flood's silt, and on open ground.
+      So burns and floods fill in fast with fireweed, grasses and flowers from the soil.
+    - The inspector's detail rows (I) show "Seeds in soil" on a bare tile (unknown kinds stay
+      unnamed until you've identified them).
+    - Costs ~7 ms a sim day (the sample keeps it flat however big the bank gets).
+11. ✅ **The full starter set**: ~12+ species spread over the biomes, procedural art per growth form,
     population graph. Dec 2026: 21 species now. Added:
     - *Trees:* Engelmann spruce (shade-tolerant, slowly takes over from pine), sugar maple
       (shade-tolerant broadleaf, red in autumn), black willow (weeping, by water, fast and
@@ -595,12 +606,19 @@ Each ends with something you can run and look at.
       beds). Cattails now favor muck. Now about 35-60% of the shallows and 15-55% of the next
       level are covered, by 4-6 species per lake. (The pond-lily is missing from worlds with only
       warm lakes.)
-    - Still to do: population graph, more mushrooms (meadow ones,
-      fairy rings), spring flowering for marsh marigold and summer-only lily flowers.
+    - *Finished (Dec 2026, 51 species):* marsh marigold flowers in spring (leafy the rest of
+      the year), water lilies only flower in summer; meadow mushroom (on grassland grasses);
+      **fairy rings**: about one per 90k tiles of open meadow, a ring of fairy ring mushrooms
+      that widens half a tile a season and fades out past radius 12 (a new one starts
+      elsewhere); two annual flowers (sunflower, blue-eyed Mary).
+    - **Population graph** (G, ui/graph.py, sim/census.py): one line per kind (grasses,
+      flowers, shrubs, broadleaf trees, conifers, water plants, mushrooms) over up to 12 years,
+      log scale, winters shaded, with today's counts and the change since a year ago. By kind,
+      not species, so it never names a plant you haven't found.
     - Watch: without disturbance (fire, grazing) forest slowly closes over meadows, so
       wildflowers and sage get scarce in some worlds over ~25 years.
 
-11b. ◐ **River & lake health** (side loop, see "Side loops" in section 0). **Part one done** (Dec
+11b. ✅ **River & lake health** (side loop, see "Side loops" in section 0). **Part one done** (Dec
     2026, sim/water.py): the simulation side, no player actions yet.
     - *Rivers* (values per river tile, carried downstream): **mud** washed in by rain, most from
       bare ground, steep slopes, fresh burns and bare banks, plus every trail ford; it rides down
@@ -620,9 +638,26 @@ Each ends with something you can run and look at.
       water (from a slow ~60-day average of clarity).
     - Costs ~2 ms a sim day. (Sums down the river network now run per stretch between
       junctions: 0.03 ms instead of 2.6.)
-    - **Part two (to do):** water samples studied at the lab and journal pages per lake and
-      river; then bank planting, stepping stones / reroutes at fords, log jams; frogs calling;
-      lakes slowly silting up toward marsh over decades.
+    - **Part two done** (Dec 2026, sim/waters.py, sim/care.py): the player side. E does what
+      fits what you point at:
+      - *Water samples:* point at a lake or river, E fills a jar (it keeps the reading of that
+        moment). Studied at the lab, it names the water (Heron Lake, Alder Creek: every lake,
+        pond and river system has a name) and adds the reading to its journal page. Tab in the
+        journal switches to Lakes & Rivers: a verdict ("cold, clear and full of oxygen: trout
+        water"), a table of readings, a chart of every sample, the water plants there, and
+        what's affecting it (fords, bare banks, fresh burns upstream, log jams).
+      - *Stepping stones:* E at a ford (3 hours): it stirs up ~85% less mud, and you cross
+        dry-footed at full speed.
+      - *Bank cuttings:* E on bare ground beside water plants a willow or dogwood stake, or a
+        sedge or bluejoint plug: whichever you've identified that fits best (1 hour). Ties
+        research to care: you need to know the plant first.
+      - *Log jams:* floods wedge fallen trees across creeks (a few at the start too, at most one
+        per 400 river tiles). A jam catches 60% of the mud coming down and its pool is better
+        water for fish; it rots away in a few years or a big flood breaks it up. Clear it with
+        E (2 hours) or leave it: neither is wrong.
+      - *Frogs* sit on good lakes on spring and early-summer evenings, throats puffing as they
+        call, with a ripple each time.
+    - Later: lakes slowly silting up toward marsh over decades; trail reroutes around fords.
     Original idea: slow per-lake and
     per-river values (clarity, temperature, nutrients/algae, oxygen, silt) driven by floods,
     rain, bank plants and trail crossings, healing on their own over time. They change which water

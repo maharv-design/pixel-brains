@@ -53,8 +53,12 @@ class Species:
                                  # "herb" (goes straw-colored in winter), "dieback" (gone in winter),
                                  # "evergreen", or "fungus" (only shows when fruiting, in autumn)
     fall_color: tuple = None     # deciduous: autumn leaf color
-    bloom: str = "summer"        # when its flowers show: "summer" or "autumn" (rabbitbrush);
+    bloom: str = "summer"        # when its flowers show: "summer", "spring" (marsh marigold: early,
+                                 # then just leaves) or "autumn" (rabbitbrush);
                                  # a fungus with "spring" fruits in spring instead of autumn (morel)
+    annual: bool = False         # lives a single season: comes up in spring, flowers, seeds and dies
+                                 # with the first frosts (its seeds wait in the soil over winter)
+    bank: int = 0                # days its seeds can wait in the soil (the seed bank); 0 = they don't
     # Fungi: no light needed, and most can't live alone. Mycorrhizal ones live on the roots of
     # their host trees (and die if the trees are gone); wood rotters live in fallen logs
     # (and make them rot faster). Hosts are species keys, or "log".
@@ -69,16 +73,26 @@ SPECIES = {s.key: s for s in [
     # --- meadow ---
     Species(key="grass", name="Meadow Grass", form="grass", size=1, height=1,
             mature_age=20, lifespan=(150, 300), seed_chance=0.12, seeds=1, seed_range=1,
-            soil=0.7, water=0.45, temp=16, temp_range=10, shade=0.2, leaf_color=(108, 148, 72)),
+            soil=0.7, water=0.45, temp=16, temp_range=10, shade=0.2, leaf_color=(108, 148, 72), bank=120),
     Species(key="wildflower", name="Wildflower", form="flower", size=1, height=2,
             mature_age=25, lifespan=(60, 120), seed_chance=0.08, seeds=2, seed_range=4,
-            soil=0.35, water=0.35, temp=16, temp_range=9, shade=0.25, leaf_color=(86, 128, 72), flower_color=(226, 128, 186)),
+            soil=0.35, water=0.35, temp=16, temp_range=9, shade=0.25, leaf_color=(86, 128, 72), flower_color=(226, 128, 186), annual=True, bank=360),
+    # Annuals: one season each. Most years they come back from the seeds waiting in the soil,
+    # and after a fire, a flood or in a gap they flush up in masses.
+    Species(key="sunflower", name="Common Sunflower", form="flower", size=1, height=2,
+            mature_age=35, lifespan=(90, 120), seed_chance=0.06, seeds=3, seed_range=3,
+            soil=0.5, water=0.3, temp=18, temp_range=9, shade=0.1, leaf_color=(96, 136, 60),
+            flower_color=(242, 196, 40), annual=True, bank=360),
+    Species(key="bluemary", name="Blue-eyed Mary", form="flower", size=1, height=1,
+            mature_age=15, lifespan=(40, 80), seed_chance=0.1, seeds=2, seed_range=2,
+            soil=0.4, water=0.45, temp=12, temp_range=9, shade=0.5, leaf_color=(92, 130, 80),
+            flower_color=(110, 122, 214), bloom="spring", annual=True, bank=360),
     # Fireweed: a fire follower. Its fluffy seeds blow in from far away and take on fresh ash;
     # tall magenta spikes cover a burn for a few years, then fade as shrubs and trees shade it.
     Species(key="fireweed", name="Fireweed", form="flower", size=1, height=2,
             mature_age=40, lifespan=(300, 700), seed_chance=0.06, seeds=3, seed_range=8,
             soil=0.5, water=0.5, temp=10, temp_range=10, shade=0.15, leaf_color=(74, 112, 64),
-            flower_color=(214, 72, 160), crown="spike", leaves="dieback"),
+            flower_color=(214, 72, 160), crown="spike", leaves="dieback", bank=240),
     Species(key="bush", name="Berry Bush", form="bush", size=1, height=3,
             mature_age=120, lifespan=(600, 1200), seed_chance=0.015, seeds=1, seed_range=3,
             soil=0.5, water=0.5, temp=14, temp_range=9, shade=0.5, leaf_color=(66, 108, 64), flower_color=(196, 52, 66),
@@ -207,7 +221,7 @@ SPECIES = {s.key: s for s in [
     Species(key="marigold", name="Marsh Marigold", form="flower", size=1, height=2,
             mature_age=30, lifespan=(300, 700), seed_chance=0.05, seeds=2, seed_range=2,
             soil=0.5, water=0.88, temp=8, temp_range=9, shade=0.4, leaf_color=(64, 120, 58),
-            flower_color=(250, 206, 40), aquatic=True),
+            flower_color=(250, 206, 40), aquatic=True, bloom="spring"),
     # --- the plains (rolling grassland east of the mountains, like eastern Montana) ---
     # Western wheatgrass: Montana's state grass, blue-green, spreading by runners into a sod.
     Species(key="wheatgrass", name="Western Wheatgrass", form="grass", size=1, height=1,
@@ -275,6 +289,19 @@ SPECIES = {s.key: s for s in [
             soil=0.4, water=0.6, temp=10, temp_range=10, shade=1.0, leaf_color=(226, 214, 186),
             flower_color=(104, 78, 54), crown="morel", leaves="fungus", bloom="spring",
             fungus=True, hosts=("burn",)),
+    # Meadow mushroom: lives in the thatch under meadow grasses and fruits after late-summer rain.
+    Species(key="meadowmush", name="Meadow Mushroom", form="mushroom", size=1, height=1,
+            mature_age=30, lifespan=(300, 900), seed_chance=0.008, seeds=1, seed_range=4,
+            soil=0.55, water=0.5, temp=14, temp_range=8, shade=0.3, leaf_color=(236, 232, 222),
+            flower_color=(228, 220, 206), crown="agaric", leaves="fungus",
+            fungus=True, hosts=("grass", "timothy", "bluestem", "bunchgrass", "wheatgrass", "junegrass")),
+    # Fairy ring mushroom: one fungus grows outward through the turf, a little wider every year,
+    # and its mushrooms come up in a ring at its edge. Rare: only a few rings in a world.
+    Species(key="fairyring", name="Fairy Ring Mushroom", form="mushroom", size=1, height=2,
+            mature_age=20, lifespan=(200, 400), seed_chance=0.0, seeds=1, seed_range=1,
+            soil=0.5, water=0.45, temp=14, temp_range=10, shade=0.2, leaf_color=(222, 204, 170),
+            flower_color=(204, 168, 116), crown="agaric", leaves="fungus",
+            fungus=True, hosts=("ring",)),
     # --- grasses ---
     # (All grasses are height 1: they only take open ground from each other, never push each
     # other out. "Tall" is just how they look.)

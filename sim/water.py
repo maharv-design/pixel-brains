@@ -41,6 +41,7 @@ LAKE_SETTLE = 0.07       # share of a lake's silt that settles out each day
 LAKE_TURNOVER = 30.0     # inflow per lake tile per day that would replace the whole lake water
 BURN_DAYS = 300          # a burn washes away worst for about this long
 BANK_WATER = 0.55        # plants that like it at least this wet count as bank plants
+JAM_TRAP = 0.6           # share of the mud coming down that a log jam catches
 GROUND_EVERY = 4         # days between recounting the ground cover
 
 
@@ -118,6 +119,8 @@ class WaterHealth:
         # Trail fords: a trail crossing a river stirs up mud with every rain.
         on = world.trails.on_trail.ravel()[rv.tiles]
         self._ford = on.astype(np.float64)
+        self._jams = []                                        # [(river index, tiles below it)]
+        self._pools = np.zeros(0, np.int64)                    # river tiles in a log jam's pool
 
         self.mud = np.zeros(n)
         self.temp = np.full(n, 8.0)
@@ -206,6 +209,8 @@ class WaterHealth:
         load = rv.rain_in * self._expo + self._ford * c.rain_today * 1.5
         self._silt = self._silt * SILT_KEEP + load
         flux = rv._accumulate(self._silt * (1 - SILT_KEEP))
+        for i, below in self._jams:                              # log jams catch some of the mud
+            flux[below] = np.maximum(0, flux[below] - JAM_TRAP * flux[i])
         self.mud = np.clip(flux / flow / MUD_SCALE, 0, 1)
         if flood > 0.1:
             self.mud = np.maximum(self.mud, min(1.0, 0.4 + 0.3 * flood))
@@ -283,12 +288,30 @@ class WaterHealth:
         self.mud_map.ravel()[idx] = mud
         self.algae_map.ravel()[idx] = algae
         self.life.ravel()[idx] = life
+        if len(self._pools):                                     # a jam's pool: deep, cool, sheltered
+            pi = rv.tiles[self._pools]
+            self.life.ravel()[pi] = np.minimum(1, self.life.ravel()[pi] + 0.25)
         cm = self.clear_mean.ravel()
         cm[idx] += ((1 - mud) * (1 - 0.5 * algae) - cm[idx]) / 60
         look = np.concatenate([self.mud, self.algae, self.L_mud, self.L_algae])
         if self._shown is None or len(look) != len(self._shown) or np.abs(look - self._shown).max() > 0.06:
             self._shown = look
             self.version += 1
+
+    def set_jams(self, indices):
+        """Where the log jams are (river tile indices): each catches mud for every tile below it."""
+        rv = self.world.rivers
+        self._jams, pools = [], []
+        for i in indices:
+            if i < 0:
+                continue
+            below, cur = [], int(rv.down[i])
+            while cur >= 0 and len(below) < rv.n:
+                below.append(cur)
+                cur = int(rv.down[cur])
+            self._jams.append((i, np.array(below, np.int64)))
+            pools += [i] + np.flatnonzero(rv.down == i).tolist()
+        self._pools = np.array(pools, np.int64)
 
     # --- questions ---
 

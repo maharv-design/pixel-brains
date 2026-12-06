@@ -64,6 +64,8 @@ class PlantArt:
             key = ("log", thing.axis, thing.rot, thing.bark, thing.id % VARIANTS)
         elif thing.kind == "marker":
             key = ("marker", thing.color_index, thing.direction)
+        elif thing.kind == "jam":
+            key = ("jam", thing.axis, thing.bark, thing.id % VARIANTS)
         elif thing.kind == "snag":
             key = ("snag", thing.form, round(thing.height * 5) / 5, thing.rot, thing.id % VARIANTS)
         else:
@@ -80,6 +82,10 @@ class PlantArt:
                     base = draw_log(rng, thing.axis, thing.rot, thing.bark or BARK)
                 elif thing.kind == "cairn":
                     base = draw_cairn(rng)
+                elif thing.kind == "stones":
+                    base = draw_stones(rng)
+                elif thing.kind == "jam":
+                    base = draw_jam(rng, thing.axis, thing.bark or BARK)
                 elif thing.kind == "snag":
                     base = draw_snag(rng, thing.form, thing.height, thing.rot)
                 elif thing.kind == "signpost":
@@ -142,6 +148,8 @@ def seasonal(sp, leaf, look):
     no_flowers = replace(sp, flower_color=None) if sp.form in ("flower", "bush", "cushion", "lily", "sedge", "grass", "emergent", "cactus", "yucca") else sp
     if look == "bloom":
         return leaf, sp
+    if look == "leafy":                                         # in leaf, but not in flower
+        return leaf, no_flowers
     if look == "green" and sp.bloom == "autumn":
         return leaf, no_flowers
     if look == "budding":
@@ -1153,6 +1161,60 @@ def draw_cairn(rng):
         pygame.draw.ellipse(art.upright, c, (x - rx, y - 2 * ry - 0.5, 2 * rx - 0.5, 2 * ry - 0.5))
         put(art.upright, x - rx * 0.4, y - 2 * ry + 0.5, shade(c, 1.2))
         y -= 2 * ry - 0.6
+    return art
+
+
+def draw_stones(rng):
+    """Flat stones laid across a ford, just breaking the water."""
+    W, H = TW + 4, TW // 2 + 6
+    ax, ay = W // 2, H // 2 + 1
+    art = Art(W, H, (ax, ay))
+    for k in range(4):
+        t = -0.75 + k * 0.5 + rng.uniform(-0.08, 0.08)
+        x, y = iso_point(ax, ay, t, t * 0.15 + rng.uniform(-0.1, 0.1), 0)
+        rx, ry = rng.uniform(2.6, 3.4), rng.uniform(1.4, 1.8)
+        c = mix(ROCK_COLOR, (176, 168, 152), rng.random() * 0.6)
+        pygame.draw.ellipse(art.flat, (40, 52, 60, 120), (x - rx - 0.5, y - ry + 0.5, 2 * rx + 1, 2 * ry + 0.5))
+        pygame.draw.ellipse(art.flat, shade(c, 0.8), (x - rx, y - ry - 0.5, 2 * rx, 2 * ry))
+        pygame.draw.ellipse(art.flat, c, (x - rx + 0.5, y - ry - 1, 2 * rx - 1, 2 * ry - 1))
+        put(art.flat, x - rx * 0.3, y - ry * 0.6, shade(c, 1.2))
+    return art
+
+
+def draw_jam(rng, axis, bark):
+    """A tree wedged across a creek, with snapped branches and drift piled against it."""
+    W, H = TW * 2 + 12, 26
+    ax, ay = W // 2, 18
+    art = Art(W, H, (ax, ay))
+    across = (lambda t, h: iso_point(ax, ay, t, 0, h)) if axis == "x" else (lambda t, h: iso_point(ax, ay, 0, t, h))
+    side = (lambda t, h: iso_point(ax, ay, 0, t, h)) if axis == "x" else (lambda t, h: iso_point(ax, ay, t, 0, h))
+    color = mix(bark, (110, 84, 56), 0.2)
+    dark = shade(color, 0.55)
+    # Drift: sticks and leaves piled on the upstream side.
+    for _ in range(26):
+        t = rng.uniform(-0.9, 0.9)
+        x, y = across(t, 1.5)
+        dx, dy = side(-0.25 + rng.uniform(-0.1, 0.1), 0)
+        x, y = x + dx - ax, y + dy - ay
+        c = rng.choice(((112, 92, 64), (86, 70, 50), (140, 120, 82), (96, 110, 60)))
+        pygame.draw.line(art.upright, c, (x, y), (x + rng.randint(-3, 3), y - rng.randint(0, 2)))
+    # Two trunks, one a little across the other.
+    for off, h, L in ((0.0, 3.0, 1.0), (0.12, 5.0, 0.7)):
+        for k in range(8):
+            t0, t1 = -L + 2 * L * k / 8, -L + 2 * L * (k + 1) / 8
+            a, b = across(t0 + off, h), across(t1 + off, h)
+            width = 6 - k * 0.3
+            pygame.draw.line(art.upright, dark, a, b, round(width))
+            pygame.draw.line(art.upright, color, (a[0], a[1] - 1), (b[0], b[1] - 1), max(1, round(width) - 2))
+            pygame.draw.line(art.upright, shade(color, 1.2), (a[0], a[1] - width / 2 + 0.5),
+                             (b[0], b[1] - width / 2 + 0.5), 1)
+    for _ in range(5):                                               # snapped branches sticking up
+        x, y = across(rng.uniform(-0.8, 0.8), 5)
+        dx, dy = rng.choice((-3, -2, 2, 3)), -rng.randint(3, 6)
+        pygame.draw.line(art.upright, shade(color, 0.9), (x, y), (x + dx, y + dy))
+    for _ in range(8):                                               # foam where the water pours over
+        x, y = across(rng.uniform(-1, 1), 0)
+        put(art.upright, x + rng.uniform(-1, 1), y + 1, (226, 236, 236))
     return art
 
 

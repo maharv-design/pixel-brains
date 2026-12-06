@@ -60,7 +60,7 @@ class Player:
         dy = (self.vy / hh - self.vx / hw) / 2
 
         tx, ty = self.tile
-        if world.is_wet(tx, ty):                       # wading (rivers, shallows, floods) is slow
+        if world.is_wet(tx, ty) and not world.on_stones(tx, ty):   # wading (rivers, shallows, floods) is slow
             dx, dy = dx * 0.5, dy * 0.5
         elif not world.trails.on_trail[ty, tx]:        # off the trail: a bit slower
             dx, dy = dx * OFF_TRAIL, dy * OFF_TRAIL
@@ -81,6 +81,8 @@ class Player:
             self.breadcrumbs.append((tx, ty))
             del self.breadcrumbs[:-400]
         wade = 0.3 * min(1.0, 2 * float(world.rivers.wet[ty, tx])) if world.terrain.depth[ty, tx] > 0 else 0.0
+        if world.on_stones(tx, ty):
+            wade = 0.0                                 # up on the stepping stones
         target_z = world.terrain.surface_height(self.x, self.y) - (wade or (0.12 if world.floods.flooded[ty, tx] else 0))
         self.z += (target_z - self.z) * (1 - math.exp(-25 * dt))
 

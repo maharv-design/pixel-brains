@@ -29,11 +29,13 @@ import pygame
 import config
 from render.iso import OVERLAYS
 from render.renderer import Camera, Renderer
-from sim.journal import Journal, forage_target, near_lab, visible
+from sim import care
+from sim.journal import Journal, near_lab, visible
 from sim.player import Player
 from sim.world import World
 from ui.hud import Hud, date_text
 from ui.inspector import Inspector, describe
+from ui.graph import PopulationGraph
 from ui.journal_view import JournalView
 
 SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6]
@@ -88,6 +90,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     inspector = Inspector()
     journal = Journal()            # what you know: kept when you start a new world (same species)
     book = JournalView()
+    graph = PopulationGraph()
     overlay_index = 0
 
     speed_index = config.START_SPEED
@@ -107,31 +110,44 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                 if event.key in (pygame.K_ESCAPE, pygame.K_j):
                     book.open = False
                 elif event.key in (pygame.K_w, pygame.K_UP):
-                    book.move(-1, world)
+                    book.move(-1, world, journal)
                 elif event.key in (pygame.K_s, pygame.K_DOWN):
-                    book.move(1, world)
+                    book.move(1, world, journal)
+                elif event.key == pygame.K_TAB:
+                    book.toggle()
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
             elif event.type == pygame.MOUSEWHEEL and book.open:
-                book.move(-event.y, world)
+                book.move(-event.y, world, journal)
             elif event.type == pygame.MOUSEBUTTONDOWN and book.open and event.button == 1:
                 book.click(event.pos)
             elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
+                if event.key == pygame.K_ESCAPE and graph.open:
+                    graph.open = False
+                elif event.key == pygame.K_ESCAPE:
                     running = False
                 elif event.key == pygame.K_j:
                     book.open = True
+                    graph.open = False
+                elif event.key == pygame.K_g:
+                    graph.open = not graph.open
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and journal.backpack:
-                        new, hours = journal.study(date_text(world), world.species_list)
+                        new, hours, waters = journal.study(date_text(world), world.species_list, world.seed)
                         world.advance(hours / 24)                    # time at the microscope
                         names = [world.species_list[world.sp_index[k]].name for k in new]
-                        took = f"{hours} hour{'s' if hours != 1 else ''} at the microscope"
-                        hud.say(f"{took}: identified {', '.join(names)}!" if names else
-                                f"{took}: nothing new this time")
+                        took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
+                        found = []
+                        if names:
+                            found.append(f"identified {', '.join(names)}")
+                        if waters:
+                            found.append(f"tested water from {', '.join(waters)}")
+                        hud.say(f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time")
                     else:
-                        target, why = forage_target(world, player, pointed)
-                        hud.say(journal.take(world, target, date_text(world)) if target else why)
+                        msg, hours = care.use(world, journal, player, pointed, pointed_tile, date_text(world))
+                        if hours:
+                            world.advance(hours / 24)
+                        hud.say(msg)
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
                 elif event.key in SPEED_KEYS:
@@ -188,6 +204,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         if plant is not None and plant.species is not None and not visible(world, plant):
             plant = None                    # a fungus out of season: nothing to see there
         pointed = plant                     # (what E acts on: whatever is under the mouse)
+        pointed_tile = tile
         hover_tiles = list(plant.tiles()) if plant else ([tile] if tile else [])
 
         # --- draw ---
@@ -199,6 +216,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         renderer.overlay, player, journal)
         if book.open:
             book.draw(screen, journal, world, renderer.plant_art)
+        elif graph.open:
+            graph.draw(screen, world)
         else:
             inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
         pygame.display.flip()

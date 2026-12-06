@@ -45,11 +45,14 @@ import numpy as np
 import config
 from sim.plant import Plant, PlantStore
 from sim.species import SPECIES
-from sim.terrain import LAKE, LAND, Terrain, fractal_noise
+from sim.terrain import LAKE, LAND, MEADOW, Terrain, fractal_noise
 from sim.fire import Fires
 from sim.flood import Floods
 from sim.rivers import Rivers
 from sim.water import WaterHealth
+from sim.seedbank import SeedBank
+from sim.census import Census
+from sim.waters import Waters
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
@@ -133,6 +136,8 @@ class World:
         self.logs = []
         self.snags = []
         self.markers = []
+        self.stones = []                  # stepping stones you've laid at fords
+        self.jams = []                    # log jams in the creeks
         for y, x in np.argwhere(t.rocks):
             self.add_thing(Boulder(int(x), int(y), self._thing_id()))
         self.lab = self.add_thing(Lab(lx, ly, self._thing_id(), LAB_SIZE))
@@ -154,6 +159,9 @@ class World:
         self._queue = np.zeros(0, np.int64)   # plant slots waiting for today's update...
         self._cursor = 0                      # ...and how far through them we are
         self.water = WaterHealth(self)        # how muddy, warm and green the rivers and lakes are
+        self.seedbank = SeedBank(self)        # seeds waiting in the soil
+        self.census = Census()                # plant counts over the years, for the graph
+        self.waters = Waters(self)            # names, samples, stepping stones, log jams
 
         # Births and deaths since the renderer last looked (so it can fade them in and out),
         # and things (logs, markers) that appeared, changed or went away.
@@ -161,6 +169,9 @@ class World:
         self.removed = []
         self.changed_things = []
 
+        self.fairy_rings = []                 # [x, y, radius]: rare, slowly widening rings of mushrooms
+        self._ring_mask = np.zeros((height, width), bool)
+        self._place_fairy_rings(np.random.default_rng(seed * 17 + 9))
         self._scatter_starting_plants()
         self.added.clear()
         self.store.born[:self.store.n] = -1               # the starting plants are updated from day 0
@@ -201,6 +212,7 @@ class World:
         self.SP_FLOATING = col(lambda s: s.floating, bool)
         self.SP_DEEP = col(lambda s: s.deep, bool)
         self.SP_CLEAR = col(lambda s: s.clear)
+        self.SP_ANNUAL = col(lambda s: s.annual, bool)
         self.SP_FUNGUS = col(lambda s: s.fungus, bool)
         self.SP_ON_LOG = col(lambda s: "log" in s.hosts, bool)
         self.fungi = [i for i, s in enumerate(self.species_list) if s.fungus]
@@ -236,6 +248,7 @@ class World:
             if self.things[y][x] is None:
                 life = self.random.randint(250, 600)
                 self._add_log(x, y, axis, None, None, life, age=self.random.randrange(life * 2 // 3))
+        self.waters.start_jams(self.random)          # and a few old log jams in the creeks
 
     def _beside_trail(self, tile):
         """A free dry tile right next to a trail tile (for a signpost), or None."""
@@ -362,6 +375,10 @@ class World:
         """Standing in water: a river, a lake's shallows, or floodwater."""
         return (self.terrain.depth[ty, tx] > 0 and not self.rivers.dry[ty, tx]) or self.floods.flooded[ty, tx]
 
+    def on_stones(self, tx, ty):
+        """Stepping stones here: you cross a ford dry-footed."""
+        return getattr(self.things[ty][tx], "kind", "") == "stones"
+
     def add_snag(self, tree):
         """A tree killed by fire stays standing, charred, for a few years before it falls."""
         x, y = tree.x, tree.y
@@ -444,8 +461,8 @@ class World:
         self.advance(self.day + 1 - self.time)
 
     def season_look(self, plant):
-        """How a plant looks at this time of year: "green", "budding", "turning", "autumn",
-        "bare" or "dormant". Uses the season's temperature where it stands (not the day's weather,
+        """How a plant looks at this time of year: "green", "leafy" (in leaf, not in flower),
+        "budding", "turning", "autumn", "bare" or "dormant". Uses the season's temperature where it stands (not the day's weather,
         so it doesn't flicker), so trees up the mountain turn earlier and leaf out later."""
         kind = plant.species.leaves
         if kind == "evergreen" and plant.species.bloom != "autumn":
@@ -462,6 +479,17 @@ class World:
             if plant.species.bloom == "spring":  # (morels: as it warms in spring)
                 return "fruiting" if not cooling and fav - 5 < t < fav + 5 else "hidden"
             return "fruiting" if cooling and fav - 5 < t < fav + 8 else "hidden"
+        look = self._base_look(plant, kind, t, cooling)
+        if look == "green":
+            p = self.climate.phase(self.time)
+            if plant.species.bloom == "spring" and p >= 0.2:
+                return "leafy"                   # flowered in early spring; just leaves now
+            if plant.species.form == "lily" and not (0.2 <= p < 0.5):
+                return "leafy"                   # lilies flower in summer only
+        return look
+
+    @staticmethod
+    def _base_look(plant, kind, t, cooling):
         if kind == "dieback":                    # gone in winter, back in spring
             if cooling:
                 return "green" if t > 12 else "turning" if t > 8 else "hidden"
@@ -486,6 +514,11 @@ class World:
         self._check_stress()
         self.floods.new_day(self.rng)
         self.water.new_day(self)
+        self.seedbank.new_day(self.rng)
+        self.census.record(self)
+        self.waters.new_day(self.random)
+        if self.day % (config.DAYS_PER_YEAR // 2) == 0:
+            self._grow_fairy_rings()
         self._weather_events()
         self._update_logs()
         self._update_shade()
@@ -631,6 +664,10 @@ class World:
             if "log" in hosts:
                 self._host[f] = self._log_mask
                 continue
+            if "ring" in hosts:                  # fairy rings: only at the ring's edge
+                self._host[f] = self._ring_mask
+                self._seed_rings(f)
+                continue
             if "burn" in hosts:                  # ground burned since about last spring
                 fires = getattr(self, "fires", None)
                 if fires is None:
@@ -645,6 +682,62 @@ class World:
             near[st.y[slots[grown]] + 2, st.x[slots[grown]] + 2] = True
             rows = near[:, 0:w] | near[:, 1:w + 1] | near[:, 2:w + 2] | near[:, 3:w + 3] | near[:, 4:w + 4]
             self._host[f] = rows[0:h] | rows[1:h + 1] | rows[2:h + 2] | rows[3:h + 3] | rows[4:h + 4]
+
+    # --- fairy rings ---
+
+    def _place_fairy_rings(self, rng, count=None):
+        """A few rings in open meadow, away from water and trails (about one per 90,000 tiles)."""
+        t = self.terrain
+        if count is None:
+            count = max(1, round(self.width * self.height / 90000))
+        ok = ((t.biome == MEADOW) & (t.kind == LAND) & (t._water_dist > 5) & ~self.trails.on_trail
+              & ~t.rocks & ~t.wall)
+        ys, xs = np.nonzero(ok)
+        for _ in range(count):
+            for _try in range(40):
+                if not len(xs):
+                    return
+                i = int(rng.integers(len(xs)))
+                x, y = int(xs[i]), int(ys[i])
+                if all(abs(x - r[0]) + abs(y - r[1]) > 40 for r in self.fairy_rings):
+                    self.fairy_rings.append([x, y, float(rng.uniform(2.0, 4.0))])
+                    break
+        self._ring_mask = self._rings_now()
+
+    def _rings_now(self):
+        """Tiles at the edge of each ring (a band about a tile wide), on open land."""
+        t = self.terrain
+        mask = np.zeros((self.height, self.width), bool)
+        for x, y, r in self.fairy_rings:
+            R = int(r) + 2
+            y0, y1 = max(0, y - R), min(self.height, y + R + 1)
+            x0, x1 = max(0, x - R), min(self.width, x + R + 1)
+            yy, xx = np.mgrid[y0:y1, x0:x1]
+            d = np.hypot(xx - x, yy - y)
+            mask[y0:y1, x0:x1] |= np.abs(d - r) <= 0.7
+        return mask & (t.kind == LAND) & ~t.rocks & ~t.wall
+
+    def _grow_fairy_rings(self):
+        """Twice a year each ring widens by half a tile; the mushrooms inside it die off (their
+        ground is used up) and new ones come up at the new edge. A ring that grows too big
+        breaks up, and somewhere else a new one starts."""
+        old = len(self.fairy_rings)
+        for ring in self.fairy_rings:
+            ring[2] += 0.5
+        self.fairy_rings = [r for r in self.fairy_rings if r[2] <= 12]
+        if len(self.fairy_rings) < old:
+            self._place_fairy_rings(self.rng, count=old - len(self.fairy_rings))
+        self._ring_mask = self._rings_now()
+        f = self.sp_index.get("fairyring")
+        if f is not None:
+            self._host[f] = self._ring_mask
+
+    def _seed_rings(self, f):
+        """The ring's fungus pushes up through the turf all along its edge."""
+        ys, xs = np.nonzero(self._ring_mask)
+        if len(xs):
+            self._sprout(np.full(len(xs), f, np.int64), xs.astype(np.int32), ys.astype(np.int32),
+                         chance_scale=1 / config.OVERGROW_CHANCE, banked=False)
 
     def _spore_rain(self):
         """Fungus spores drift in on the wind from far away, so a new log or a young grove gets
@@ -722,6 +815,16 @@ class World:
         mature = self.SP_MATURE[sp]
 
         old_age = age >= st.life[slots]
+        # Annuals die with the first frosts of autumn, leaving their last seeds in the soil.
+        annual = self.SP_ANNUAL[sp]
+        if annual.any() and self.climate.phase(self.time) >= 0.5:
+            cold = ((self.terrain.temperature[st.y[slots], st.x[slots]] + self.climate.seasonal_offset(self.time) < 9)
+                    | (self.climate.phase(self.time) >= 0.75))      # (and by midwinter, even on the warm plains)
+            frost = annual & cold & ~old_age
+            if frost.any():
+                grown = frost & (age >= mature)
+                self.seedbank.deposit(sp[grown], st.x[slots[grown]], st.y[slots[grown]], n=2)
+                old_age = old_age | frost
         dies = old_age.copy()
         young = age < mature
         shade = self.shade[st.y[slots], st.x[slots]]
@@ -806,8 +909,10 @@ class World:
         ok = (tx >= 0) & (tx < self.width) & (ty >= 0) & (ty < self.height)
         self._sprout(sp[ok], tx[ok], ty[ok])
 
-    def _sprout(self, sp, tx, ty, chance_scale=1.0):
-        """Seeds (or spores) of species sp landing on tiles (tx, ty): which ones take."""
+    def _sprout(self, sp, tx, ty, chance_scale=1.0, banked=True):
+        """Seeds (or spores) of species sp landing on tiles (tx, ty): which ones take. Seeds of
+        seed-bank species that land on soil and don't take wait in the soil (sim/seedbank.py),
+        unless they came out of the bank (banked=False)."""
         st, rng = self.store, self.rng
         h = self.SP_HEIGHT[sp]
         wk = self._water_kind[ty, tx]
@@ -852,7 +957,12 @@ class World:
             grass = self.SP_GRASS[sp]                    # grasses still knit a thin sod on dry ground;
             ok &= ~sparse | (crowd <= np.where(dry & ~grass, 0, np.where(dry, 1, 2)))  # shrubs keep apart
             chance = np.where(dry, chance * np.where(grass, 0.6, 0.3), chance)
+        fit = (soil > 0) & (water > 0) & (warm > 0) & (wk == 0) & ~self._thing_mask[ty, tx]
         ok &= rng.random(len(sp)) < chance
+        if banked:
+            wait = fit & ~ok
+            if wait.any():
+                self.seedbank.deposit(sp[wait], tx[wait], ty[wait])
 
         species = self.species_list
         for s, x, y in zip(sp[ok].tolist(), tx[ok].tolist(), ty[ok].tolist()):

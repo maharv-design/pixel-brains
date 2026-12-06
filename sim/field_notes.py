@@ -6,8 +6,20 @@ Plain text, a few sentences each. Edit freely: nothing in the rules reads these.
 NOTES = {
     "grass": "A soft, fine-leaved grass that knits meadows together into a carpet. "
              "Quick to fill bare ground, quick to give way when shrubs and trees move in.",
-    "wildflower": "A short-lived meadow flower. It lives only a season or two, so it keeps moving: "
-                  "its seeds travel far and find the gaps between the grasses.",
+    "wildflower": "An annual meadow flower: it lives a single season, comes up in spring, flowers, "
+                  "seeds and dies with the frosts. Its seeds wait in the soil, sometimes for years, "
+                  "so after a fire or a flood the ground can be pink with it.",
+    "sunflower": "The common sunflower, an annual of the plains and of disturbed ground. It shoots "
+                 "up through summer to a big yellow head, seeds and dies; birds scatter the rest, "
+                 "and the seeds in the soil bring it back after a fire or a dug-up patch.",
+    "bluemary": "Blue-eyed Mary: a tiny annual with blue-and-white flowers, one of the first to "
+                "bloom in spring on open slopes and forest edges, gone by summer. It spends the "
+                "rest of the year as seed in the soil.",
+    "meadowmush": "The meadow mushroom: a white cap with pink gills turning chocolate brown. The "
+                  "fungus lives in the dead grass of meadows and fruits after late-summer rain.",
+    "fairyring": "The fairy ring mushroom. One fungus spreads outward through the turf, a little "
+                 "wider every year, and its small tan mushrooms come up in a ring at its edge. "
+                 "Some rings are hundreds of years old. Rare: look for them in open meadows.",
     "fireweed": "Tall spikes of magenta flowers. It's a fire follower: its fluffy seeds drift in "
                 "from far away and take on fresh ash, so a burn turns pink within a year or two. "
                 "As shrubs and young trees grow back and shade it, it fades away again.",
@@ -57,7 +69,8 @@ NOTES = {
                  "shallows and wet mud than cattails like.",
     "bulrush": "Dark green round stems with brown spikelets near the top, and hardly any "
                "leaves. It stands out in deeper water than cattails and roots in sand and gravel.",
-    "marigold": "Bright yellow flowers on soaked ground at the water's edge.",
+    "marigold": "Bright yellow flowers on soaked ground at the water's edge, among the first of "
+                "spring. By summer it is just a clump of round, glossy leaves.",
     "amanita": "The fly agaric: red cap, white warts. The fungus lives on the roots of pine, "
                "spruce and aspen, trading sugars with them, and only shows in autumn. Poisonous.",
     "chanterelle": "Golden, funnel-shaped mushrooms that come up in late summer and autumn. "

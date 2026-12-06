@@ -36,6 +36,9 @@ MAX_LEAVES = 40
 MAX_FIREFLIES = 30
 MAX_RINGS = 240
 MAX_SWARMS = 7
+MAX_FROGS = 6
+FROG = (70, 104, 52)
+FROG_THROAT = (232, 230, 196)
 MAX_DRAGONFLIES = 3
 DRAGONFLY_COLORS = [(64, 128, 206), (70, 160, 120), (196, 62, 40)]
 MAX_MIST = 80
@@ -44,6 +47,10 @@ MAX_SHIMMER = 140
 RIVER_SLIDE = 6              # art pixels a river glint slides downstream while it shows
 PALE_LEAF = (226, 236, 204)  # the underside of a leaf, catching the light
 BUTTERFLY_COLORS = [(246, 244, 236), (246, 214, 80), (236, 150, 60), (180, 200, 250)]
+
+
+def shade_px(color, f):
+    return tuple(max(0, min(255, int(c * f))) for c in color)
 
 
 class Life:
@@ -68,6 +75,7 @@ class Life:
         self.swarms = []             # [x, y, start, count, seed]: midges at dusk
         self.dragonflies = []        # [x, y, target x, target y, hover until, color, start]
         self.mist = []               # [x, y, start, life, width, drift]
+        self.frogs = []              # [x, y, start, next call, rippled]: on good lakes, spring evenings
         self.dusk = self.dawn = 0.0  # 0..1: how close it is to sunset / sunrise
         self.mist_amount = 0.0
         self._crown_px = {}          # id(art) -> leafy pixel offsets
@@ -275,6 +283,14 @@ class Life:
             if age < 0.85:
                 pygame.draw.ellipse(canvas, color, (x - r - src.left, y - r / 2 - src.top, 2 * r, r), 1)
         self.rings = alive
+        for fx, fy, start, call, _ in self.frogs:                             # frogs at the water's edge
+            x, y = fx - src.left, fy - src.top
+            canvas.fill(FROG, (x - 1, y, 3, 1))
+            canvas.fill(shade_px(FROG, 0.7), (x - 1, y + 1, 3, 1))
+            canvas.fill((30, 30, 24), (x - 1, y - 1, 1, 1))
+            canvas.fill((30, 30, 24), (x + 1, y - 1, 1, 1))
+            if 0 < now - call < 0.5 and int((now - call) * 8) % 2 == 0:   # calling: the throat puffs out
+                canvas.fill(FROG_THROAT, (x - 1, y + 1, 3, 2))
 
     # --- per frame ---
 
@@ -292,6 +308,7 @@ class Life:
         calm = r.wind < 0.5 and weather_ok
         self._update_insects(dt, now, view, warm, calm, daylight)
         self._update_mist(dt, now, view, warm, world)
+        self._update_frogs(dt, now, view, warm, world, tod, set_)
         # A fish rising now and then on the lakes in view (more at dusk, after the midges).
         if self.rng.random() < dt * (0.5 + 2.5 * min(1, len(self.swarms) / 3)):
             sel = self._visible(view)
@@ -322,7 +339,7 @@ class Life:
         self.shimmer = [s for s in self.shimmer if now - s[3] < s[4]]
         # Wading: ripples and splashes around your feet.
         tx, ty = player.tile
-        if player.moving and world.in_bounds(tx, ty) and world.is_wet(tx, ty):
+        if player.moving and world.in_bounds(tx, ty) and world.is_wet(tx, ty) and not world.on_stones(tx, ty):
             self._step += dt
             if self._step > 0.28:
                 self._step = 0.0
@@ -379,6 +396,25 @@ class Life:
         for f in self.fireflies:
             f[0] += (f[3] + 2 * math.sin(now * 0.7 + f[2])) * dt
             f[1] += (f[4] + 1.5 * math.cos(now * 0.9 + f[2])) * dt
+
+    def _update_frogs(self, dt, now, view, warm, world, tod, set_):
+        """Frogs calling from the lakes on spring and early-summer evenings, more in good water."""
+        phase = world.climate.phase(world.time)
+        evening = set_ - 0.03 < tod < set_ + 0.2
+        want = MAX_FROGS if evening and 0.08 < phase < 0.45 and warm > 7 else 0
+        if len(self.frogs) < want and self.rng.random() < dt * 0.6:
+            spot = self._water_spot(view, rivers=False, healthy=True)
+            if spot:
+                self.frogs.append([spot[0], spot[1], now, now + self.rng.uniform(0.5, 3), False])
+        if len(self.frogs) > want and self.rng.random() < dt * 0.8:
+            self.frogs.pop(0)
+        for f in self.frogs:
+            if now >= f[3] and not f[4]:                 # a call starts: a ripple spreads out
+                f[4] = True
+                if len(self.rings) < MAX_RINGS:
+                    self.rings.append([f[0], f[1] + 1, now, 0.9, 4])
+            elif now - f[3] > 0.5:
+                f[3], f[4] = now + self.rng.uniform(1.0, 4.0), False
 
     def _water_spot(self, view, rivers=True, healthy=False):
         """A random unfrozen water pixel in view, or None. healthy: favor good water (sim/water.py)."""
@@ -472,7 +508,7 @@ class Life:
                 continue
             look = world.season_look(obj)
             if sp.flower_color and obj.stage == "mature" and sp.form in ("flower", "bush", "cushion", "emergent") \
-                    and (look == "bloom" or (look == "green" and sp.bloom == "summer")) and not sp.fungus:
+                    and (look == "bloom" or (look == "green" and sp.bloom in ("summer", "spring"))) and not sp.fungus:
                 flowers.append((spot[1], spot[2]))
             if sp.form == "tree" and look in ("green", "turning", "autumn") and obj.id not in lifted:
                 art = spot[6]

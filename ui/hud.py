@@ -80,7 +80,7 @@ class Hud:
         self._text(screen, line, (10, y), color=DIM)
         self._text(screen, f"World seed {world.seed}      Overlay: {overlay or 'off'}", (10, y + 20), color=DIM)
         self._text(screen, "WASD walk   wheel zoom   Space pause   1-6 speed   . step   "
-                           "E sample   J journal   F marker   O overlay   N new world   I details   Esc quit", (10, config.WINDOW_H - 24), color=DIM)
+                           "E sample/act   J journal   G graph   F marker   O overlay   N new world   I details   Esc quit", (10, config.WINDOW_H - 24), color=DIM)
         fps_text = f"FPS {fps:.0f}"
         self._text(screen, fps_text, (config.WINDOW_W - self.font.size(fps_text)[0] - 10, 8), color=DIM)
 
@@ -119,6 +119,8 @@ class Hud:
             from sim.things import compass
             way = compass(*m.direction) if m.direction else "toward the lab"
             hint = f"Your {m.color_name} marker ({m.number}): the arrow points {way}"
+        elif any(world.in_bounds(*t) and world.waters.is_ford(*t) and world.thing_at(*t) is None for t in near):
+            hint = "A ford.  Point at the water and press E to lay stepping stones (3 hours)"
         elif any(t in world.trails.forks for t in near):
             hint = "A fork in the trail.  Press F to leave a marker pointing back the way you came"
         if hint:
