@@ -115,7 +115,7 @@ The machine learning shouldn't just run in the background; each layer gives you 
 find, study or do. And the research theme ties it together: **learning how everything is
 connected**.
 - **Evolution** makes new varieties appear in different places: new things to find, each
-  with a family tree in the journal showing where it split off.
+  with a family tree in the journal showing where it split off (an Obsidian-style graph of nodes, 13b).
 - **The underground network** (see section 1): tree roots and fungi linked through the soil,
   trading food and passing signals. Mapping it and working out what it does is the heart of
   the research.
@@ -671,6 +671,18 @@ Each ends with something you can run and look at.
 12. **Mutation**: seeds inherit genes with small changes; colors and traits drift.
 13. **Species tracking**: detect new varieties, auto-name them, family tree view. New varieties
     show up as unknown plants to discover.
+13b. **Evolution graph (idea, Dec 2026)**: an Obsidian-style graph view in the journal or lab:
+    nodes you can pan, zoom and drag, joined by links, that settle into place with a gentle
+    force layout. Each node is a stage in a lineage: the real starting species, then each
+    variety that branched off it (and, for 14b, the crosses you bred). A node's size is how
+    many are alive now, its color is its flower or leaf color, and faded nodes are lines that
+    died out. Links show which came from which, labeled with the main trait that changed
+    ("taller", "frost-hardy", "white flowers"). Click a node to open its page: its genes
+    against its parent's, where and when it appeared, a picture. Varieties you haven't
+    sampled yet stay as "? ? ?" nodes, so the graph is also a map of what's left to find.
+    Over a long game it becomes the record of what this world evolved into (see "evolving
+    fiction" in section 8). Could share its drawing code with the underground network
+    view (17b), which is a graph too.
 14. **Experiments**: force a 5-year drought, raise mountains, and watch adaptation happen.
 14b. **Lab garden & breeding**: grow samples in beds by the lab, cross two plants, pick which
     seeds to keep, and watch traits shift over a few generations (selection by hand). A
