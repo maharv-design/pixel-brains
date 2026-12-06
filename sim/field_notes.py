@@ -1,0 +1,79 @@
+"""Field-guide notes for each species, shown in the journal once you've identified it.
+
+Plain text, a few sentences each. Edit freely: nothing in the rules reads these.
+"""
+
+NOTES = {
+    "grass": "A soft, fine-leaved grass that knits meadows together into a carpet. "
+             "Quick to fill bare ground, quick to give way when shrubs and trees move in.",
+    "wildflower": "A short-lived meadow flower. It lives only a season or two, so it keeps moving: "
+                  "its seeds travel far and find the gaps between the grasses.",
+    "fireweed": "Tall spikes of magenta flowers. It's a fire follower: its fluffy seeds drift in "
+                "from far away and take on fresh ash, so a burn turns pink within a year or two. "
+                "As shrubs and young trees grow back and shade it, it fades away again.",
+    "bush": "A leafy shrub of meadow edges and open woods. Its red berries ripen in summer, "
+            "and the leaves turn red in autumn before they fall.",
+    "rose": "A thicket of arching, thorny canes at meadow and forest edges. Pink flowers in "
+            "summer; birds eat the hips and spread the seeds.",
+    "oak": "A broad, slow, long-lived tree of rich, damp soils. Grown oaks spread over several "
+           "tiles and shade out the plants beneath them. Chanterelles live on its roots.",
+    "fern": "Bracken: fronds that rise from runners under the ground. It does best in the shade "
+            "of broadleaf trees, where the grasses struggle.",
+    "cattail": "Tall stalks with brown, sausage-shaped seed heads, standing in the shallows "
+               "and on soaked ground. Its runners make dense stands along the shore.",
+    "bunchgrass": "A tough grass of dry, poor ground that grows in separate tufts rather than "
+                  "a carpet, leaving bare soil between them.",
+    "sage": "A gray-green, aromatic shrub of dry scrub, evergreen and slow. It shrugs off "
+            "drought but not shade.",
+    "rabbitbrush": "A gray-green shrub of dry ground that waits until autumn to bloom, covering "
+                   "itself in yellow when almost everything else has finished.",
+    "aspen": "A fast-growing, short-lived tree with white bark and a slim crown. Groves spread "
+             "from root suckers, and the leaves turn gold in autumn. Fly agarics grow at its feet.",
+    "pine": "An evergreen of cold slopes. It grows well in the open and gives way, over the "
+            "decades, to spruce growing up in its shade.",
+    "cushion": "A tight green cushion dotted with pink flowers, hugging the ground above the "
+               "trees where the wind is too strong for anything taller.",
+    "spruce": "A slim, blue-green spire of cold forests. Its seedlings can wait in deep shade "
+              "for years, so old conifer forests slowly turn to spruce.",
+    "maple": "A broadleaf tree that grows in the shade of others, so old broadleaf forests "
+             "slowly turn to maple. Brilliant red in autumn. Chanterelles live on its roots.",
+    "willow": "A fast, short-lived tree of lakeshores and riverbanks, with long hanging "
+              "strands. Its fluffy seeds fly far but only take on wet bare ground.",
+    "juniper": "A small, gnarled conifer of dry slopes, very slow and very old. Twisting trunk, "
+               "shreddy red-brown bark, scaly foliage. Birds eat its blue berries.",
+    "cjuniper": "The bush version of juniper: a low, prickly mat of blue-green needles with "
+                "blue berries, from open conifer forest to above the treeline.",
+    "dogwood": "A thicket of wet ground. Its bright red stems stand out all winter, and it "
+               "carries white berries in summer.",
+    "lily": "Round, notched pads floating on the water, with white flowers in summer. It roots "
+            "in the mud a level deeper than the cattails can stand, and is gone in winter.",
+    "sedge": "Grass-like, but its stems are three-sided. It makes tussocks on soaked ground "
+             "and in the shallows, with brown flower spikes in summer.",
+    "pondlily": "Coarse, heart-shaped pads and round yellow cup flowers. The lily of cold "
+                "mountain lakes; it roots in poorer bottoms than the white water lily.",
+    "pickerel": "Glossy heart-shaped leaves on stalks and spikes of purple flowers, standing "
+                "in warm, mucky shallows. Gone in winter.",
+    "arrowhead": "Arrow-shaped leaves and white three-petaled flowers, on firmer, sandier "
+                 "shallows and wet mud than cattails like.",
+    "bulrush": "Dark green round stems with brown spikelets near the top, and hardly any "
+               "leaves. It stands out in deeper water than cattails and roots in sand and gravel.",
+    "marigold": "Bright yellow flowers on soaked ground at the water's edge.",
+    "amanita": "The fly agaric: red cap, white warts. The fungus lives on the roots of pine, "
+               "spruce and aspen, trading sugars with them, and only shows in autumn. Poisonous.",
+    "chanterelle": "Golden, funnel-shaped mushrooms that come up in late summer and autumn. "
+                   "The fungus lives on the roots of oak and maple.",
+    "morel": "A honeycombed, cone-shaped cap on a pale hollow stalk. Fire morels come up in "
+             "the spring after a forest burns, in the ash among the charred trunks, and are gone "
+             "a year later. A rare find, and a famous one: foragers follow the fires to find them.",
+    "turkeytail": "Thin shelves banded in brown and cream, growing on fallen logs. "
+                  "It eats the wood, so a log with turkey tail rots away twice as fast.",
+    "timothy": "A tall meadow grass with stiff, cylindrical seed heads.",
+    "bluestem": "Big bluestem, the tallgrass of warm, sunny prairie: blue-green in summer, "
+                "copper-red in autumn, with three-pronged seed heads like a turkey's foot.",
+    "grama": "A short, tough sod grass of hot, dry ground. Its seed heads stick out sideways "
+             "like eyelashes.",
+    "pinegrass": "The grass of the conifer forest floor. It spreads by runners and rarely "
+                 "flowers in the shade.",
+    "bluejoint": "A tall grass of wet meadows and marsh edges, with soft purplish plumes.",
+    "hairgrass": "Dense tufts with airy, silvery seed heads, in cold meadows high up.",
+}

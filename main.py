@@ -1,0 +1,216 @@
+"""Pixel Brains: run this file to play.
+
+    WASD / arrow keys   walk
+    mouse wheel         zoom
+    Space               pause / resume time
+    1 - 6               time speed: 1 = live (a day lasts 4 minutes), then 1, 5, 20, 100, 500 days/sec
+    .                   finish the current day (while paused)
+    F                   leave a marker (a ribbon on a stick) pointing back the way you came,
+                        or pick one back up
+    E                   take a sample of the plant you point at (or the one beside you);
+                        at the lab door: study the samples in your backpack
+    J                   open / close the field journal (W/S to leaf through it)
+    O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade)
+    N                   generate a brand new world
+    I                   show more / fewer details in the inspector
+    Esc                 close the journal, or quit
+
+Two clocks run here:
+  * real time  - walking, camera and drawing update every frame, always smooth.
+  * world time - flows by (speed x frame time) days each frame. Each plant gets one
+                 update per day, spread out across the day (see sim/world.py), and the
+                 renderer fades changes in (see render/renderer.py).
+"""
+import random
+import time
+
+import pygame
+
+import config
+from render.iso import OVERLAYS
+from render.renderer import Camera, Renderer
+from sim.journal import Journal, forage_target, near_lab, visible
+from sim.player import Player
+from sim.world import World
+from ui.hud import Hud, date_text
+from ui.inspector import Inspector, describe
+from ui.journal_view import JournalView
+
+SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6]
+OVERLAY_CYCLE = [None] + list(OVERLAYS)
+
+
+def loading(screen, text, progress):
+    """A simple progress screen while a new world is made (it takes a few seconds)."""
+    pygame.event.pump()                       # keep the window responsive
+    screen.fill(config.SKY)
+    font = pygame.font.Font(None, 30)
+    img = font.render(text, True, (235, 235, 220))
+    cx, cy = config.WINDOW_W // 2, config.WINDOW_H // 2
+    screen.blit(img, (cx - img.get_width() // 2, cy - 40))
+    pygame.draw.rect(screen, (50, 52, 60), (cx - 200, cy, 400, 10))
+    pygame.draw.rect(screen, (255, 240, 150), (cx - 200, cy, round(400 * progress), 10))
+    pygame.display.flip()
+
+
+def new_game(screen, seed, warmup_days=None):
+    """Build a world, pre-grow it, and add a renderer, a player at the field lab's door,
+    and a camera."""
+    loading(screen, "Shaping the land and laying out the trails...", 0.0)
+    world = World(seed=seed)
+    if warmup_days is None:
+        warmup_days = config.START_WARMUP_DAYS
+    for day in range(warmup_days):
+        world.tick()
+        if day % 25 == 0:
+            loading(screen, f"Letting the plants grow... year {day // config.DAYS_PER_YEAR + 1}",
+                    0.05 + 0.85 * day / max(1, warmup_days))
+    world.place_windfall()
+    world.advance(config.START_HOUR / 24)
+    loading(screen, "Drawing the map...", 0.92)
+    renderer = Renderer(screen, world)
+    tx, ty = world.trails.door
+    player = Player(tx + 0.5, ty + 0.5, world.terrain.surface_height(tx + 0.5, ty + 0.5))
+    cam = Camera(*renderer.iso.world_to_pixel(player.x, player.y, player.z))
+    return world, renderer, player, cam
+
+
+def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=None):
+    """The extra arguments are for automated testing: run a few frames, pre-grow the world,
+    pretend the mouse is somewhere, and save a screenshot."""
+    pygame.init()
+    screen = pygame.display.set_mode((config.WINDOW_W, config.WINDOW_H))
+    pygame.display.set_caption(config.TITLE)
+    clock = pygame.time.Clock()
+
+    world, renderer, player, cam = new_game(screen, config.SEED, warmup_days)
+    hud = Hud()
+    inspector = Inspector()
+    journal = Journal()            # what you know: kept when you start a new world (same species)
+    book = JournalView()
+    overlay_index = 0
+
+    speed_index = config.START_SPEED
+    paused = False
+    actual_speed = float(config.SPEEDS[speed_index])   # measured days per second
+
+    frame = 0
+    running = True
+    while running:
+        dt = min(clock.tick(config.FPS) / 1000, 0.1)
+
+        # --- input ---
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
+                if event.key in (pygame.K_ESCAPE, pygame.K_j):
+                    book.open = False
+                elif event.key in (pygame.K_w, pygame.K_UP):
+                    book.move(-1, world)
+                elif event.key in (pygame.K_s, pygame.K_DOWN):
+                    book.move(1, world)
+                elif event.key == pygame.K_SPACE:
+                    paused = not paused
+            elif event.type == pygame.MOUSEWHEEL and book.open:
+                book.move(-event.y, world)
+            elif event.type == pygame.MOUSEBUTTONDOWN and book.open and event.button == 1:
+                book.click(event.pos)
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+                elif event.key == pygame.K_j:
+                    book.open = True
+                elif event.key == pygame.K_e:
+                    if near_lab(world, player) and journal.backpack:
+                        new, hours = journal.study(date_text(world), world.species_list)
+                        world.advance(hours / 24)                    # time at the microscope
+                        names = [world.species_list[world.sp_index[k]].name for k in new]
+                        took = f"{hours} hour{'s' if hours != 1 else ''} at the microscope"
+                        hud.say(f"{took}: identified {', '.join(names)}!" if names else
+                                f"{took}: nothing new this time")
+                    else:
+                        target, why = forage_target(world, player, pointed)
+                        hud.say(journal.take(world, target, date_text(world)) if target else why)
+                elif event.key == pygame.K_SPACE:
+                    paused = not paused
+                elif event.key in SPEED_KEYS:
+                    speed_index = SPEED_KEYS.index(event.key)
+                    actual_speed = float(config.SPEEDS[speed_index])
+                elif event.key == pygame.K_f:
+                    tx, ty = player.tile
+                    direction = player.came_from()
+                    if direction is None:                    # just arrived: point at the lab
+                        lx, ly = world.lab.center
+                        dx, dy = lx - player.x, ly - player.y
+                        n = max(abs(dx), abs(dy)) or 1
+                        direction = (round(dx / n), round(dy / n))
+                    result = world.toggle_marker(tx, ty, direction, date_text(world))
+                    if result == "removed":
+                        hud.say("You pick the marker back up")
+                    elif result is None:
+                        hud.say("No room for a marker here")
+                    else:
+                        hud.say(f"Marker {result.number} ({result.color_name} ribbon) placed")
+                elif event.key == pygame.K_o:
+                    overlay_index = (overlay_index + 1) % len(OVERLAY_CYCLE)
+                elif event.key == pygame.K_i:
+                    inspector.expanded = not inspector.expanded
+                elif event.key == pygame.K_n:
+                    world, renderer, player, cam = new_game(screen, random.randrange(1_000_000))
+                elif event.key == pygame.K_PERIOD and paused:
+                    world.tick()            # jump to the start of the next day
+            elif event.type == pygame.MOUSEWHEEL:
+                cam.zoom_by(event.y)
+
+        # --- world time: flows continuously, within a time budget so frames stay smooth ---
+        days_done = 0.0
+        if not paused:
+            before = world.time
+            world.advance(dt * config.SPEEDS[speed_index],
+                          deadline=time.perf_counter() + config.SIM_TIME_BUDGET)
+            days_done = world.time - before
+        if dt > 0 and not paused:
+            actual_speed += (days_done / dt - actual_speed) * min(1.0, dt * 2)
+
+        # --- real time: player and camera ---
+        keys = pygame.key.get_pressed()
+        ix = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
+        iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        if book.open:
+            ix = iy = 0                     # reading, not walking
+        player.update(dt, ix, iy, world)
+        cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
+
+        # --- what's under the mouse ---
+        mouse = fake_mouse or pygame.mouse.get_pos()
+        plant, tile = renderer.pick(cam, *mouse)
+        if plant is not None and plant.species is not None and not visible(world, plant):
+            plant = None                    # a fungus out of season: nothing to see there
+        pointed = plant                     # (what E acts on: whatever is under the mouse)
+        hover_tiles = list(plant.tiles()) if plant else ([tile] if tile else [])
+
+        # --- draw ---
+        renderer.fades = paused or config.SPEEDS[speed_index] <= config.FADE_MAX_SPEED
+        renderer.overlay = OVERLAY_CYCLE[overlay_index]
+        renderer.speed = config.SPEEDS[speed_index]
+        renderer.draw(cam, player, hover_tiles)
+        hud.draw_status(screen, world, config.SPEEDS[speed_index], paused, actual_speed, clock.get_fps(),
+                        renderer.overlay, player, journal)
+        if book.open:
+            book.draw(screen, journal, world, renderer.plant_art)
+        else:
+            inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
+        pygame.display.flip()
+
+        frame += 1
+        if max_frames is not None and frame >= max_frames:
+            if screenshot_path:
+                pygame.image.save(screen, screenshot_path)
+            running = False
+
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()

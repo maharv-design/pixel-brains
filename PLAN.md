@@ -1,0 +1,657 @@
+# Pixel Brains — Plan (v3: hike, forage, research)
+
+An isometric pixel world where plants grow, spread, compete and **evolve** across
+a living landscape, and **you hike through it** looking for them. Mountains, forests,
+wetlands and dry hills each have their own plants. Every plant starts out **unknown**:
+you forage a piece of it, carry it back to your lab, and study it to learn what it is.
+
+Start tiny and keep adding layers: terrain, biomes, discovery, the lab, seasons, many species,
+evolution, plant "brains", then critters.
+
+**Goals**
+1. Learn machine learning ideas by building them from scratch (Python + numpy, no ML libraries).
+2. A beautiful, relaxing world to explore: forests creeping into meadows, reeds along rivers,
+   cacti on dry hills, all things that *happen* rather than being placed.
+3. A calm hiking/foraging game: the fun is finding something you've never seen before.
+
+**The feel: simple to play, a world that's alive.** The player's side stays small (walk, climb,
+look, forage, study). The depth lives in the world itself: plants, and later animals, react to
+the land, the weather and each other, whether or not you're watching, so every walk turns up
+something a bit different. Think of games where the ecosystem carries on without you and you're
+just a visitor in it. That reacting-to-itself part is exactly where the machine learning goes
+(evolving plants, plant brains, critters that learn).
+
+> The original critter plan is kept in [ideas/critters-plan-v1.md](ideas/critters-plan-v1.md).
+> Critters come back in Phase 4 and reuse most of it.
+
+---
+
+## 0. The game: hike, forage, research
+
+### The loop
+```
+ lab base ──► hike out ──► spot an unknown plant ──► forage a sample ──► hike back
+    ▲                                                                       │
+    └──────── study it: name, traits, where it grows, what it's good for ◄──┘
+```
+
+- **Hiking:** big hills and mountains worth climbing, valleys, rivers to wade, biomes that change
+  as you go up or along. Later maybe: trails (that plants slowly reclaim), stamina on steep
+  slopes, weather, a map you fill in as you explore.
+- **Unknown plants:** before research, the inspector only shows what you can *see*:
+  "Unknown shrub, red berries, about knee high". No name, no numbers.
+- **Foraging:** walk up to a plant and take a sample (a leaf, berries, seeds, a flower).
+  Different parts may teach different things. Samples go in a small backpack.
+- **The lab:** a base building on the map. Studying a sample takes some time and reveals the
+  species: its name, favorite soil/moisture/temperature, life span, how it spreads, and later
+  whether it's edible, medicinal or poisonous.
+- **Field journal:** every species you've discovered, with its picture, notes and the biomes
+  you found it in. The collection is the long-term goal ("12 / 40 species found").
+- **Why plants keep being new:** with evolution (Phase 2) plants drift into new varieties in
+  different places, so there's always something left to discover, even in a biome you know.
+
+### Side loops: looking after the land (no fail state)
+Optional things to care for beside the main research loop. Trail upkeep is the first (see 6d);
+**river and lake health** is the second. The rules for all of them:
+
+- **Never a chore.** No meters draining by the hour, no "your lake is dying" alarms, no daily
+  rounds. Things change slowly (seasons and years, not minutes), so a hike that ignores them
+  costs nothing.
+- **Nothing ends.** If you never touch it, the world just keeps going the way real wild land
+  does: trails grow over, a lake silts up and turns marshy, a stream clears again after a flood.
+  That's a different world, not a lost game. Neglect leads to a different state, never a dead one.
+- **Nature does most of the work.** Harm mostly comes from natural events (floods, droughts,
+  storms, later fire), and nature heals it on its own over time. What you do speeds up recovery
+  or nudges which way things go.
+- **You see the payoff in the world, not in a number.** Clear water, fish rising, dragonflies,
+  frogs calling at dusk, lilies coming back. A number to read is there only if you study it at the lab.
+- **It ties into research.** Learning what's wrong (and what helps) uses the same
+  sample → lab → journal loop as plants.
+
+**River & lake health (idea, Dec 2026).** Each lake and each stretch of river keeps a few slow
+values, changed day by day by the simulation:
+- *Clarity / silt:* muddy after floods and heavy rain, worst below bare, steep or burned slopes
+  and where trails cross the water. Settles out over weeks; plants on the banks catch it.
+- *Temperature:* banks shaded by willows, dogwood and sedges keep the water cool; open banks
+  in summer warm it.
+- *Nutrients & algae:* warm, still, rich water can get algae blooms in late summer, murky and
+  green. Cooler water and plants that use up the nutrients keep it in check.
+- *Oxygen:* high in moving, cool, clear water; drops in warm, still, algae-filled water.
+- *Beds & shoreline:* silt slowly fills the shallows. Over decades a pond can turn to marsh, then
+  meadow. That's natural succession, not failure.
+
+What it changes: which water plants grow where (clear and cool helps lilies and bulrush; muddy
+and rich favors cattails), how many fish rings, dragonflies and frogs you see and hear (render/life.py),
+and the look of the water (clearer, browner, or greener tint).
+
+What you can do (all optional, all light):
+- *Water samples:* fill a vial at a lake or stream and study it at the lab (a new kind of
+  sample in the backpack). The journal gets a page per lake and river: its health, history and
+  what's affecting it. This is also how you first learn the system exists.
+- *Plant the banks:* take cuttings of willow or dogwood, or sedge plugs, and plant them on bare
+  banks. They shade and steady the bank over a few years. (The first "player tool": planting.)
+- *Fix trail crossings:* lay stepping stones, or reroute a trail away from a muddy crossing, so it
+  stops dumping silt. Ties trail upkeep to water health.
+- *Logs and jams:* a fallen log in a stream makes pools (good for fish). A big jam after a flood
+  can back water up into a new pond. You choose whether to clear it or let it be.
+- *Later:* pulling an invasive water plant that spreads in from off the map; beavers (Phase 4)
+  that build dams and make ponds of their own.
+
+### Biomes (planned)
+Biomes come from the terrain values we already make (height, moisture, temperature, soil),
+so they blend into each other instead of having hard borders.
+
+| Biome | Where | Example plants |
+|---|---|---|
+| Meadow | low, moist, rich | grasses, wildflowers, clover |
+| Broadleaf forest | mid, moist | oak, birch, ferns, moss in shade |
+| Wetland / riverbank | next to water | reeds, cattails, willows |
+| Dry scrub | low moisture, poor soil | shrubs, succulents, hardy grasses |
+| Conifer forest | high, cool | pines, blueberries, mushrooms |
+| Alpine | highest, cold, rocky | cushion plants, lichens, small tough flowers |
+
+### Where the ML fits the game (a priority: it should be a big part of playing)
+The machine learning shouldn't just run in the background; each layer gives you something to
+find, study or do. And the research theme ties it together: **learning how everything is
+connected**.
+- **Evolution** makes new varieties appear in different places: new things to find, each
+  with a family tree in the journal showing where it split off.
+- **The underground network** (see section 1): tree roots and fungi linked through the soil,
+  trading food and passing signals. Mapping it and working out what it does is the heart of
+  the research.
+- **The field-guide brain (core):** a small classifier that you train yourself from the samples
+  you've studied, so it gets better at guessing unknown plants in the field. You see why it's
+  confused, and that it's wrong about things it hasn't seen enough of.
+- **Breeding in the lab:** a small garden at the lab where you cross plants and choose which
+  seeds to keep: selection by hand, next to the natural selection happening outside.
+- **Plant and animal brains** you can read with the brain inspector.
+
+---
+
+## 1. Where the machine learning is
+
+Plants don't "think," so the ML arrives in layers:
+
+| Phase | What's happening | ML idea you learn |
+|---|---|---|
+| **1. Simulation** | Plants follow growth rules from their genes | Not ML yet: this is the *environment* ML will learn in. |
+| **2. Evolution** | Seeds inherit parent genes + small mutations. Plants that suit their spot leave more seeds. | **Genetic algorithms**: genome, mutation, selection, fitness, niches. |
+| **3. Plant brains** | A tiny neural network in each plant decides how to spend energy each day (grow taller? deeper roots? make seeds now?) based on light, water, season. Its weights are inherited and evolve. | **Neural networks + neuroevolution**: inputs, weights, forward pass, learned behavior. |
+| **4. Critters** | Animals eat plants and carry seeds. They evolve too. | Co-evolution, arms races, ecosystems. |
+
+### The underground network ("wood wide web")
+Real forests are connected below ground: fungal threads (mycorrhizae) wrap tree roots and link
+trees to each other. The fungus gets sugar from the tree; the tree gets water and nutrients
+the fungus finds. Big old "hub" trees can be linked to many younger ones, and carbon can move
+between them. Some claims (trees deliberately feeding their own seedlings, warning each other
+of insects through the network) are still debated by scientists. The game can show that
+honestly: the field notes say what's well established and what's still argued about.
+
+**In the game:**
+- **Fungi are the network.** Each mushroom species (chanterelle, fly agaric...) fruits from an
+  underground mycelium that spreads through the soil and links to its host trees. The
+  mushrooms you see are just where it comes up. Fairy rings are its edge, made visible.
+- **What flows through it:** sugar from trees in the sun to shaded seedlings and to the fungus;
+  water and nutrients from the fungus to the trees; and signals (a tree under attack, a
+  drought) that let linked trees get ready. A forest with a rich network recovers from fire,
+  drought and storms faster than one without.
+- **Research:** at first you can't see any of it. You learn it exists from odd clues
+  (a seedling thriving in deep shade, mushrooms always near one kind of tree), then study it:
+  dig a root sample, find the threads, trace which trees share a fungus. Later a lab
+  instrument lets you see the network as an overlay: hub trees, links, what's moving.
+  Experiments: cut a link, or plant a seedling near a hub vs. alone, and compare.
+- **Where the ML is:** the network is a **graph** (trees and fungi are nodes, threads are
+  links). Signals spread along it step by step, and each plant's brain (Phase 3) gets what
+  it receives from the network as extra inputs. Evolution then decides whether listening and
+  sharing pays off, so cooperation can evolve (or cheating: plants that take and don't give).
+  It's a hands-on version of **message passing on a graph**, the idea behind graph neural
+  networks.
+
+The cool part: in Phase 2 nobody writes a fitness formula. "Fitness" is simply
+*did you survive and spread here?* The same species will split into different
+forms on wet valleys vs. dry hills, all on its own.
+
+---
+
+## 2. How plants grow "like real life"
+
+### Life cycle
+```
+seed ──► sprout ──► young ──► mature ──► flowering ──► seeding ──► old ──► dies
+  │                                                       │
+  └───────── dormant if conditions are bad ◄──────────────┘
+```
+
+### What a plant needs (each day)
+- **Light**: less if taller neighbors shade it. Shade-tolerant plants handle this better.
+- **Water**: from soil moisture; deeper roots reach more.
+- **Nutrients**: soil fertility. Dead plants enrich the soil they fall on.
+- **Temperature**: colder at high elevation and in winter.
+
+Plant collects energy (light × water × nutrients) → spends it on
+**growing**, **maintenance**, and **seeds**. Not enough energy for long enough → it dies.
+
+### Real-world behaviors we want to see emerge
+- **Succession:** bare ground → grass & wildflowers → shrubs → trees that shade out the grass.
+- **Zones:** reeds by water, moss in shade, cacti on dry slopes, pines up high.
+- **Seasons:** annuals die in winter and come back from seed; deciduous trees change color and drop leaves.
+- **Spreading styles:** wind seeds travel far, heavy seeds drop nearby, grasses creep with runners,
+  seeds float along rivers. (Later: critters carry seeds.)
+- **Booms & busts:** a drought year, then a wildflower explosion after rain.
+
+---
+
+## 3. Plants: "a ton of different ones"
+
+Instead of hand-drawing hundreds of plants, every plant is defined by a **genome**:
+a list of numbers. Its look and behavior come from those numbers. Variety comes from
+**trade-offs**: being tall costs energy, many seeds means small weak seeds, deep roots
+are expensive, etc. No single plant can be best everywhere.
+
+### Genome (traits)
+| Trait | Effect |
+|---|---|
+| Growth form | grass, herb/flower, fern, moss, reed, shrub, broadleaf tree, conifer, succulent, vine |
+| Max height | Taller = more light, shades others, costs more energy |
+| Growth speed | Fast = grabs space first, but fragile / short-lived |
+| Root depth | Reaches deeper water; expensive |
+| Water need / drought tolerance | Wet-lovers vs. desert plants |
+| Shade tolerance | Can grow under trees? |
+| Cold tolerance | Can live high up / survive winter? |
+| Lifespan | Annual (1 year), biennial, perennial (many years) |
+| Seed count vs. seed size | Many tiny seeds vs. a few strong ones |
+| Dispersal | Drop, wind, water, runners (later: animals) |
+| Leaf season | Evergreen vs. deciduous |
+| Colors | Leaf color, flower color, autumn color (mutate freely: fun to watch drift) |
+
+### Real plant data (Dec 2026)
+[data/plants.xlsx](data/plants.xlsx) lists ~2,000 real species from the **USDA PLANTS Database**
+(public domain): height, growth rate, lifespan, shade/drought/cold tolerance, soil needs, flower
+and fruit colors and seasons, edibility, toxicity, and more. Each row also has rough **game columns**
+(form, biome, favorite temperature, soil and water 0-1) guessed from those traits, plus a
+"Starter picks" sheet with ~10 candidates per biome. Rebuild it with `tools/fetch_usda_plants.py`
+then `tools/build_plant_sheet.py`. Plan: pick the game's species from it, then load them from
+`data/plants_usda.csv` (or a hand-tuned copy) instead of hard-coding them in `sim/species.py`.
+
+### Starter species (just gene presets)
+Grass · Clover · Wildflower · Moss · Fern · Reed/Cattail · Berry Bush · Birch-like pioneer tree ·
+Oak-like broadleaf tree · Pine-like conifer · Cactus/Succulent · Vine
+
+Once evolution is on, these drift into new variants. A new species is recognized when a
+group's genes get far enough from its ancestor, and it gets an auto-generated name
+(e.g. *"Dwarf Violet Clover"*, *"Tall Riverside Reed"*).
+
+---
+
+## 4. The world
+
+- **Isometric tile map**, about 64×64 tiles to start (bigger later).
+- **Terrain height** from a noise heightmap: hills, valleys, plateaus.
+- **Water:** lakes in low spots, maybe rivers. Moisture spreads out from water and flows downhill.
+- **Soil:** fertility per tile (rich valleys, poor rocky peaks).
+- **Climate:** temperature drops with elevation; rain varies by season and year.
+- **Time:** 1 tick = 1 day; 4 seasons × 30 days = 1 year.
+- **One plant per tile.** Big plants cover more: a mature oak spreads over a 2x2 block, crowding out
+  smaller plants, or stays stunted if another tree is in the way. Hover any tile to see what's there.
+  (Later maybe: ground layer + canopy layer so moss can live under a tree.)
+
+### Data overlays (toggle keys)
+Show moisture, light, fertility, temperature, or species as colored overlays.
+Great for understanding *why* plants grow where they do.
+
+---
+
+## 5. Graphics: isometric pixel art
+
+> **Current look (Dec 2026):** the ground is drawn as a smooth, lit heightfield (16 small samples
+> per tile, colors blended between tiles) rather than blocks, so it reads as rolling land, not a
+> voxel grid. Grass grows in ragged patches that merge into meadows. The simulation underneath
+> is still tile-based. The inspector is a compact panel (I for details).
+
+**Recommendation:** isometric, drawn procedurally (by code, from each plant's genes)
+rather than hand-made sprite sheets. That's what makes "a ton of plants" possible.
+
+- Tiles are pixel diamonds (e.g. 16×8 px) drawn on a small surface, scaled up 3–4× for crisp chunky pixels.
+- Tile height is shown as stacked "blocks" (dirt/rock sides), water a flat blue layer.
+- Plant drawing per growth form, e.g. tree = trunk (height gene) + canopy blob (width, leaf color),
+  with stage changes (sprout → sapling → full tree), flowers when flowering, autumn color when deciduous.
+- Drawing order: back to front (sort by `x + y`) so closer things cover farther ones.
+- Camera: pan (WASD/drag), zoom (wheel). Rotating the view is a later extra.
+
+Iso math, for reference:
+```python
+screen_x = (x - y) * TILE_W // 2
+screen_y = (x + y) * TILE_H // 2 - height * BLOCK_H
+```
+
+**Key design rule:** the simulation knows nothing about drawing. It's a plain grid of data.
+The renderer just looks at it. This keeps the simulation simple, lets fast-forward skip
+drawing, and lets us change graphics later without touching the plants.
+
+---
+
+## 6. Tech
+
+Python 3.14 · **pygame-ce** (window, drawing, input) · **numpy** (grids for terrain/water/light,
+and later the neural networks).
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python main.py
+```
+
+### Performance (Dec 2026)
+
+The rule that keeps it fast: **never do Python work per object per frame.** Python costs about
+1 microsecond per function call, so 10,000 plants x 60 frames is already too much. Instead:
+
+- **Drawing (done):** plants and things are painted once into two map-sized layers (flat and
+  upright) and each frame just copies the visible patch. Only the 128 px blocks around something
+  that changed are repainted, within 4 ms per frame. Only the character, fading plants and what
+  stands in front of the character are drawn live. Result: 128x128 map, ~8,000 plants,
+  29 ms -> 4 ms per frame (zoomed out: 35 -> 4 ms), and it hardly grows with more plants.
+- **Plant simulation (done):** plants live in numpy arrays (sim/plant.py: one slot per plant,
+  slots reused when plants die); each batch of daily updates is array math: aging, old age,
+  drought and frost, who drops seeds, where seeds land and whether they can sprout (checked
+  against per-tile tables: trail, water, what grows there, things on it). Only the few plants
+  that die or sprout go through Python. 9 ms -> 0.6 ms per day for ~9,000 plants; a 10-year
+  warm-up takes 0.5 s instead of 5.5 s; 500 days/sec now really runs at 500. `Plant` objects are
+  thin handles for the renderer and inspector (plant.age reads the array).
+- **Critters (when they come):** built the same way from the start: positions, energy and senses
+  in arrays; all brains run together as one batched matrix multiply per step (exactly how neural
+  networks are run anyway); a grid of buckets so each critter only looks at its neighbors;
+  critters far from the player update less often.
+- **Bigger world (6b):** the baked layers and the simulation go per chunk; distant chunks
+  simulate at a coarser pace and aren't drawn at all.
+- Only if numpy isn't enough: numba or a small C extension. Not before.
+
+### Planned files (grow as we go)
+```
+pixel-brains/
+  main.py              game loop, speed control, input
+  config.py            every tunable number in one place
+  sim/
+    world.py           grid: terrain, water, soil, plants
+    terrain.py         heightmap generation, water placement
+    climate.py         seasons, rain, temperature, light/shade
+    plant.py           one plant: life stage, energy, growing, dying, seeding
+    genome.py          traits, mutation, genetic distance
+    species.py         starter presets, species tracking & naming
+  render/
+    iso.py             isometric tiles, camera, mouse→tile picking
+    plant_art.py       procedural plant drawing from genes
+    overlays.py        moisture/light/etc. heatmaps
+  ui/
+    inspector.py       click a tile: show the plant's genes, stage, energy
+    graph.py           population per species over time
+  ideas/               parked ideas (critter plan v1)
+  saves/
+  requirements.txt
+  PLAN.md
+```
+
+---
+
+## 7. Milestones (start simple, add one thing at a time)
+
+Each ends with something you can run and look at.
+
+**Phase 1: a living world**
+1. ✅ **Iso grid + walker**: flat isometric tiles in a window, a little pixel character you walk
+   around with WASD, camera follows them, mouse wheel zooms, hovered tile is highlighted.
+2. ✅ **First plants + tick system**: 1 tick = 1 day, speed keys 1-5 (1 to 500 days/sec), pause, step.
+   Four species (Meadow Grass, Wildflower, Berry Bush, Oak Tree) that sprout, grow, seed and die.
+   Each prefers a soil richness, giving niches. Taller seeds can take over shorter plants' tiles,
+   so meadow → bushes → oak forest happens by itself over ~20-40 years. Inspector panel (bottom
+   right) for whatever is under the mouse. Smooth sub-pixel walking, camera and zoom.
+   Smooth time: each plant's daily update happens at its own moment during the day, and plants
+   fade in, out and between growth stages (fades switch off above 20 days/sec).
+3. ✅ **Needs**: water, soil, temperature and light all matter (each species has a favorite
+   moisture, soil and temperature, and a shade tolerance; seeds sprout best where all fit).
+4. ✅ **Terrain**: generated from a seed (N = new world). Terraced hills (levels 0-10), lakes
+   with beaches, rivers that run downhill, rocky peaks, moisture from distance to water,
+   temperature dropping with height, soil fertility. O cycles overlays (height, moisture,
+   fertility, temperature). The player walks up and down levels and wades shallow water.
+5. ✅ **Bigger hills**: taller terrain, and hills now hide the plants (and you) behind them.
+   Plants are lit by the slope they stand on, so hills show under a meadow.
+6. ✅ **Biomes**: each tile gets a biome (meadow, broadleaf forest, wetland, dry scrub, conifer
+   forest, alpine) from its temperature, moisture and soil, with its own ground color; snow on the
+   coldest peaks; a Biome overlay (O). Ten placeholder species, each with a favorite temperature,
+   so they settle into "their" biome by themselves: pines on cold slopes, cattails in shallow water,
+   bunchgrass and sagebrush in dry scrub, moss campion up top. Boulders block walking and growing.
+   (Bracken fern now wins in shade, see milestone 9.)
+6a. ✅ **Trees that keep growing**: trees and pines grow all their life (fast when young, slower
+   later), from knee-high saplings to typical grown trees about 4-5 people tall, and the oldest,
+   luckiest ones (good spot + some chance) become giants of ~12-15 m. Each plant has a "vigor".
+   Trees in front of you turn see-through, and a faint copy of you shows inside dense forest.
+6c. ✅ **Weather, seasons, day & night** (sim/weather.py, render/atmosphere.py): the year runs
+   spring → winter with temperatures swinging ±9 °C; daily weather (clear, cloudy, rain, storm,
+   fog) that tends to persist; wet and dry years; ground wetness that rises with rain and falls
+   in sunny spells (droughts ~10% of days). Realistic, gentle effects on plants: seeds only sprout
+   when it's warm enough for their species, droughts and hard frosts kill some seedlings (rarely
+   a grown plant), storms blow down some old trees and open gaps. Visuals: day/night with dusk
+   colors and a lantern glow (at the live speed only), rain, snow (where it's below freezing),
+   fog, lightning, a snowline that moves with the seasons, frozen lakes, autumn colors, bare
+   winter trees, straw-colored winter meadows. New **live speed** (key 1: a day lasts 4 minutes),
+   and a new world is pre-grown ~10 years so it starts alive. Quaking aspen added (pale bark,
+   narrow crown, golden in autumn, grows in groves).
+   Still to come: wildfire (lightning in dry storms), floods, snow on plants.
+6e. ✅ **A lively world** (render/life.py, bending in render/renderer.py): purely visual, nothing
+   in the simulation changes. Grass, sedges, flowers, ferns, reeds and water plants **part as you
+   walk through** and spring back after you pass (bushes a little). Lakes **glint** in the sun,
+   rivers twinkle faster, both stop when frozen; now and then a **fish rises** and leaves a ring.
+   **Wading** sends out ripples and little splashes. **Butterflies** flutter around flowers on warm
+   dry days, **leaves drift down** from turning trees in autumn, and **fireflies** blink over damp
+   meadows on summer nights. Cost: ~0.3 ms a frame.
+   Dec 2026, part 2: **wind** (a daily strength and direction; grass, flowers and reeds around
+   you sway with gusts rolling across the meadow; rain slants, snow and leaves drift),
+   **wildfire** (sim/fire.py: dry thunderstorms start fires that spread with drought, wind and
+   slope, stopped by trails, water and rock; grasses, shrubs and aspen resprout, grown pines and
+   oaks often survive, spruce/juniper/sage die and stand as charred snags that fall years later;
+   burn scars fade over ~1.5 years; new fire follower **fireweed**; flames, smoke, embers, night
+   glow in render/fire_fx.py) and **floods** (sim/flood.py: runoff and spring snowmelt lift the
+   rivers and lakes over low banks for a few days, drowning dry-ground plants, leaving rich silt,
+   floating logs away; wadeable floodwater layer). About one fire every 2-5 years, a flood
+   every year or two.
+   Dec 2026, part 3: new tree shapes (oak: a lumpy cloud crown; maple: a dense oval; grown pines
+   open into tall orange-barked ponderosas with tufted crowns; spruce: ragged tiers to a spire).
+   **Rain rings** pop all over the water while it rains; **river glints slide downstream** (flow
+   found by walking up each river from its mouth, or from its lowest tile if it ends in a dip);
+   in a breeze **leaves flip their pale undersides** on broadleaf crowns; a big fire's **smoke
+   dims and reddens the sun** and softens shadows. New rare find: the **morel**, a fungus that
+   only lives on freshly burned ground, fruiting the spring after a fire and gone by summer
+   (a ~100-tile burn gives about five).
+   Then: **midges** dance in clouds over the water at dusk (lit gold when the low sun is behind
+   them, and more fish rise to them), **dragonflies** dart over warm water by day, and **mist**
+   wisps drift low over lakes and rivers on calm, cool mornings and burn off as the sun climbs.
+   Still to come: birds (Phase 4).
+6d. ✅ **The field lab & trails** (sim/trails.py, sim/things.py): the map is now 128×128. A field
+   lab (a little cabin) sits on flat ground near the middle and you start at its door. Trails
+   run from the door to the summit, a lakeshore, the heart of each biome and off the map's edge,
+   found with A* (climbing is expensive, so they zig-zag; walking an existing trail is cheap, so
+   later trails follow earlier ones and split off: forks). Near the lab the trail is **well kept**
+   (bare, wide, signposts at forks that name where each branch goes, fallen trees cleared within
+   weeks). Farther out it's **rough** (narrower, grass on it, trees that fall beside it land
+   across it and rot for 2-5 years: walk around; about one every 60-80 trail tiles). Above the treeline and in the dry hills it
+   fades to a **faint trail with cairns**. Walking is quicker on trails. **F** leaves a numbered,
+   colored ribbon marker with a pebble arrow pointing back the way you came (from your recent
+   footsteps); F again picks it up. No minimap, on purpose: finding your way back is the game.
+   Trails, the lab and logs are fixed for now; later: trails you wear in yourself, trails that
+   grow over if nobody walks them, bridges, and markers that weather away.
+6b. ✅ **A bigger world, in chunks** (Dec 2026): the map is now **512×512** (16× the area).
+   The ground is drawn in 128 px pages with numpy, and only the pages around the view are
+   kept, baked a few at a time ahead of where you walk (the others are dropped again).
+   Terrain: ranges sized to the map, and **crags**, rocky country stepped into terraces, more
+   common higher up. A drop of 2+ levels between tiles is a **cliff**: you can't walk up or
+   down it, it's drawn as a grey rock face that sheds snow, and trails go around through the
+   passes. Six or so rivers per 128² run downhill to lakes or off the edge, with tributaries.
+   Moisture and soil vary over wide areas, so biomes are big regions. Up to 18 trail
+   destinations (peaks, lakes, the heart of each biome, the map's edges), named by compass
+   direction ("the south-west lake"). The lab sits in low, mild country near the middle.
+   Levels are drawn 8 px tall (was 6), so hills and cliffs stand up more.
+   Numbers: world made in ~5 s, a new game ~30 s (900 days of warm-up growth), 100-170k plants,
+   ~21 ms per simulated day, frames ~3-4 ms typical, rare 30 ms spikes while baking new pages.
+   Still the whole map simulates every day; coarser simulation far away if it ever needs it.
+   Then (Dec 2026): small ledges made rare (they were fiddly to walk around), and a new
+   **rock wall** biome instead: a few huge granite massifs (~5% of the map, mostly in the high
+   country) that rise sheer, straight up from the ground at their foot (no ramp to walk up),
+   11-24 levels high with uneven crests (buttresses, towers, notches). Faces show rock bands
+   and cracks, a darker foot, and soften toward the sky's haze higher up; a skirt of scree and
+   fallen boulders lies around them. Nothing grows or burns there and nobody climbs them;
+   rivers cut gorges through and shores stay open, so there are ways around. Anything behind
+   a wall is hidden completely; if you walk behind one, you show as a pale silhouette.
+   (First try had the faces fade to black, like the world went on out of sight: too unreal.)
+6f. **Big, harsh regions** (idea, not started): biomes are still small next to the character
+   (a few screens at most) and too alike. Plan: split the map into a few big **regions**, each
+   several screens across with a strong character, blending over a wide band so crossing
+   from one to the next feels like a journey. The local biomes still vary inside each region.
+   - **Coast**: a real sea along one edge of the map; wide sand beaches, dunes with dune
+     grass, salt marsh, driftwood, steady wind.
+   - **Desert**: a hot, dry basin in the rain shadow behind the mountains; sand and pale rock,
+     cacti, yucca, creosote; wildflowers that bloom only after the rare rain; dry washes
+     that flash-flood; hot days, cold nights, heat shimmer.
+   - **High mountains**: above the treeline; rock, scree, snowfields, tarns, cushion plants,
+     and the rock walls.
+   - **The heartland**: today's mix of meadow, forest, wetland and pine woods, where the lab is.
+   Needs new species and art for the coast and desert, and the weather to vary by region.
+6g. **Rare finds** (idea, not started): things that turn up only now and then, far apart,
+   so there's always a reason to go over the next ridge. The game stays mostly educational,
+   but these are the fun surprises. They don't have to be fantasy; they're for exploring.
+   - **Real but rare sights**: fairy rings (a circle of mushrooms that widens a little each
+     year), a lone giant old tree, an albino or oddly colored plant, a ghost pipe in deep shade,
+     a meadow that blooms all at once after a wet spring, glowing fungi on old logs at night.
+   - **A few made-up plants**, obviously not from reality but believable in the world, and
+     very rare: each with its own habitat, season and quirks, so finding one takes knowing
+     where to look. Studied at the lab like any other plant, with field notes (marked as not
+     real, so nobody learns them as fact).
+   - **Make them worth the trip**: rarer the farther from the lab and the harsher the place;
+     some only at certain times (a season, after a fire, after rain, at night); a journal
+     page of rare finds with blanks to fill; a hint now and then (a field note, a rumor at
+     the lab) that sets you a goal without saying exactly where.
+   - Keep them rare enough to feel special: a handful per world, not one per screen.
+7. ✅ **Discovery & foraging** (Dec 2026, sim/journal.py): every species starts unknown. The
+   inspector names an unidentified plant only by what you can see ("Unknown shrub") and shows
+   its look, height and the soil, water and light where it stands, not its species facts.
+   E takes a sample from the plant you point at (within ~2 tiles) or the one beside you: a
+   twig, a sprig and a cone, a frond, a mushroom... into an 8-slot backpack. Fungi can only be
+   sampled while fruiting (out of season there's nothing to see). The status bar only counts
+   species you've identified.
+8. ✅ **The lab & field journal** (ui/journal_view.py, sim/field_notes.py): at the lab door, E
+   studies everything in the backpack (an hour at the microscope each) and identifies new
+   species. J opens the journal: all species by kind (trees, shrubs, grasses & sedges,
+   wildflowers & ferns, wetland & water, mushrooms), blanks for the ones still to find, and a
+   page for each identified one: picture, field notes, habitat, light, its year, what a fungus
+   lives on, where and when you first sampled it, and how many live in this world now.
+   What you've learned carries over to a new world (same species).
+   Ideas for later: saving the journal to disk, sketches/photos, rarer finds (old giants,
+   mushrooms only in wet autumns), a "seen but not sampled" list, field notes you write yourself.
+9. ✅ **Light & shade** (Dec 2026):
+   - *Simulated shade.* Every day, trees (and, more weakly, bushes) shade the tiles around them,
+     mostly on the side away from the sun. Bare deciduous trees cast little shade in winter.
+     Each species has a shade tolerance (fern loves shade, cushion plants need full sun).
+     Shade decides which seeds take, keeps the ground damper (less drought), and slowly kills
+     sun-lovers that end up under a canopy. Grown trees are exempt, so a young forest
+     self-thins and ferns fill in under it.
+   - *Sun-cast shadows on screen.* Trees, pines (pointed shadows), bushes, boulders and the
+     lab cast shadows that swing with the sun (16 positions a day), cross-fade between
+     positions, fade under clouds, and vanish at night. At fast speeds they stay in the
+     afternoon position. They're baked into a map layer, so they cost about 2 ms a frame.
+   - Inspector shows a Light bar and each species' shade tolerance; O has a Shade overlay.
+10. **Seasons & climate**: ◐ mostly done in 6c; still: annuals vs perennials, seed banks.
+11. ◐ **The full starter set**: ~12+ species spread over the biomes, procedural art per growth form,
+    population graph. Dec 2026: 21 species now. Added:
+    - *Trees:* Engelmann spruce (shade-tolerant, slowly takes over from pine), sugar maple
+      (shade-tolerant broadleaf, red in autumn), black willow (weeping, by water, fast and
+      short-lived), Rocky Mountain juniper (small gnarled conifer of dry slopes, blue berries).
+    - *Water plants:* white water lily (floats one level deeper than the shallows, beyond the
+      cattails), water sedge (tussocks on wet ground and in shallows), marsh marigold.
+    - *Mushrooms:* a fungus lives for years out of sight and only shows when fruiting, as it
+      cools in late summer and autumn. Fly agaric lives on the roots of pine, spruce and aspen,
+      chanterelle on oak and maple: each needs a grown host tree within 2 tiles, and dies off if
+      the trees go. Turkey tail lives in fallen logs and makes them rot twice as fast. Spores
+      also drift in from far away, so new logs and young groves get fungi in time.
+    - *Forest logs:* big trees that die or blow down now often leave a log where they stood
+      (you can step over these; logs across trails still block). That's the wood fungi's home.
+    - *Grasses* (27 species now): timothy (tall meadow grass, cylinder heads), big bluestem
+      (warm tallgrass prairie, blue-green with maroon "turkey foot" heads, copper in autumn),
+      blue grama (short dry-plains sod, eyelash heads), pinegrass (shade-tolerant carpet under
+      conifers), bluejoint (tall wet-meadow grass with purplish plumes), tufted hairgrass
+      (alpine tufts, silvery heads). Bunchgrass is now drawn as a tuft. Grass looks: sod carpet,
+      short sod, tuft, tall, turkey foot, plume. All grasses are height 1, so they only claim
+      open ground from each other (otherwise the tall ones wiped out the rest and the wildflowers).
+    - *Juniper redrawn and bushes* (31 species now): Rocky Mountain juniper is now a gnarled
+      tree, not a pine-like spire: a twisting, often forked trunk with red-brown bark and lumpy
+      clumps of scaly blue-green foliage almost to the ground in a broad, irregular cone. Old
+      ones open up and carry a dead silver limb. New bushes: common juniper (the bush version:
+      a low prickly mat with blue berries, conifer forest to alpine), Woods' rose (arching
+      canes, pink flowers, meadow edges), red-osier dogwood (wet ground, red stems that show
+      all winter), rubber rabbitbrush (dry scrub, gray-green, blooms yellow in autumn: a new
+      `bloom` field, "summer" or "autumn"). Bush looks: round, spreading, arching, stems.
+    - *Lakes fixed* (35 species now): lakes were wall-to-wall cattails and lilies (77% and 84%
+      of the shallows and the next level down). Lake beds now vary (sim/world.py
+      `_lake_bottoms`): rich muck, firmer sand, and the barest clean sand and gravel, which
+      holds no rooted plants at all, so there's open water. New water plants that each suit a
+      different bed: pickerelweed (purple spikes, mucky warm shallows), broadleaf arrowhead
+      (white flowers, firmer sandier shallows), hardstem bulrush (bare dark stems, sand and gravel,
+      and a level deeper than cattails: a new `deep` flag), yellow pond-lily (cold lakes, poorer
+      beds). Cattails now favor muck. Now about 35-60% of the shallows and 15-55% of the next
+      level are covered, by 4-6 species per lake. (The pond-lily is missing from worlds with only
+      warm lakes.)
+    - Still to do: population graph, more mushrooms (meadow ones,
+      fairy rings), spring flowering for marsh marigold and summer-only lily flowers.
+    - Watch: without disturbance (fire, grazing) forest slowly closes over meadows, so
+      wildflowers and sage get scarce in some worlds over ~25 years.
+
+11b. **River & lake health** (side loop, see "Side loops" in section 0): slow per-lake and
+    per-river values (clarity, temperature, nutrients/algae, oxygen, silt) driven by floods,
+    rain, bank plants and trail crossings, healing on their own over time. They change which water
+    plants grow, how many fish, dragonflies and frogs show up, and the water's tint. Optional
+    player actions: water samples studied at the lab (journal pages per lake and river),
+    planting bank cuttings, stepping stones and trail reroutes at crossings, clearing or keeping
+    log jams. No fail state: neglect only leads to a different world (silted marsh, muddy
+    stream), never a dead one. Best after floods (6c leftovers) and alongside trail upkeep.
+
+**Phase 2: evolution (ML part 1)**
+12. **Mutation**: seeds inherit genes with small changes; colors and traits drift.
+13. **Species tracking**: detect new varieties, auto-name them, family tree view. New varieties
+    show up as unknown plants to discover.
+14. **Experiments**: force a 5-year drought, raise mountains, and watch adaptation happen.
+14b. **Lab garden & breeding**: grow samples in beds by the lab, cross two plants, pick which
+    seeds to keep, and watch traits shift over a few generations (selection by hand). A
+    good variety can be planted back out in the world.
+
+**Phase 3: plant brains (ML part 2)**
+15. **Neural network** in `brain.py`: inputs (light, water, energy, age, season) → outputs
+    (spend on height / roots / leaves / seeds). Weights inherited + mutated.
+16. **Brain inspector**: study a plant in the lab, see its network and what it decides.
+    Compare evolved "smart" plants against fixed-rule plants.
+17. **Field-guide brain (core)**: a classifier the player trains from studied samples
+    (what it can see: leaf shape, color, height, habitat). In the field it guesses at unknown
+    plants with a confidence; you see which features it relied on and where it's wrong.
+    Built from scratch in numpy, starting simple (nearest neighbor), then a small network.
+17b. **The underground network** (see section 1): mycelium per fungus species, links to host
+    trees, sugar/water/signals flowing along the graph, signals as brain inputs, clues to
+    discover it, root samples, a network overlay instrument, experiments.
+
+**Phase 4: critters**
+18. Herbivores that eat plants and carry seeds (see the v1 critter plan). More things to study.
+19. **Birds** (on hold for now, Dec 2026; deliberately left out of the ambient animations).
+    Birds belong with the critters, so they get real behavior instead of being decoration:
+    - *Part of the ML:* each bird species has a small brain (same idea as plant brains in
+      Phase 3) that decides where to feed, when to flock, when to flee from you, when to
+      migrate, and where to nest. Evolution can tune it per region. Birds eat berries and seeds and
+      drop them far away (berry bushes, juniper, rose, dogwood spread by birds), so they
+      shape where plants grow.
+    - *Where they live comes from the world:* each species has a habitat (forest edge,
+      conifer forest, wetland, alpine, dry scrub), food plants, a season (residents, summer
+      visitors, migrants passing through in spring and autumn) and a time of day (dawn chorus,
+      owls at night). Healthy lakes and rivers bring more water birds (ties into 11b).
+    - *A bird watching loop:* a second catalog beside the plant journal. Birds are spotted, not
+      sampled: you need to get close without spooking them (move slowly, stay off open
+      ground), or hear their call first and then find them. Common birds are easy to see
+      (jays, chickadees, robins), and rare ones need the right place, season, time and luck
+      (a heron at a quiet lake at dawn, an owl in old forest at night, a migrant stopping for
+      a few days in autumn). The catalog has a page per species: picture, call, habitat, when
+      and where you first saw it, and how many sightings. Like plants, every species starts
+      unknown ("small brown bird, flicking tail") until you've seen it well enough to name it.
+    - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
+      hike out at different times and seasons.
+
+### Extras for later
+Fire (and plants that need fire to sprout) · disease · pollinators · player tools
+(plant seeds, water, chop) · bigger maps · rotating camera · save/load worlds ·
+time-lapse recording.
+
+---
+
+## 8. Open decisions
+
+- [x] Tech: Python + pygame-ce + numpy
+- [x] Graphics: isometric pixel art, drawn by code
+- [x] Your role: **a hiker / forager / researcher** (Dec 2026). Explore biomes, forage samples
+  from unknown plants, study them at a lab base. (Trail work and fire could still come back as
+  side activities.) The ideas that led here:
+  - **Trail maintenance worker**: clear overgrowth, keep paths open, plants keep reclaiming them
+  - **Wildfire fighter / fire manager**: firebreaks, controlled burns, fire-adapted plants
+  - **Scientist**: survey plots, tag plants, collect samples, read genes & brains with instruments
+  - **Gardener**: plant, water, shape the land
+  - **Forager**: wander and gather berries, flowers, mushrooms, seeds; learn which plants are
+    useful or dangerous; carry seeds to new places (which plants then spread from). Fits a
+    survival/crafting loop and makes knowing your plants matter.
+
+  All five share the same base: walk around, look at things, use a tool on a tile.
+  So the character gets a swappable "tool" slot later, and the role can be picked once the world is alive.
+- [ ] Realism vs. charm: how real should species look and act? (real-ish oak/pine vs. made-up alien-ish plants)
+- [x] One plant per tile; big plants (oaks) cover 2x2
+- [x] Obstacles: boulders, fallen logs, and cliffs you can't climb (6b).
+- [x] Map size & speed: 512×512 with paged drawing (6b): ~30 s new game, ~21 ms per simulated
+  day for ~100k plants, ~3-4 ms per frame. Startup could use a progress screen.
+- [x] Side loops (trail upkeep, river & lake health) are optional care with **no fail state**:
+  slow change, nature heals on its own, neglect means a different world, not a lost game.
+  (Dec 2026)
+- [ ] What does research unlock? Just knowledge and the journal, or also uses (food, medicine,
+  seeds to plant, better tools)?
+- [ ] Is there any danger (poisonous plants, getting lost, weather), or is it purely calm?
+- [ ] Rename the project? ("Pixel Brains" fits the ML angle; something like "Verdant" or "Overgrowth" fits plants.)

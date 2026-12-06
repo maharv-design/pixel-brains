@@ -1,0 +1,3 @@
+pygame-ce
+numpy
+openpyxl    # only for tools/build_plant_sheet.py (the plant spreadsheet)

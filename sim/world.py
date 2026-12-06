@@ -1,0 +1,789 @@
+"""The world as pure data, plus the rules that run once per day. Knows nothing about drawing.
+
+1 tick = 1 day. Every day each plant gets one update: it ages, maybe drops seeds, and dies
+when its time is up.
+
+Smooth time: instead of updating every plant in the same instant at midnight (which makes
+the whole map change in one jerk), time flows continuously and each plant gets its update
+at its own moment during the day. Halfway through a day, half the plants have had theirs.
+The rules are exactly the same; only *when* each plant's update happens is spread out.
+
+Speed: plants live in numpy arrays (sim/plant.py), and each batch of plant updates is done with
+array math in one go: aging, dying of old age, drought and frost, deciding who drops seeds today,
+and where those seeds land and whether they can sprout. Only the handful of plants that actually
+die or sprout go through ordinary Python code.
+
+Light and shade: once a day the canopy (trees, and a little from bushes) is turned into a shade
+map: the darker under and around a tree, the bigger the tree, shifted a little the way shadows
+fall. Bare winter trees let most light through. Each species has a shade tolerance: sun-lovers
+(grass, aspen and pine seedlings) rarely sprout under a canopy and slowly get shaded out, while
+ferns and young oaks cope. Shade also keeps the soil a bit moister. Grown trees stand above it.
+That's how forests succeed: aspens and pines pioneer in the open, and shade-tolerant oaks and
+ferns take over beneath them.
+
+Weather (sim/weather.py) changes once a day and nudges the rules, the way real weather does:
+seeds don't sprout in the cold season, droughts and hard frosts kill some seedlings (and now
+and then an older plant), and storms blow down some old trees, opening gaps for new growth.
+
+Disturbances keep the landscape a patchwork instead of one closed forest:
+  wildfire (sim/fire.py) - dry thunderstorms start fires that run with drought, wind and slope;
+                           grasses and aspen resprout, thick-barked pines and oaks often live,
+                           others die and stand as charred snags; burned ground is a seedbed.
+  floods (sim/flood.py)  - after wet spells and snowmelt the rivers and lakes rise over low banks
+                           for a few days, drowning dry-ground plants and leaving rich silt.
+"""
+import math
+import random
+import time
+
+import numpy as np
+
+import config
+from sim.plant import Plant, PlantStore
+from sim.species import SPECIES
+from sim.terrain import LAKE, LAND, Terrain, fractal_noise
+from sim.fire import Fires
+from sim.flood import Floods
+from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
+from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
+from sim.weather import STORM, Climate
+
+TREE_FORMS = ("tree", "conifer")
+BARE_BED = 0.1           # lake beds poorer than this are bare sand and gravel: open water
+SHADE_DAMP = 0.12        # shade keeps the soil this much moister (at full shade)
+CHARRED = (54, 44, 40)   # bark of a burned tree
+MOREL_DAYS = 130         # morels grow on burned ground until about the spring after the fire (a year is ~120 days)
+# Where a plant's shade falls, relative to its tile (dx, dy): weight. Mostly right around it,
+# a bit more toward +x, the way shadows fall (the light comes from the -x side).
+SHADE_NEAR = {(0, 0): 1.0, (1, 0): 0.75, (-1, 0): 0.35, (0, 1): 0.5, (0, -1): 0.5,
+              (1, 1): 0.4, (1, -1): 0.4, (-1, 1): 0.25, (-1, -1): 0.25}
+SHADE_FAR = {(2, 0): 0.4, (2, 1): 0.25, (2, -1): 0.25, (-2, 0): 0.1, (0, 2): 0.15, (0, -2): 0.15}
+
+
+class World:
+    def __init__(self, width=config.MAP_W, height=config.MAP_H, seed=config.SEED):
+        self.width = width
+        self.height = height
+        self.seed = seed
+        self.rng = np.random.default_rng(seed)
+        self.random = random.Random(seed)
+
+        # The landscape: heights, water, moisture, temperature, soil (numpy arrays indexed [y, x]).
+        self.terrain = Terrain(width, height, self.rng)
+        t = self.terrain
+        # The field lab, on flat dry ground near the middle, and the trails that start at its door.
+        lx, ly = find_lab_site(t, self.rng)
+        t.rocks[max(0, ly - 2):ly + LAB_SIZE + 3, max(0, lx - 2):lx + LAB_SIZE + 2] = False
+        self.trails = TrailNetwork(t, self.rng, (lx, ly))
+        self._lake_bottoms(seed)
+        self.fertility = self.terrain.fertility      # 0 (poor) .. 1 (rich)
+        self.moisture = self.terrain.moisture        # 0 (dry) .. 1 (wet)
+        # Plain-list copies: faster than numpy for one-tile-at-a-time lookups in the rules.
+        self._fert = self.fertility.tolist()
+        self._moist = self.moisture.tolist()
+        self._water = (self.terrain.is_water | self.terrain.wall).tolist()   # (nothing grows on a rock wall)
+        self._level = self.terrain.elevation.tolist()
+        self._temp = self.terrain.temperature.tolist()
+        self._rock = self.terrain.rocks.tolist()
+        bed = ~self._bare_bed
+        self._shallow = ((t.kind == LAKE) & (t.depth == 1) & bed).tolist()   # where reeds can stand
+        self._pond = ((t.kind == LAKE) & (t.depth == 2) & bed).tolist()      # ...and lilies, a level deeper
+
+        self.grid = [[None] * width for _ in range(height)]   # grid[y][x] -> Plant or None
+        self.plants = {}                                      # id -> Plant
+        self.counts = {key: 0 for key in SPECIES}             # living plants per species
+        self.store = PlantStore()                             # the plants' numbers, as arrays
+        self._species_tables()
+        # Per tile, for checking many seeds at once: the tallest plant allowed by the trail there,
+        # what kind of water it is (0 land, 1 shallow lake: reeds, 2 a level deeper:
+        # lilies only, 3 river or deep: nothing),
+        # how tall the plant on it is (0 = empty), and whether a thing (boulder, log...) is on it.
+        cond = self.trails.grid
+        self._trail_max = np.where(cond == KEPT, 0, np.where(cond == ROUGH, 1, np.where(cond == FAINT, 2, 99)))
+        shallow = (t.kind == LAKE) & (t.depth == 1) & bed
+        pond = (t.kind == LAKE) & (t.depth == 2) & bed
+        self._water_kind = np.where(t.wall, 3, np.where(~t.is_water, 0, np.where(shallow, 1, np.where(pond, 2, 3)))).astype(np.int8)
+        self._occ = np.zeros((height, width), np.int8)
+        self.shade = np.zeros((height, width), np.float32)      # 0 full sun .. 1 deep shade
+        self.updated = []            # slots updated since the renderer last looked (arrays)
+        self.updated_count = 0
+
+        # Things that aren't plants (boulders, the lab, logs, cairns, signposts, markers), on a grid:
+        # things[y][x] -> Thing or None. A big thing (the lab) is on every tile it covers.
+        self.changed_things = []
+        self._thing_mask = np.zeros((height, width), bool)
+        self._log_mask = np.zeros((height, width), bool)          # where a fallen log lies
+        # Per species and tile: is its host here? (Always for plants; fungi need their trees or a log.)
+        self._host = np.ones((len(self.species_list), height, width), bool)
+        self.things = [[None] * width for _ in range(height)]
+        self._next_thing_id = -1
+        self.logs = []
+        self.snags = []
+        self.markers = []
+        for y, x in np.argwhere(t.rocks):
+            self.add_thing(Boulder(int(x), int(y), self._thing_id()))
+        self.lab = self.add_thing(Lab(lx, ly, self._thing_id(), LAB_SIZE))
+        self._place_trail_things()
+
+
+        self.climate = Climate(random.Random(seed * 7 + 1))
+        self.climate.start_day(0)
+        self._temp_offset = self.climate.temp_offset()
+        self._coldest = float(self.terrain.temperature.min())
+        self._check_stress()
+        self.fires = Fires(self)
+        self.floods = Floods(self, np.random.default_rng(seed * 13 + 5))
+
+        self.day = 0          # the day in progress (whole number)
+        self.time = 0.0       # continuous time in days, e.g. 12.5 = halfway through day 12
+        self._queue = np.zeros(0, np.int64)   # plant slots waiting for today's update...
+        self._cursor = 0                      # ...and how far through them we are
+
+        # Births and deaths since the renderer last looked (so it can fade them in and out),
+        # and things (logs, markers) that appeared, changed or went away.
+        self.added = []
+        self.removed = []
+        self.changed_things = []
+
+        self._scatter_starting_plants()
+        self.added.clear()
+        self.store.born[:self.store.n] = -1               # the starting plants are updated from day 0
+        self._queue = self.store.living()
+        self._update_shade()
+        self._update_hosts()
+
+    # --- setup ---
+
+    def _lake_bottoms(self, seed):
+        """Lake and river beds aren't all the same: patches of rich, soft muck where reed beds and
+        lilies root, between stretches of firm sand and gravel that stay open water. Stored as the
+        fertility of water tiles. (Its own random stream, so the rest of the world is unchanged.)"""
+        t = self.terrain
+        rng = np.random.default_rng(seed * 31 + 7)
+        n = fractal_noise(rng, self.height, self.width, cells=(10, 5, 2), weights=(1.0, 0.5, 0.2))
+        t.fertility[t.is_water] = np.clip((n[t.is_water] - 0.38) * 1.5, 0.02, 0.95)
+        # The barest beds (clean sand, gravel, rock, washed by waves) hold no rooted plants at all.
+        self._bare_bed = t.is_water & (t.fertility < BARE_BED)
+
+    def _species_tables(self):
+        """Every species' numbers as arrays (indexed by species number), for the batch rules."""
+        self.species_list = list(SPECIES.values())
+        self.sp_index = {sp.key: i for i, sp in enumerate(self.species_list)}
+        col = lambda f, dtype=np.float64: np.array([f(sp) for sp in self.species_list], dtype)
+        self.SP_MATURE = col(lambda s: s.mature_age, np.int32)
+        self.SP_SEED_CHANCE = col(lambda s: s.seed_chance)
+        self.SP_SEEDS = col(lambda s: s.seeds, np.int32)
+        self.SP_SEED_RANGE = col(lambda s: s.seed_range, np.int32)
+        self.SP_SOIL = col(lambda s: s.soil)
+        self.SP_WATER = col(lambda s: s.water)
+        self.SP_TEMP = col(lambda s: s.temp)
+        self.SP_RANGE = col(lambda s: s.temp_range)
+        self.SP_HEIGHT = col(lambda s: s.height, np.int8)
+        self.SP_SIZE = col(lambda s: s.size, np.int8)
+        self.SP_AQUATIC = col(lambda s: s.aquatic, bool)
+        self.SP_FLOATING = col(lambda s: s.floating, bool)
+        self.SP_DEEP = col(lambda s: s.deep, bool)
+        self.SP_FUNGUS = col(lambda s: s.fungus, bool)
+        self.SP_ON_LOG = col(lambda s: "log" in s.hosts, bool)
+        self.fungi = [i for i, s in enumerate(self.species_list) if s.fungus]
+        self.SP_TREE = col(lambda s: s.form in TREE_FORMS, bool)
+        self.SP_COLD = self.SP_TEMP - self.SP_RANGE - 6              # far colder than it can stand
+        self.SP_SHADE = col(lambda s: s.shade)
+        self.SP_DECIDUOUS = col(lambda s: s.leaves == "deciduous", bool)
+        # How much shade it casts: trees by size (worked out from growth), bushes a little.
+        self.SP_CANOPY = col(lambda s: 1.0 if s.form in TREE_FORMS else 0.25 if s.form == "bush" else 0.0)
+
+    def _thing_id(self):
+        self._next_thing_id -= 1                     # plants count up from 1, things down from -2
+        return self._next_thing_id
+
+    def _place_trail_things(self):
+        """Cairns on the faint trails, and signposts at the lab and at forks on the kept trails."""
+        tr = self.trails
+        for x, y in tr.cairns:
+            if self.things[y][x] is None:
+                self.add_thing(Cairn(x, y, self._thing_id()))
+        for tile in [tr.door] + sorted(f for f in tr.forks if tr.condition(*f) == KEPT):
+            spot = self._beside_trail(tile)
+            lines = tr.branches(tile)
+            if spot and len(lines) > 1:
+                self.add_thing(Signpost(spot[0], spot[1], self._thing_id(), lines))
+
+    def place_windfall(self):
+        """Old fallen trees across the rough trails, some fresh, some rotting already. Done once
+        the world has grown in (main.py calls it after the warm-up), so they're there when you arrive.
+        After that, new ones only come from trees that fall beside a trail."""
+        for (x, y), axis in self.trails.log_sites:
+            if self.things[y][x] is None:
+                life = self.random.randint(250, 600)
+                self._add_log(x, y, axis, None, None, life, age=self.random.randrange(life * 2 // 3))
+
+    def _beside_trail(self, tile):
+        """A free dry tile right next to a trail tile (for a signpost), or None."""
+        x, y = tile
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            nx, ny = x + dx, y + dy
+            if (self.in_bounds(nx, ny) and not self.trails.on_trail[ny, nx] and self.things[ny][nx] is None
+                    and self.terrain.kind[ny, nx] == LAND):
+                return nx, ny
+        return None
+
+    def _scatter_starting_plants(self):
+        """A few of each species, in spots that suit them (better spots are more likely). The
+        candidate spots are scored all at once with numpy; only the lucky ones are checked one by one."""
+        area = self.width * self.height / (128 * 128)
+        want = round(config.START_PLANTS * area)
+        tries = int(4000 * area)
+        rng = np.random.default_rng(self.seed * 7 + 3)
+        for species in SPECIES.values():
+            if species.fungus:
+                self._update_hosts()                     # fungi start beside their trees
+            tx = rng.integers(0, self.width, tries)
+            ty = rng.integers(0, self.height, tries)
+            shade = self.shade[ty, tx]
+            soil = np.maximum(0, 1 - 1.8 * np.abs(self.fertility[ty, tx] - species.soil))
+            moist = self.moisture[ty, tx] + self.climate.wetness + SHADE_DAMP * shade
+            water = np.maximum(0, 1 - 1.8 * np.abs(moist - species.water))
+            temp = np.maximum(0, 1 - np.abs(self.terrain.temperature[ty, tx] - species.temp) / species.temp_range)
+            light = 1 - shade * (1 - species.shade)
+            lucky = rng.random(tries) < (soil * water * temp * light) ** 2
+            placed = 0
+            for x, y in zip(tx[lucky].tolist(), ty[lucky].tolist()):
+                if self.grid[y][x] is None and self._can_take(species, x, y):
+                    self.add_plant(species, x, y, age=self.random.randrange(species.mature_age))
+                    placed += 1
+                    if placed >= want:
+                        break
+
+    # --- helpers ---
+
+    def in_bounds(self, tx, ty):
+        return 0 <= tx < self.width and 0 <= ty < self.height
+
+    def plant_at(self, tx, ty):
+        return self.grid[ty][tx] if self.in_bounds(tx, ty) else None
+
+    def is_water(self, tx, ty):
+        return self._water[ty][tx]
+
+    def surface_level(self, tx, ty):
+        """Height (in levels) that things on this tile stand at."""
+        return self.terrain.surface_level(tx, ty)
+
+    def nearest_land(self, x, y):
+        """The dry, boulder-free tile closest to (x, y), e.g. for placing the player."""
+        land = np.argwhere(~self.terrain.is_water & ~self.terrain.rocks & ~self.terrain.wall)
+        i = np.argmin((land[:, 0] - y) ** 2 + (land[:, 1] - x) ** 2)
+        return int(land[i, 1]), int(land[i, 0])
+
+    def add_plant(self, species, x, y, age=0):
+        # Vigor: some luck, and a good spot helps. A pine in perfect conditions grows huge,
+        # one clinging on at the edge of its range stays small.
+        vigor = self.random.uniform(0.85, 1.15) * (0.7 + 0.45 * self.suitability(species, x, y))
+        plant = Plant(species, x, y, self.random.randint(*species.lifespan), vigor,
+                      self.store, self.sp_index[species.key], self.day, age)
+        self.plants[plant.id] = plant
+        self.grid[y][x] = plant
+        self._occ[y, x] = species.height
+        self.counts[species.key] += 1
+        self.added.append(plant)
+        return plant
+
+    def add_thing(self, thing):
+        for tx, ty in thing.tiles():
+            self.things[ty][tx] = thing
+            self._thing_mask[ty, tx] = True
+            self._log_mask[ty, tx] = thing.kind == "log"
+        self.changed_things.append(thing)
+        return thing
+
+    def remove_thing(self, thing):
+        for tx, ty in thing.tiles():
+            if self.things[ty][tx] is thing:
+                self.things[ty][tx] = None
+                self._thing_mask[ty, tx] = False
+                self._log_mask[ty, tx] = False
+        self.changed_things.append(thing)
+        if thing in self.logs:
+            self.logs.remove(thing)
+        if thing in self.markers:
+            self.markers.remove(thing)
+        if thing in self.snags:
+            self.snags.remove(thing)
+
+    def thing_at(self, tx, ty):
+        return self.things[ty][tx] if self.in_bounds(tx, ty) else None
+
+    def _add_log(self, x, y, axis, tree_name, bark, lifetime, age=0, solid=True):
+        here = self.grid[y][x]
+        if here is not None:
+            self.remove_plant(here)                          # crushed under the trunk
+        log = Log(x, y, self._thing_id(), axis, tree_name, bark, lifetime, age)
+        log.solid = solid                                    # forest logs: you can step over them
+        log = self.add_thing(log)
+        self.logs.append(log)
+        return log
+
+    def remove_plant(self, plant):
+        plant.died()
+        for tx, ty in plant.tiles():
+            if self.grid[ty][tx] is plant:
+                self.grid[ty][tx] = None
+                self._occ[ty, tx] = 0
+        del self.plants[plant.id]
+        self.counts[plant.species.key] -= 1
+        self.removed.append(plant)
+
+    def is_blocked(self, tx, ty):
+        """A boulder, a fallen log or the lab is in the way (or the tile is on fire)."""
+        thing = self.things[ty][tx]
+        return (thing is not None and thing.solid) or self.fires.heat[ty, tx] > 0
+
+    def is_wet(self, tx, ty):
+        """Standing in water: a river, a lake's shallows, or floodwater."""
+        return self.terrain.depth[ty, tx] > 0 or self.floods.flooded[ty, tx]
+
+    def add_snag(self, tree):
+        """A tree killed by fire stays standing, charred, for a few years before it falls."""
+        x, y = tree.x, tree.y
+        if self.things[y][x] is not None or self._water[y][x]:
+            return None
+        snag = Snag(x, y, self._thing_id(), tree.species.name, tree.species.form,
+                    min(1.6, tree.growth), self.random.randint(250, 700))
+        self.add_thing(snag)
+        self.snags.append(snag)
+        return snag
+
+    def _can_take(self, species, tx, ty):
+        """Could a plant of this species grow on this tile? It must be empty, or hold a shorter plant.
+        No plants under boulders, logs, cairns and the like; in water only reeds, and only where
+        it's shallow. Nothing grows on the well-kept trail, only low plants on rough trails."""
+        if not self.in_bounds(tx, ty):
+            return False
+        thing = self.things[ty][tx]
+        if thing is not None and not (thing.kind == "log" and "log" in species.hosts):
+            return False
+        if species.fungus and not self._host[self.sp_index[species.key], ty, tx]:
+            return False
+        trail = self.trails.condition(tx, ty)
+        if trail == KEPT or (trail == ROUGH and species.height > 1) or (trail == FAINT and species.height > 2):
+            return False
+        if species.floating:
+            if not self._pond[ty][tx]:
+                return False
+        elif self._water[ty][tx] and not ((species.aquatic and self._shallow[ty][tx])
+                                           or (species.deep and self._pond[ty][tx])):
+            return False
+        here = self.grid[ty][tx]
+        return here is None or here.species.height < species.height
+
+    def fits(self, species, tx, ty):
+        """How well soil, moisture, temperature and light here suit the species: four numbers,
+        0..1 each."""
+        shade = float(self.shade[ty, tx])
+        soil = max(0.0, 1 - 1.8 * abs(self._fert[ty][tx] - species.soil))
+        moist = self._moist[ty][tx] + self.climate.wetness + SHADE_DAMP * shade   # drier in a drought
+        water = max(0.0, 1 - 1.8 * abs(moist - species.water))
+        temp = max(0.0, 1 - abs(self._temp[ty][tx] - species.temp) / species.temp_range)
+        light = 1 - shade * (1 - species.shade)
+        return soil, water, temp, light
+
+    def suitability(self, species, tx, ty):
+        """One number, 0..1: how good a home this tile is for the species."""
+        soil, water, temp, light = self.fits(species, tx, ty)
+        return soil * water * temp * light
+
+    # --- time ---
+
+    @property
+    def day_progress(self):
+        """How far through today we are, 0..1."""
+        return self.time - self.day
+
+    def advance(self, days, deadline=None):
+        """Move time forward by `days` (fractions are fine: 0.016 days is one frame at 1 day/sec).
+        If `deadline` (a time.perf_counter() value) passes, stop early and skip the rest,
+        so a slow computer drops simulation speed instead of freezing."""
+        target = self.time + days
+        while self.day < math.floor(target):            # finish whole days first
+            self._update_until(len(self._queue))
+            self.fires.run_until(float(self.day + 1), self.rng)
+            self._start_next_day()
+            if deadline is not None and time.perf_counter() > deadline:
+                self.time = float(self.day)
+                return
+        frac = target - self.day                        # then part of today
+        self._update_until(int(frac * len(self._queue)))
+        self.fires.run_until(target, self.rng)
+        self.time = target
+
+    def tick(self):
+        """Finish the current day and move to the start of the next one."""
+        self.advance(self.day + 1 - self.time)
+
+    def season_look(self, plant):
+        """How a plant looks at this time of year: "green", "budding", "turning", "autumn",
+        "bare" or "dormant". Uses the season's temperature where it stands (not the day's weather,
+        so it doesn't flicker), so trees up the mountain turn earlier and leaf out later."""
+        kind = plant.species.leaves
+        if kind == "evergreen" and plant.species.bloom != "autumn":
+            return "green"
+        t = self._temp[plant.y][plant.x] + self.climate.seasonal_offset(self.time)
+        cooling = self.climate.phase(self.time) >= 0.5           # autumn and winter
+        if plant.species.bloom == "autumn":      # in flower while it cools, before the frosts
+            if cooling and 6 < t < 15:
+                return "bloom"
+            if kind == "evergreen":
+                return "green"
+        if kind == "fungus":                     # mushrooms come up as it cools in late summer and autumn
+            fav = plant.species.temp
+            if plant.species.bloom == "spring":  # (morels: as it warms in spring)
+                return "fruiting" if not cooling and fav - 5 < t < fav + 5 else "hidden"
+            return "fruiting" if cooling and fav - 5 < t < fav + 8 else "hidden"
+        if kind == "dieback":                    # gone in winter, back in spring
+            if cooling:
+                return "green" if t > 12 else "turning" if t > 8 else "hidden"
+            return "hidden" if t < 8 else "green"
+        if kind == "deciduous":
+            if cooling:
+                return "green" if t > 16 else "turning" if t > 13 else "autumn" if t > 10 else "bare"
+            return "bare" if t < 11 else "budding" if t < 15 else "green"
+        if cooling:
+            return "green" if t > 12 else "turning" if t > 8 else "dormant"
+        return "dormant" if t < 8 else "green"
+
+    def temperature_now(self, tx, ty):
+        """A tile's temperature today: its yearly average plus season and weather."""
+        return self._temp[ty][tx] + self._temp_offset
+
+    def _start_next_day(self):
+        self.day += 1
+        self.climate.start_day(self.day)
+        self._temp_offset = self.climate.temp_offset()
+        self._check_stress()
+        self.floods.new_day(self.rng)
+        self._weather_events()
+        self._update_logs()
+        self._update_shade()
+        if self.day % 4 == 0:                           # these change slowly: every few days is plenty
+            self._update_hosts()
+            self._spore_rain()
+            self.fires.seed_rain(self.rng)
+        self._queue = self.store.living()               # plants born today join tomorrow
+        self._cursor = 0
+
+    def _update_until(self, end):
+        if end > self._cursor:
+            self._update_batch(self._queue[self._cursor:end])
+        self._cursor = max(self._cursor, end)
+
+    # --- weather ---
+
+    def _weather_events(self):
+        """Things the weather does to the whole map at the start of a day."""
+        if self.climate.weather == STORM:
+            self.fires.lightning(self.rng)              # (only catches when it's dry)
+            # Strong wind blows down some old trees (and, rarely, a big mature one).
+            st = self.store
+            slots = st.living()
+            sp, age = st.sp[slots], st.age[slots]
+            grown = self.SP_TREE[sp] & (age >= self.SP_MATURE[sp])
+            slots, sp, age = slots[grown], sp[grown], age[grown]
+            growth = st.vigor[slots] * (0.3 + 1.3 * (1 - np.exp(-age / (self.SP_MATURE[sp] * 2.5))))
+            risk = np.where(age > st.life[slots] * 0.85, 0.02, 0.002 * growth)
+            fallen = 0
+            for slot in slots[self.rng.random(len(slots)) < risk]:
+                p = st.objs[slot]
+                self.remove_plant(p)
+                self._fall(p, 0.7)
+                fallen += 1
+            if fallen:
+                self.climate.note(f"The storm blew down {fallen} tree{'s' if fallen != 1 else ''}")
+
+    def _fall_across_trail(self, tree, chance=0.7):
+        """A tree that falls right beside a trail often lands across it (tall trees reach 2 tiles)."""
+        tr = self.trails
+        if self.random.random() > chance * 0.4:           # most fall some other way
+            return False
+        reach = 2 if tree.growth > 0.9 else 1
+        spots = [(tx + dx, ty + dy) for tx, ty in tree.tiles()
+                 for dy in range(-reach, reach + 1) for dx in range(-reach, reach + 1)]
+        self.random.shuffle(spots)
+        for x, y in spots:
+            if (self.in_bounds(x, y) and tr.on_trail[y, x] and self.things[y][x] is None
+                    and (x, y) != tr.door and (x, y) not in tr.forks and not self._water[y][x]):
+                axis = "y" if tr.direction(x, y) == "x" else "x"        # across the trail
+                kept = tr.condition(x, y) == KEPT
+                life = self.random.randint(15, 40) if kept else self.random.randint(250, 600)
+                self._add_log(x, y, axis, tree.species.name, tree.species.bark_color, life)
+                return True
+        return False
+
+    def _fall(self, tree, trail_chance):
+        """A dead or blown-down tree: across a nearby trail, or else (if it was big) it lies where
+        it stood, a log rotting into the forest floor for years (where wood fungi move in)."""
+        if self._fall_across_trail(tree, trail_chance) or tree.growth < 0.7:
+            return
+        if self.random.random() < 0.6 and self.things[tree.y][tree.x] is None and not self._water[tree.y][tree.x]:
+            self._add_log(tree.x, tree.y, self.random.choice("xy"), tree.species.name, tree.species.bark_color,
+                          self.random.randint(500, 1000), solid=False)
+    def _update_logs(self):
+        for snag in list(self.snags):                    # charred snags stand a few years, then fall
+            rot = snag.rot
+            snag.age += 1
+            if snag.rot != rot:
+                self.changed_things.append(snag)             # weathering silver
+            if snag.age >= snag.lifetime:
+                self.remove_thing(snag)
+                if snag.height > 0.7:
+                    self._add_log(snag.x, snag.y, self.random.choice("xy"), snag.tree_name, CHARRED,
+                                  self.random.randint(500, 1000), solid=False)
+        for log in list(self.logs):
+            rot = log.rot
+            here = self.grid[log.y][log.x]
+            log.age += 2 if here is not None and here.species.fungus else 1   # fungi eat the wood
+            if log.rot != rot:
+                self.changed_things.append(log)              # looks mossier now
+            if log.age >= log.lifetime:
+                self.remove_thing(log)
+                if self.trails.condition(log.x, log.y) == KEPT:
+                    self.climate.note("A trail crew cleared a fallen tree near the lab")
+
+    # --- markers ---
+
+    def toggle_marker(self, tx, ty, direction, when):
+        """Put a marker here (or pick it back up). Returns the marker, "removed", or None."""
+        here = self.things[ty][tx]
+        if isinstance(here, Marker):
+            self.remove_thing(here)
+            return "removed"
+        if here is not None or self._water[ty][tx]:
+            return None
+        number = max((m.number for m in self.markers), default=0) + 1
+        marker = self.add_thing(Marker(tx, ty, self._thing_id(), number, direction, when))
+        self.markers.append(marker)
+        return marker
+
+    def _check_stress(self):
+        """Once a day: is there a drought, and which species could be hit by a cold snap anywhere
+        today? On calm days (most of them) the stress part of the rules is skipped entirely."""
+        self._drought_today = self.climate.wetness < -0.15
+        coldest = self._coldest + self._temp_offset
+        self._stress_today = self._drought_today | (coldest < self.SP_COLD)       # per species
+
+    def _update_hosts(self):
+        """Where each fungus can live today: within 2 tiles of its grown host trees, or on a log."""
+        st = self.store
+        slots = st.living()
+        sp, age = st.sp[slots], st.age[slots]
+        h, w = self.height, self.width
+        for f in self.fungi:
+            hosts = self.species_list[f].hosts
+            if "log" in hosts:
+                self._host[f] = self._log_mask
+                continue
+            if "burn" in hosts:                  # ground burned since about last spring
+                fires = getattr(self, "fires", None)
+                if fires is None:
+                    self._host[f] = False
+                else:
+                    ago = self.day - fires.burned_day
+                    self._host[f] = (ago > 5) & (ago < MOREL_DAYS)
+                continue
+            idx = [self.sp_index[k] for k in hosts if k in self.sp_index]
+            grown = np.isin(sp, idx) & (age >= self.SP_MATURE[sp] // 2)
+            near = np.zeros((h + 4, w + 4), bool)
+            near[st.y[slots[grown]] + 2, st.x[slots[grown]] + 2] = True
+            rows = near[:, 0:w] | near[:, 1:w + 1] | near[:, 2:w + 2] | near[:, 3:w + 3] | near[:, 4:w + 4]
+            self._host[f] = rows[0:h] | rows[1:h + 1] | rows[2:h + 2] | rows[3:h + 3] | rows[4:h + 4]
+
+    def _spore_rain(self):
+        """Fungus spores drift in on the wind from far away, so a new log or a young grove gets
+        its fungi in time even if none grow nearby: a few random tries per fungus each day."""
+        for f in self.fungi:
+            n = 6
+            tx = (self.rng.random(n) * self.width).astype(np.int32)
+            ty = (self.rng.random(n) * self.height).astype(np.int32)
+            if self.SP_ON_LOG[f] and self.logs:                  # aim some at logs
+                for k in range(3):
+                    log = self.logs[int(self.rng.random() * len(self.logs))]
+                    tx[k], ty[k] = log.x, log.y
+            if "burn" in self.species_list[f].hosts:            # morels: only in fresh burns
+                bys, bxs = np.nonzero(self._host[f])
+                if not len(bxs):
+                    continue
+                pick = (self.rng.random(n) * len(bxs)).astype(np.int64)
+                tx, ty = bxs[pick].astype(np.int32), bys[pick].astype(np.int32)
+            self._sprout(np.full(n, f), tx, ty, chance_scale=0.8)
+
+    def _update_shade(self):
+        """The shade map, from every tree's and bush's canopy (once a day, all at once)."""
+        st = self.store
+        slots = st.living()
+        sp = st.sp[slots]
+        casts = self.SP_CANOPY[sp] > 0
+        slots, sp = slots[casts], sp[casts]
+        x, y, age = st.x[slots].astype(np.int64), st.y[slots].astype(np.int64), st.age[slots]
+        growth = st.vigor[slots] * (0.3 + 1.3 * (1 - np.exp(-age / (self.SP_MATURE[sp] * 2.5))))
+        tree = self.SP_TREE[sp]
+        c = np.where(tree, np.clip(0.1 + 0.55 * growth, 0, 0.95), self.SP_CANOPY[sp])
+        # Deciduous trees and bushes let most light through when they're bare (winter).
+        t = self.terrain.temperature[y, x] + self.climate.seasonal_offset(self.time)
+        c = np.where(self.SP_DECIDUOUS[sp] & (t < 10.5), c * 0.3, c)
+        big = tree & (growth > 1.1)                    # big crowns shade farther
+        h, w = self.height, self.width
+        W4 = w + 4
+        grids = []
+        for mask in (np.ones(len(c), bool), big):
+            idx = [(y[mask] + 2) * W4 + x[mask] + 2]
+            val = [c[mask]]
+            two = mask & (st.size[slots] > 1)          # an oak spread over 2 x 2 tiles
+            for dx, dy in ((1, 0), (0, 1), (1, 1)):
+                idx.append((y[two] + 2 + dy) * W4 + x[two] + 2 + dx)
+                val.append(c[two] * 0.6)
+            grid = np.bincount(np.concatenate(idx), np.concatenate(val), minlength=(h + 4) * W4)
+            grids.append(grid.astype(np.float32).reshape(h + 4, W4))
+        near, far = grids
+        total = np.zeros((h, w), np.float32)
+        for grid, kernel in ((near, SHADE_NEAR), (far, SHADE_FAR)):
+            for (dx, dy), weight in kernel.items():
+                total += weight * grid[2 - dy:2 - dy + h, 2 - dx:2 - dx + w]
+        self.shade = (1 - np.exp(-1.2 * total)).astype(np.float32)
+
+    # --- the rules: a batch of plants, one day each ---
+
+    def _update_batch(self, slots):
+        """Today's update for a batch of plants (slots in the store), all at once:
+          1. everyone gets a day older; those past their lifespan die,
+          2. drought and cold snaps kill some (the young are fragile, grown plants tough), and
+             plants that can't stand the shade they're in slowly get shaded out,
+          3. big plants (oaks) that just grew up spread over the tiles around them,
+          4. grown plants drop seeds now and then (see _drop_seeds)."""
+        st = self.store
+        slots = slots[st.alive[slots] & (st.born[slots] < self.day)]     # (died earlier today / just born)
+        if not len(slots):
+            return
+        self.updated.append(slots)
+        self.updated_count += len(slots)
+        if self.updated_count > 200_000:                   # nobody is looking (warm-up): forget them
+            self.updated.clear()
+            self.updated_count = 1_000_000
+        st.age[slots] += 1
+        age, sp = st.age[slots], st.sp[slots]
+        mature = self.SP_MATURE[sp]
+
+        old_age = age >= st.life[slots]
+        dies = old_age.copy()
+        young = age < mature
+        shade = self.shade[st.y[slots], st.x[slots]]
+        # Shaded out: too dark for this species. Grown trees are up in the canopy, out of it.
+        dark = np.clip(shade - self.SP_SHADE[sp], 0, 1) * ~(self.SP_TREE[sp] & ~young)
+        dies |= self.rng.random(len(slots)) < dark * np.where(young, 0.005, 0.002)
+        # A fungus whose host trees died (or whose log rotted away) starves.
+        fungus = self.SP_FUNGUS[sp]
+        if fungus.any():
+            lost = fungus & ~self._host[sp, st.y[slots], st.x[slots]]
+            dies |= lost & (self.rng.random(len(slots)) < 0.05)
+        stressed = self._stress_today[sp] & ~dies
+        if stressed.any():
+            wet = self.climate.wetness
+            if wet < -0.15:                                # drought: thirsty plants suffer most,
+                frailty = np.where(age < mature * 0.25, 0.06, np.where(young, 0.015, 0.0015))
+                risk = (-wet - 0.15) * self.SP_WATER[sp] * frailty * (1 - 0.5 * shade)   # less in shade
+                dies |= stressed & (self.rng.random(len(slots)) < risk)
+            now = self.terrain.temperature[st.y[slots], st.x[slots]] + self._temp_offset
+            frost = stressed & (now < self.SP_COLD[sp])
+            if frost.any():
+                dies |= frost & (self.rng.random(len(slots)) < np.where(young, 0.02, 0.001))
+        for slot, natural in zip(slots[dies].tolist(), old_age[dies].tolist()):
+            p = st.objs[slot]
+            self.remove_plant(p)
+            if natural and p.species.form in TREE_FORMS:
+                self._fall(p, 0.5)                        # old trees topple when they die
+
+        keep = ~dies
+        slots, age, sp, mature = slots[keep], age[keep], sp[keep], mature[keep]
+        spread = (age == mature) & (self.SP_SIZE[sp] > st.size[slots])
+        for slot in slots[spread]:
+            if st.alive[slot]:
+                self._grow_footprint(st.objs[slot])
+
+        seeding = (age >= mature) & (self.rng.random(len(slots)) < self.SP_SEED_CHANCE[sp])
+        parents = slots[seeding]
+        parents = parents[st.alive[parents]]               # (an oak spreading may have crushed some)
+        if len(parents):
+            self._drop_seeds(parents)
+
+    def _grow_footprint(self, plant):
+        """A maturing big plant (like an oak) spreads over neighboring tiles, crowding out
+        smaller plants. If something as tall is in the way, or the ground isn't flat, it stays small."""
+        size = plant.species.size
+        new_tiles = [(plant.x + dx, plant.y + dy)
+                     for dy in range(size) for dx in range(size) if (dx, dy) != (0, 0)]
+        level = self._level[plant.y][plant.x]
+        if not all(self._can_take(plant.species, tx, ty) and self._level[ty][tx] == level
+                   for tx, ty in new_tiles):
+            return
+        for tx, ty in new_tiles:
+            if self.grid[ty][tx] is not None:
+                self.remove_plant(self.grid[ty][tx])
+            self.grid[ty][tx] = plant
+            self._occ[ty, tx] = plant.species.height
+        plant.size = size
+        self.store.size[plant.slot] = size
+
+    def _drop_seeds(self, parents):
+        """Seeds from many parents at once. Each lands a few tiles from its parent. It can only
+        sprout where it's warm enough today, where soil, moisture AND temperature all suit its
+        species at least a little (and its odds drop in shade it can't stand), and where nothing as tall already grows (no plants under
+        boulders and logs, nothing on the kept trail, only reeds in the shallows).
+
+        Sprouting is partly luck: odds are best where everything suits it, and there's always a
+        small chance, so plants can creep into places that don't suit them very well. Pushing out
+        a shorter plant that's already there is much harder (OVERGROW_CHANCE)."""
+        st, rng = self.store, self.rng
+        sp = np.repeat(st.sp[parents], self.SP_SEEDS[st.sp[parents]])
+        par = np.repeat(parents, self.SP_SEEDS[st.sp[parents]])
+        r = self.SP_SEED_RANGE[sp]
+        span = 2 * r + st.size[par]                        # -r .. r + size - 1
+        tx = st.x[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
+        ty = st.y[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
+        ok = (tx >= 0) & (tx < self.width) & (ty >= 0) & (ty < self.height)
+        self._sprout(sp[ok], tx[ok], ty[ok])
+
+    def _sprout(self, sp, tx, ty, chance_scale=1.0):
+        """Seeds (or spores) of species sp landing on tiles (tx, ty): which ones take."""
+        st, rng = self.store, self.rng
+        h = self.SP_HEIGHT[sp]
+        wk = self._water_kind[ty, tx]
+        occ = self._occ[ty, tx]
+        floating = self.SP_FLOATING[sp]
+        ok = ((~self._thing_mask[ty, tx] | (self._log_mask[ty, tx] & self.SP_ON_LOG[sp]))
+              & (h <= self._trail_max[ty, tx]) & (occ < h) & self._host[sp, ty, tx]
+              & np.where(floating, wk == 2, (wk == 0) | ((wk == 1) & self.SP_AQUATIC[sp])
+                         | ((wk == 2) & self.SP_DEEP[sp])))
+        temp = self.terrain.temperature[ty, tx]
+        ok &= temp + self._temp_offset >= self.SP_TEMP[sp] - self.SP_RANGE[sp]   # too cold today (winter)
+        shade = self.shade[ty, tx]
+        soil = 1 - 1.8 * np.abs(self.fertility[ty, tx] - self.SP_SOIL[sp])
+        moist = self.moisture[ty, tx] + self.climate.wetness + SHADE_DAMP * shade
+        water = 1 - 1.8 * np.abs(moist - self.SP_WATER[sp])
+        warm = 1 - np.abs(temp - self.SP_TEMP[sp]) / self.SP_RANGE[sp]
+        light = 1 - shade * (1 - self.SP_SHADE[sp])       # sun-lovers hardly sprout under trees
+        ok &= (soil > 0) & (water > 0) & (warm > 0)
+        chance = (np.maximum(0.01, soil * water * warm) * light
+                  * np.where(occ > 0, config.OVERGROW_CHANCE, 1.0) * chance_scale)
+        # Fresh ash and flood mud are good seedbeds; fire followers (fireweed) need the ash.
+        burn = self.fires.recent(tx, ty, self.day)
+        silt = self.floods.recent_silt(tx, ty, self.day)
+        chance *= np.where(self.fires.SP_FOLLOWER[sp], 0.04 + 4 * burn, 1 + burn + 0.8 * silt)
+        ok &= rng.random(len(sp)) < chance
+
+        species = self.species_list
+        for s, x, y in zip(sp[ok].tolist(), tx[ok].tolist(), ty[ok].tolist()):
+            sp_obj = species[s]
+            if self._can_take(sp_obj, x, y):             # (an earlier seed may have just taken it)
+                here = self.grid[y][x]
+                if here is not None:
+                    self.remove_plant(here)
+                self.add_plant(sp_obj, x, y)

@@ -1,0 +1,290 @@
+"""The inspector panel in the bottom-right corner: details about whatever is under the mouse.
+
+describe() turns a plant or tile into plain data (title, picture, bars, rows), and
+Inspector.draw() lays that out. The panel is compact: picture, name, stage and bars.
+Press I to also show the rows (the details). To show more about plants later, just add
+rows or bars in describe(); the panel sizes itself.
+"""
+import pygame
+
+import config
+from sim.journal import REACH, distance, unknown_name
+from sim.trails import CONDITION_NAMES, FAINT, KEPT, ROUGH
+
+TRAIL_NOTES = {KEPT: "Clear and easy walking", ROUGH: "Overgrown here and there",
+               FAINT: "Hard to see: follow the cairns"}
+
+TEXT = (235, 235, 220)
+DIM = (160, 160, 148)
+PANEL_W = 196
+PREVIEW_BOX = 34        # the plant picture fits in a square this big (screen pixels)
+
+
+def age_text(days):
+    if days < config.DAYS_PER_YEAR:
+        return f"{days} days old"
+    return f"{days / config.DAYS_PER_YEAR:.1f} years old"
+
+
+def height_text(art):
+    """Roughly how tall, from the picture: the 12-pixel character is about 1.75 m tall."""
+    rect = art.upright.get_bounding_rect()
+    meters = max(0, art.anchor[1] - rect.top) * 1.75 / 12
+    return f"about {meters:.1f} m" if meters < 3 else f"about {meters:.0f} m"
+
+
+def ground_text(world, tx, ty):
+    """The kind of ground, or which trail it is if there's one here."""
+    cond = world.trails.condition(tx, ty)
+    return CONDITION_NAMES[cond] if cond else world.terrain.kind_name(tx, ty)
+
+
+def thing_name(world, thing, journal=None):
+    """A fallen or burned tree is only named by its species once you've identified it."""
+    name = getattr(thing, "tree_name", None)
+    if name and journal is not None and thing.kind in ("log", "snag"):
+        key = next((s.key for s in world.species_list if s.name == name), None)
+        if key is not None and not journal.known(key):
+            return "Fallen tree" if thing.kind == "log" else "Burned tree (dead, standing)"
+    return thing.name
+
+
+def describe_thing(world, plant_art, thing, journal=None):
+    """Boulders, the lab, logs, snags, cairns, signposts and markers."""
+    t = world.terrain
+    tx, ty = thing.x, thing.y
+    art = plant_art.thing(thing)
+    rows = [("Biome", t.biome_name(tx, ty)), ("Ground", ground_text(world, tx, ty)), ("Tile", f"{tx}, {ty}")]
+    info = {"title": thing_name(world, thing, journal), "art": art, "rows": rows}
+    if thing.kind == "boulder":
+        info["subtitle"] = "Too big to climb"
+    elif thing.kind == "lab":
+        info["subtitle"] = "Home base: every trail starts here"
+        info["lines"] = ["Bring samples back to the door", "and press E to study them."]
+    elif thing.kind == "log":
+        rot = ["freshly fallen", "starting to rot", "mossy, crumbling"][thing.rot]
+        info["subtitle"] = f"Blocks the way, {rot}"
+        if world.trails.condition(tx, ty) == KEPT:
+            info["lines"] = ["The trail crew will clear it soon."]
+        else:
+            years = (thing.lifetime - thing.age) / config.DAYS_PER_YEAR
+            info["lines"] = ["Climb around it.", f"Rots away in about {max(1, round(years))} years."]
+    elif thing.kind == "snag":
+        info["subtitle"] = ["Charred black by a wildfire", "Weathering gray", "Silver and limbless"][thing.rot]
+        years = (thing.lifetime - thing.age) / config.DAYS_PER_YEAR
+        info["lines"] = ["Killed by fire, still standing.", f"Falls in about {max(1, round(years))} years."]
+    elif thing.kind == "cairn":
+        info["subtitle"] = "Stacked stones marking the trail"
+    elif thing.kind == "signpost":
+        info["subtitle"] = "Carved by the trail crew"
+        info["lines"] = []
+        for d, where in thing.lines:
+            names = where.split(", ")
+            info["lines"].append(f"{d.capitalize()}: {names[0]}")
+            info["lines"] += [f"      {n}" for n in names[1:]]
+    elif thing.kind == "marker":
+        from sim.things import compass
+        info["subtitle"] = f"Your {thing.color_name} ribbon"
+        way = compass(*thing.direction) if thing.direction else "toward the lab"
+        info["lines"] = [f"Arrow points {way}:", "back the way you came.", f"Placed {thing.placed}."]
+    return info
+
+
+SHADE_TOLERANCE = ("needs full sun", "likes sun", "takes some shade", "takes deep shade", "a shade lover")
+
+
+def host_text(world, sp):
+    """What a fungus lives on: "fallen logs", or its host trees' names."""
+    names = ["fallen logs" if k == "log" else "freshly burned ground" if k == "burn" else world.species_list[world.sp_index[k]].name.lower() + " roots"
+             for k in sp.hosts]
+    return ", ".join(names)
+
+
+LOOKS = {"sprout": "A seedling", "young": "Young", "mature": "Grown", "old": "Old, past its best"}
+
+
+def describe_unknown(world, plant_art, plant, journal, player):
+    """A plant you haven't identified: only what you can see for yourself, and how to find out more."""
+    art = plant_art.get(plant)
+    tx, ty = plant.x, plant.y
+    if journal is not None and journal.carrying(plant.species.key):
+        lines = ["You have a sample in your backpack:", "study it at the lab."]
+    elif player is not None and distance(player, plant) > REACH:
+        lines = ["Walk up to it and press E", "to take a sample."]
+    else:
+        lines = ["Press E to take a sample,", "then study it at the lab."]
+    return {
+        "title": unknown_name(plant.species),
+        "subtitle": LOOKS[plant.stage],
+        "art": art,
+        "bars": [("Soil", world.fertility[ty, tx], (170, 125, 80)),
+                 ("Water", world.moisture[ty, tx], (80, 140, 210)),
+                 ("Light", 1 - float(world.shade[ty, tx]), (240, 220, 120))],
+        "lines": lines,
+        "rows": [("Biome", world.terrain.biome_name(tx, ty)),
+                 ("Height", height_text(art)),
+                 ("Ground", ground_text(world, tx, ty)),
+                 ("Tile", f"{tx}, {ty}")],
+    }
+
+
+def describe(world, plant_art, plant, tile, journal=None, player=None):
+    """What the panel should show, as a dict. With a journal, plants you haven't identified
+    show only what you can see."""
+    if plant is not None and plant.species is None:
+        return describe_thing(world, plant_art, plant, journal)
+    if plant is not None and journal is not None and not journal.known(plant.species.key):
+        return describe_unknown(world, plant_art, plant, journal, player)
+    if plant is not None:
+        sp = plant.species
+        fert = world.fertility[plant.y, plant.x]
+        moist = world.moisture[plant.y, plant.x]
+        t = world.terrain
+        art = plant_art.get(plant)
+        if plant.size > 1:
+            footprint = f"{plant.size} x {plant.size} tiles"
+        elif sp.size > 1 and plant.stage in ("mature", "old"):
+            footprint = "1 tile (stunted)"
+        else:
+            footprint = "1 tile"
+        return {
+            "title": sp.name,
+            "subtitle": f"{plant.stage.capitalize()}, {age_text(plant.age)}",
+            "art": art,
+            "bars": [
+                ("Life", plant.age / plant.lifespan, (120, 190, 90)),
+                ("Home", world.suitability(sp, plant.x, plant.y), (230, 200, 90)),   # how well this spot suits it
+                ("Soil", fert, (170, 125, 80)),
+                ("Water", moist, (80, 140, 210)),
+                ("Light", 1 - float(world.shade[plant.y, plant.x]), (240, 220, 120)),
+            ],
+            "rows": [
+                ("Biome", t.biome_name(plant.x, plant.y)),
+                ("Favorite soil", f"{sp.soil:.0%}"),
+                ("Favorite moisture", f"{sp.water:.0%}"),
+                ("Shade", "needs no light" if sp.fungus else SHADE_TOLERANCE[min(4, int(sp.shade * 5))]),
+                *([("Lives on", host_text(world, sp))] if sp.fungus else []),
+                ("Favorite temp", f"{sp.temp:.0f} °C (+/- {sp.temp_range:.0f})"),
+                ("Temp here", f"{t.temperature[plant.y, plant.x]:.0f} °C avg, "
+                              f"{world.temperature_now(plant.x, plant.y):.0f} now"),
+                ("Grown up at", age_text(sp.mature_age).replace(" old", "")),
+                ("Seeds reach", f"{sp.seed_range} tile{'s' if sp.seed_range != 1 else ''}"),
+                ("Height", height_text(art)),
+                ("Footprint", footprint),
+                ("Ground", ground_text(world, plant.x, plant.y)),
+                ("Tile", f"{plant.x}, {plant.y}"),
+            ],
+        }
+    if tile is not None:
+        tx, ty = tile
+        t = world.terrain
+        cond = world.trails.condition(tx, ty)
+        if (tx, ty) in world.trails.forks:
+            title, subtitle = "Fork in the trail", "Mark it (F) to find your way back"
+        elif cond and not t.is_water[ty, tx]:
+            title, subtitle = CONDITION_NAMES[cond], TRAIL_NOTES[cond]
+        elif t.is_water[ty, tx]:
+            title = t.kind_name(tx, ty)
+            subtitle = "Shallow: wade, reeds can grow" if t.depth[ty, tx] <= 1 else "Too deep to wade"
+            if cond:
+                title, subtitle = "Ford", "The trail wades across here"
+        else:
+            title, subtitle = t.biome_name(tx, ty), f"{t.kind_name(tx, ty)}, nothing growing"
+        if world.fires.heat[ty, tx] > 0:
+            subtitle = "On fire!"
+        elif world.floods.flooded[ty, tx]:
+            subtitle = "Under floodwater"
+        elif world.day - world.fires.burned_day[ty, tx] < 180:
+            subtitle = f"Burned {int(world.day - world.fires.burned_day[ty, tx])} days ago"
+        return {
+            "title": title,
+            "subtitle": subtitle,
+            "bars": [("Soil", world.fertility[ty, tx], (170, 125, 80)),
+                     ("Water", world.moisture[ty, tx], (80, 140, 210)),
+                     ("Light", 1 - float(world.shade[ty, tx]), (240, 220, 120))],
+            "rows": [("Elevation", f"level {t.elevation[ty, tx]}"),
+                     ("Temp now", f"{world.temperature_now(tx, ty):.0f} °C"),
+                     ("Temp average", f"{t.temperature[ty, tx]:.0f} \N{DEGREE SIGN}C"),
+                     ("Tile", f"{tx}, {ty}")],
+        }
+    return {"title": "Inspector", "subtitle": "Point at something to look at it"}
+
+
+class Inspector:
+    def __init__(self):
+        self.title_font = pygame.font.Font(None, 21)
+        self.font = pygame.font.Font(None, 17)
+        self.expanded = False          # I key: show the detail rows too
+        self._previews = {}
+
+    def _preview(self, art):
+        """The plant's flat + upright images combined, cropped, and scaled up to fit the box."""
+        hit = self._previews.get(id(art))
+        if hit is None:
+            img = art.flat.copy()
+            img.blit(art.upright, (0, 0))
+            img = img.subsurface(img.get_bounding_rect()).copy()
+            w, h = img.get_size()
+            scale = max(1, min(PREVIEW_BOX // max(w, 1), PREVIEW_BOX // max(h, 1)))
+            hit = self._previews[id(art)] = (art, pygame.transform.scale(img, (w * scale, h * scale)))
+        return hit[1]
+
+    def draw(self, screen, info):
+        pad, line = 7, self.font.get_linesize()
+        bars = info.get("bars", [])
+        rows = info.get("rows", []) if self.expanded else []
+        lines = info.get("lines", [])
+        panel_w = max([PANEL_W] + [self.font.size(t)[0] + 2 * pad for t in lines]
+                      + [self.font.size(info.get("subtitle", ""))[0] + 2 * pad + (PREVIEW_BOX + 6 if info.get("art") else 0)])
+        preview = self._preview(info["art"]) if info.get("art") else None
+
+        text_h = self.title_font.get_linesize() + line
+        header_h = max(text_h, preview.get_height() if preview else 0)
+        bar_h = line - 2
+        height = (pad + header_h + (4 + len(bars) * bar_h if bars else 0) + (4 + len(lines) * line if lines else 0)
+                  + (4 + len(rows) * line if rows else 0) + pad)
+        x = config.WINDOW_W - panel_w - 10
+        y = config.WINDOW_H - height - 10
+
+        panel = pygame.Surface((panel_w, height), pygame.SRCALPHA)
+        panel.fill((16, 18, 26, 210))
+        pygame.draw.rect(panel, (255, 240, 150, 70), panel.get_rect(), 1)
+        screen.blit(panel, (x, y))
+
+        # Header: small picture, then name and stage.
+        tx = x + pad
+        if preview:
+            screen.blit(preview, (x + pad + (PREVIEW_BOX - preview.get_width()) // 2,
+                                  y + pad + header_h - preview.get_height()))
+            tx += PREVIEW_BOX + 6
+        ty = y + pad + (header_h - text_h) // 2
+        screen.blit(self.title_font.render(info["title"], True, TEXT), (tx, ty))
+        screen.blit(self.font.render(info.get("subtitle", ""), True, DIM),
+                    (tx, ty + self.title_font.get_linesize()))
+
+        # Bars: short label, thin meter, percent.
+        cy = y + pad + header_h + 4
+        for label, value, color in bars:
+            screen.blit(self.font.render(label, True, DIM), (x + pad, cy))
+            bx, bw = x + pad + 36, panel_w - pad * 2 - 36 - 32
+            pygame.draw.rect(screen, (50, 52, 60), (bx, cy + bar_h // 2 - 2, bw, 4))
+            pygame.draw.rect(screen, color, (bx, cy + bar_h // 2 - 2, round(bw * max(0.0, min(1.0, value))), 4))
+            pct = self.font.render(f"{value:.0%}", True, TEXT)
+            screen.blit(pct, (x + panel_w - pad - pct.get_width(), cy))
+            cy += bar_h
+
+        # Free text (signpost directions, notes).
+        if lines:
+            cy += 4
+            for text in lines:
+                screen.blit(self.font.render(text, True, TEXT), (x + pad, cy))
+                cy += line
+
+        # Detail rows (only when expanded with I).
+        if rows:
+            cy += 4
+            for label, value in rows:
+                screen.blit(self.font.render(label, True, DIM), (x + pad, cy))
+                v = self.font.render(str(value), True, TEXT)
+                screen.blit(v, (x + panel_w - pad - v.get_width(), cy))
+                cy += line
