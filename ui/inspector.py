@@ -201,9 +201,11 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             subtitle = "Under floodwater"
         elif world.day - world.fires.burned_day[ty, tx] < 180:
             subtitle = f"Burned {int(world.day - world.fires.burned_day[ty, tx])} days ago"
+        looks = world.water.describe(tx, ty)                 # how the water looks: clear, muddy, green
         return {
             "title": title,
             "subtitle": subtitle,
+            "lines": [looks] if looks else [],
             "bars": [("Soil", world.fertility[ty, tx], (170, 125, 80)),
                      ("Water", world.moisture[ty, tx], (80, 140, 210)),
                      ("Light", 1 - float(world.shade[ty, tx]), (240, 220, 120))],

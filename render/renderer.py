@@ -168,6 +168,7 @@ class Renderer:
         # Per block: [surface, what it shows (a key), anything to show]
         self._snow_pages, self._scorch_pages, self._flood_pages = {}, {}, {}
         self._bed_pages, self._bed_key, self._bed_dry = {}, None, None
+        self._tint_pages, self._tint_key, self._tint_any = {}, None, False
         self._scorch_key = None      # what the burn scars show (fires changed, day) and when built
         self._scorch_char = None
         self._scorch_any = False
@@ -317,7 +318,7 @@ class Renderer:
             for b in gone:
                 self.loaded.discard(b)
                 self.dirty.discard(b)
-                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages, self._bed_pages):
+                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages, self._bed_pages, self._tint_pages):
                     layer.pop(b, None)
                 self.shadows.forget(b)
             if gone:
@@ -839,6 +840,7 @@ class Renderer:
         blocks = self.blocks_in(src)
         pos = {b: (b[0] * BLOCK - ix, b[1] * BLOCK - iy) for b in blocks}
         canvas.fblits([(self.flat[b], pos[b]) for b in blocks if b in self.flat])
+        self._draw_water_tint(canvas, blocks, pos)
         self._draw_riverbeds(canvas, blocks, pos)
         sway_flats, sway_uprights = self._sway_draws(src)
         if sway_flats:
@@ -910,6 +912,22 @@ class Renderer:
             if pg[1] != self._scorch_key:
                 pg[2] = self.iso.paint_tile_page(b, pg[0], self._scorch_char, (38, 32, 28), 205, patchy=0.35)
                 pg[1] = self._scorch_key
+            if pg[2]:
+                canvas.blit(pg[0], pos[b])
+
+    def _draw_water_tint(self, canvas, blocks, pos):
+        """Muddy and algae-green water (sim/water.py), repainted when it has visibly changed."""
+        water = self.world.water
+        if water.version != self._tint_key:
+            self._tint_key = water.version
+            self._tint_any = bool((water.mud_map > 0.05).any() or (water.algae_map > 0.05).any())
+        if not self._tint_any:
+            return
+        for b in blocks:
+            pg = self._page(self._tint_pages, b)
+            if pg[1] != self._tint_key:
+                pg[2] = self.iso.paint_water_tint(b, pg[0], water.mud_map, water.algae_map)
+                pg[1] = self._tint_key
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 

@@ -32,6 +32,7 @@ class Species:
     flower_color: tuple = None   # flowers, or berries for bushes
     aquatic: bool = False        # can grow in shallow water as well as on wet ground (reeds)
     deep: bool = False           # aquatic and can also stand a level deeper than the shallows (bulrush)
+    clear: float = 0.0           # water plants: +1 needs clear water (lilies), -1 thrives in muddy, rich water
     floating: bool = False       # only grows in lakes, rooted on the bottom, leaves on the water
                                  # (water lilies): one level deeper than the shallows, where
                                  # reeds can't reach, but not out in the deep middle
@@ -100,7 +101,7 @@ SPECIES = {s.key: s for s in [
     Species(key="cattail", name="Cattail", form="reed", size=1, height=2,
             mature_age=50, lifespan=(400, 900), seed_chance=0.06, seeds=1, seed_range=2,
             soil=0.7, water=0.95, temp=15, temp_range=11, shade=0.1, leaf_color=(104, 132, 66),
-            flower_color=(110, 74, 44), aquatic=True),
+            flower_color=(110, 74, 44), aquatic=True, clear=-0.7),
     # --- dry scrub ---
     Species(key="bunchgrass", name="Bunchgrass", form="grass", size=1, height=1,
             mature_age=30, lifespan=(200, 400), seed_chance=0.08, seeds=1, seed_range=2,
@@ -173,31 +174,31 @@ SPECIES = {s.key: s for s in [
     Species(key="lily", name="White Water Lily", form="lily", size=1, height=1,
             mature_age=40, lifespan=(600, 1500), seed_chance=0.04, seeds=1, seed_range=2,
             soil=0.65, water=1.0, temp=18, temp_range=9, shade=0.1, leaf_color=(70, 128, 70),
-            flower_color=(246, 240, 232), floating=True, leaves="dieback"),
+            flower_color=(246, 240, 232), floating=True, leaves="dieback", clear=1.0),
     # Yellow pond-lily (spatterdock): bigger, coarser pads and yellow cup flowers; the lily of
     # cold mountain lakes, happy on poorer bottoms than the white one.
     Species(key="pondlily", name="Yellow Pond-lily", form="lily", size=1, height=1,
             mature_age=50, lifespan=(800, 2000), seed_chance=0.03, seeds=1, seed_range=2,
             soil=0.4, water=1.0, temp=14, temp_range=9, shade=0.1, leaf_color=(84, 122, 58),
-            flower_color=(238, 196, 52), floating=True, leaves="dieback"),
+            flower_color=(238, 196, 52), floating=True, leaves="dieback", clear=0.5),
     # Pickerelweed: glossy heart-shaped leaves on stalks and spikes of purple flowers, in the
     # warm, mucky shallows.
     Species(key="pickerel", name="Pickerelweed", form="emergent", size=1, height=2,
             mature_age=40, lifespan=(500, 1100), seed_chance=0.04, seeds=1, seed_range=2,
             soil=0.55, water=0.95, temp=16, temp_range=8, shade=0.2, leaf_color=(70, 130, 74),
-            flower_color=(126, 96, 196), crown="heart", aquatic=True, leaves="dieback"),
+            flower_color=(126, 96, 196), crown="heart", aquatic=True, leaves="dieback", clear=-0.4),
     # Broadleaf arrowhead: arrow-shaped leaves and white three-petaled flowers, on firmer,
     # sandier shallows and wet mud than cattails like.
     Species(key="arrowhead", name="Broadleaf Arrowhead", form="emergent", size=1, height=2,
             mature_age=35, lifespan=(400, 900), seed_chance=0.04, seeds=1, seed_range=2,
             soil=0.35, water=0.92, temp=13, temp_range=10, shade=0.25, leaf_color=(88, 140, 72),
-            flower_color=(244, 244, 236), crown="arrow", aquatic=True, leaves="dieback"),
+            flower_color=(244, 244, 236), crown="arrow", aquatic=True, leaves="dieback", clear=0.3),
     # Hardstem bulrush: dark green round stems, no leaves to speak of, brown spikelets near the
     # top. Stands out in deeper water than cattails and on firm sand and gravel bottoms.
     Species(key="bulrush", name="Hardstem Bulrush", form="emergent", size=1, height=2,
             mature_age=50, lifespan=(600, 1400), seed_chance=0.025, seeds=1, seed_range=2,
             soil=0.25, water=1.0, temp=11, temp_range=11, shade=0.15, leaf_color=(58, 96, 62),
-            flower_color=(120, 88, 56), crown="rush", aquatic=True, deep=True),
+            flower_color=(120, 88, 56), crown="rush", aquatic=True, deep=True, clear=0.8),
     # Sedges look like grass but have triangular stems; water sedge makes tussocks in marshes.
     Species(key="sedge", name="Water Sedge", form="sedge", size=1, height=1,
             mature_age=30, lifespan=(400, 900), seed_chance=0.07, seeds=1, seed_range=1,

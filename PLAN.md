@@ -508,8 +508,10 @@ Each ends with something you can run and look at.
     summer and up to ~75% run low. Dry beds aren't wet to stand in, show no glints, and the
     inspector says "Dry riverbed" / "River (running low)". The journal log notes thin and snowy
     winters, creeks drying and running again. Spring floods now come from the real melt (big
-    snow years flood more). Still to do: plants beside a dried-up river feeling it (the moisture
-    map is still fixed), seedlings in long-dry beds, fish and the river-health side loop (11b).
+    snow years flood more). **Banks feel it too:** the land beside a river owes part of its
+    moisture to it; when the river runs low that share drains away over ~2 weeks (up to ~0.3
+    drier), seedlings take less, and thirsty bank plants (willow, dogwood, sedge, cattail on wet
+    ground) can die back. Still to do: seedlings in long-dry beds.
 6g. **Rare finds** (idea, not started): things that turn up only now and then, far apart,
    so there's always a reason to go over the next ridge. The game stays mostly educational,
    but these are the fun surprises. They don't have to be fantasy; they're for exploring.
@@ -598,7 +600,30 @@ Each ends with something you can run and look at.
     - Watch: without disturbance (fire, grazing) forest slowly closes over meadows, so
       wildflowers and sage get scarce in some worlds over ~25 years.
 
-11b. **River & lake health** (side loop, see "Side loops" in section 0): slow per-lake and
+11b. ◐ **River & lake health** (side loop, see "Side loops" in section 0). **Part one done** (Dec
+    2026, sim/water.py): the simulation side, no player actions yet.
+    - *Rivers* (values per river tile, carried downstream): **mud** washed in by rain, most from
+      bare ground, steep slopes, fresh burns and bare banks, plus every trail ford; it rides down
+      with the water (brown below a burned slope, clear in a forest creek) and clears in days.
+      **Warmth** follows the air but less: groundwater, snowmelt and shaded banks keep it cool;
+      low summer water warms. **Nutrients** from rich soil, ash and mud. **Algae** in warm, slow,
+      rich water, flushed by a good flow, killed back by cold.
+    - *Lakes* (values per lake; the sea is left alone): take in what their rivers and their own
+      shores wash in (mixing in as much new water as arrives), let the mud settle over a couple
+      of weeks (faster with water plants in the shallows), warm and cool with a lag (small lakes
+      fast), and bloom green in late summer when warm and rich, worse with few water plants.
+    - *What you see:* water tinted brown when muddy, green in a bloom; fish rise less in poor
+      water; dragonflies favor good water; the inspector says how the water looks ("Clear,
+      cold", "Muddy brown, warm", "Green with algae"). Log notes for blooms and muddy rivers.
+    - *Water plants:* a new `clear` preference: white water lily, bulrush (and less so pond-lily,
+      arrowhead) need clear water; cattails and pickerelweed do fine or better in muddy, rich
+      water (from a slow ~60-day average of clarity).
+    - Costs ~2 ms a sim day. (Sums down the river network now run per stretch between
+      junctions: 0.03 ms instead of 2.6.)
+    - **Part two (to do):** water samples studied at the lab and journal pages per lake and
+      river; then bank planting, stepping stones / reroutes at fords, log jams; frogs calling;
+      lakes slowly silting up toward marsh over decades.
+    Original idea: slow per-lake and
     per-river values (clarity, temperature, nutrients/algae, oxygen, silt) driven by floods,
     rain, bank plants and trail crossings, healing on their own over time. They change which water
     plants grow, how many fish, dragonflies and frogs show up, and the water's tint. Optional

@@ -44,6 +44,8 @@ HAZE = (176, 186, 198)           # the air: high rock faces fade toward it
 WATER_SHALLOW = (86, 150, 180)
 WATER_DEEP = (44, 92, 140)
 RIVER_COLOR = (90, 156, 186)
+MUDDY = (132, 106, 64)            # silty water
+ALGAE = (92, 138, 48)             # an algae bloom
 RIVERBED = (140, 138, 128)        # a dried-up river's gravel and cobbles
 MEADOW_TINT = (112, 128, 76)     # moist rich ground looks a little green even before plants arrive
 SNOW = (226, 232, 238)
@@ -128,12 +130,13 @@ class GroundPage:
     """One page of the ground: its picture and, per pixel ([y, x]), how far forward the ground
     drawn there is, which sample it shows (-1: none) and which land tile (-1: water or none)."""
     __slots__ = ("surface", "depth", "index", "tiles", "noise", "snow", "snow_rgb", "snow_surf",
-                 "overlay", "rowmax", "rtiles", "rcore")
+                 "overlay", "rowmax", "rtiles", "rcore", "wtiles")
 
-    def __init__(self, surface, depth, index, tiles, noise, rtiles=None, rcore=None):
+    def __init__(self, surface, depth, index, tiles, noise, rtiles=None, rcore=None, wtiles=None):
         self.surface, self.depth, self.index, self.tiles, self.noise = surface, depth, index, tiles, noise
         self.rtiles = rtiles         # per pixel: the tile of the river drawn there (-1: not river)
         self.rcore = rcore           # and how near the middle of the river it is (0.45 edge .. 1)
+        self.wtiles = wtiles         # per pixel: the tile of the water (lake or river) drawn there
         self.rowmax = depth.max(axis=1)              # the nearest ground in each row (quick checks)
         self.snow = None             # (base, scale, top) arrays for the snow, made when first needed
         self.snow_rgb = None         # the snow's colors (lit like the ground under it)
@@ -433,16 +436,18 @@ class IsoMap:
         on_river = (index >= 0) & self.is_river[row_s, col_s]
         rtiles[~on_river] = -1
         rcore = np.where(on_river, self.river_core[row_s, col_s], 0).astype(np.float16)
+        wtiles = np.where(on_river | ((index >= 0) & self.is_lake[row_s, col_s]),
+                          (row_s // SUB) * self.world.width + col_s // SUB, -1).astype(np.int32)
         tiles[~land] = -1
         noise = hash01(safe, 11)
-        return GroundPage(surf, depth, index, tiles, noise, rtiles, rcore)
+        return GroundPage(surf, depth, index, tiles, noise, rtiles, rcore, wtiles)
 
     def _empty_page(self):
         surf = pygame.Surface((PAGE, PAGE), pygame.SRCALPHA)
         z = np.zeros((PAGE, PAGE), np.float32)
         return GroundPage(surf, np.full((PAGE, PAGE), -1e9, np.float32), np.full((PAGE, PAGE), -1, np.int32),
                           np.full((PAGE, PAGE), -1, np.int32), z, np.full((PAGE, PAGE), -1, np.int32),
-                          np.zeros((PAGE, PAGE), np.float16))
+                          np.zeros((PAGE, PAGE), np.float16), np.full((PAGE, PAGE), -1, np.int32))
 
     def pages_in(self, x0, y0, x1, y1):
         """Keys of the pages a pixel rectangle overlaps (within the map)."""
@@ -562,6 +567,29 @@ class IsoMap:
         alpha[...] = a.T
         del alpha
         return bool(a.any())
+
+    def paint_water_tint(self, key, surf, mud, algae):
+        """Tint the water in one page: brown where it's muddy, green where algae bloom (per tile
+        values 0..1). Returns whether any shows."""
+        pg = self.page(key)
+        on = pg.wtiles >= 0
+        if not on.any():
+            return False
+        safe = np.maximum(pg.wtiles, 0)
+        m = np.where(on, mud.ravel()[safe], 0.0)
+        a = np.where(on, algae.ravel()[safe], 0.0)
+        alpha = np.maximum(m * 200, a * (200 + 40 * pg.noise))
+        if alpha.max() < 8:
+            return False
+        g = (a / np.maximum(m + a, 1e-6))[..., None]
+        rgb_ = np.array(MUDDY, np.float32) * (1 - g) + np.array(ALGAE, np.float32) * g
+        rgb = pygame.surfarray.pixels3d(surf)
+        rgb[...] = rgb_.astype(np.uint8).transpose(1, 0, 2)
+        del rgb
+        al = pygame.surfarray.pixels_alpha(surf)
+        al[...] = np.clip(alpha, 0, 255).astype(np.uint8).T
+        del al
+        return True
 
     def paint_riverbed(self, key, surf, dryness):
         """Paint the exposed gravel of shrinking and dried-up rivers into one page. `dryness` is

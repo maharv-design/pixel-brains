@@ -27,8 +27,13 @@ The river channels are carved once (terrain.py); this decides whether there's wa
                 snow, the snow-fed creeks run low in summer and some go dry, and in a drought even
                 lowland streams stop.
 
+  Banks       - the land beside a river is damper because of it (the moisture map counts it).
+                When the river runs low that share slowly drains away (over a couple of weeks, as
+                the water table drops), so the willows and sedges along a dried-up creek feel it.
+
 `wet` (0..1 per tile, 1 away from rivers) is how full each river tile is; `dry` is where it's
-gone completely. World.in_water, the inspector and the drawing all go by these.
+gone completely. World.is_wet, the inspector and the drawing all go by these. `bank_loss` is how
+much drier each tile is than usual because its river is low (World takes it off the moisture).
 """
 import numpy as np
 
@@ -48,6 +53,9 @@ DRY_AT = 0.4             # a small creek dries at this share of its normal flow;
 LOW_SPAN = 0.35          # above drying, this much more share and the river is full again
 MELT_FLOOD = 3.0         # how much of the mountains' melt reaches the flood runoff (climate)
 PRECIP_GUESS = 0.12      # water per tile per day reaching rivers, on average (to start the averages)
+BANK_REACH = 12          # tiles from a river that its water still dampens
+BANK_KEEP = 0.25         # share of a river's dampness that stays even when it's dry (deeper water)
+BANK_LAG = 12            # days for the banks to catch up with the river
 SNOWFIELD = 20.0         # snow beyond this on a tile is permanent snowfield: it never melts away
 
 
@@ -67,22 +75,7 @@ class Rivers:
         self.down = self._network(kind, river, index, t.elevation)
         self.label = self._catchments(kind, index, t.elevation)
 
-        # Each river tile's upstream river tiles (itself included), as (src, dst) pairs, so the
-        # day's flow is one bincount: flow[dst] += out[src].
-        src, dst = [], []
-        cur = np.arange(n)
-        alive = np.ones(n, bool)
-        steps = 0
-        while alive.any() and steps < n:
-            s = np.flatnonzero(alive)
-            src.append(s)
-            dst.append(cur[s])
-            nxt = self.down[cur[s]]
-            alive[s] = nxt >= 0
-            cur[s] = np.maximum(nxt, 0)
-            steps += 1
-        self._src = np.concatenate(src) if src else np.zeros(0, np.int64)
-        self._dst = np.concatenate(dst) if dst else np.zeros(0, np.int64)
+        self._segments()
 
         own = np.bincount(self.label[self.label >= 0], minlength=n).astype(np.float64) + 1
         self.area = self._accumulate(own)                      # tiles draining through each river tile
@@ -105,6 +98,8 @@ class Rivers:
         self.pack_s = np.zeros(len(self._sn), np.float32)      # snow on each of those tiles
         self.ground = own * PRECIP_GUESS * 0.5 / (1 - GROUND_KEEP)   # start at about its usual level
         self.quick = np.zeros(n)
+        self.rain_in = np.zeros(n)
+        self.melt_in = np.zeros(n)
         self.flow = self.area * PRECIP_GUESS
         self.mean = self.flow.copy()
         self.share = np.ones(n)                                # today's flow / normal flow
@@ -116,6 +111,7 @@ class Rivers:
         self.dry_share = 0.0                                   # share of river tiles gone dry
         self.low_share = 0.0                                   # share running low (or dry)
         self._shown = self.fill.copy()
+        self._banks(t)
 
     # --- setup ---
 
@@ -198,9 +194,110 @@ class Rivers:
         out[rv.ravel()] = -2                                   # river tiles themselves count via +1
         return out
 
+    def _banks(self, t):
+        """Which river each nearby land tile gets its dampness from, and how much of the moisture
+        map that is: the part a lake (or the sea) nearby wouldn't give anyway."""
+        h, w = self.h, self.w
+        kind = t.kind
+        land = kind != LAKE
+        near = np.full((h, w), -1, np.int64)
+        rv = kind == RIVER
+        near[rv] = np.arange(self.n)                         # (row-major, the same order as self.tiles)
+        dr = np.where(rv, 0, 999).astype(np.int32)
+        dl = np.where(kind == LAKE, 0, 999).astype(np.int32)
+        for step in range(1, BANK_REACH + 1):
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ys = slice(max(0, -dy), h - max(0, dy))
+                yd = slice(max(0, dy), h - max(0, -dy))
+                xs = slice(max(0, -dx), w - max(0, dx))
+                xd = slice(max(0, dx), w - max(0, -dx))
+                src_d, src_n, src_l = np.full((h, w), 999, np.int32), np.full((h, w), -1, np.int64), np.full((h, w), 999, np.int32)
+                src_d[yd, xd], src_n[yd, xd], src_l[yd, xd] = dr[ys, xs], near[ys, xs], dl[ys, xs]
+                take = (src_d + 1 < dr) & land
+                dr = np.where(take, src_d + 1, dr)
+                near = np.where(take, src_n, near)
+                dl = np.minimum(dl, src_l + 1)
+        share = 0.55 * (np.exp(-dr / 6.0) - np.exp(-dl / 6.0))
+        on = (near >= 0) & (share > 0.005) & land & ~rv
+        self._bank_tiles = np.flatnonzero(on.ravel())
+        self._bank_river = near.ravel()[self._bank_tiles]
+        self._bank_share = share.ravel()[self._bank_tiles].astype(np.float32)
+        self._soil_fill = np.ones(self.n, np.float32)      # the banks' slow memory of the river
+        self.bank_loss = np.zeros((h, w), np.float32)
+        self.bank_version = 0
+        self.bank_changed = np.zeros(0, np.int64)
+        self._bank_shown = np.zeros(len(self._bank_tiles), np.float32)
+
+    def _update_banks(self):
+        self._soil_fill += (self.fill - self._soil_fill) / BANK_LAG
+        loss = self._bank_share * (1 - BANK_KEEP) * (1 - self._soil_fill[self._bank_river])
+        moved = np.abs(loss - self._bank_shown) > 0.01
+        if moved.sum() > 20:                                   # (redone only when it has changed a bit)
+            self._bank_shown = np.where(moved, loss, self._bank_shown).astype(np.float32)
+            self.bank_changed = self._bank_tiles[moved]        # flat tiles whose dampness changed
+            self.bank_loss.ravel()[self.bank_changed] = self._bank_shown[moved]
+            self.bank_version += 1
+
+    def _segments(self):
+        """Split the network into stretches between junctions, so sums down the rivers are a
+        running total along each stretch plus what flows in at its top (fast: one cumsum)."""
+        n, down = self.n, self.down
+        indeg = np.bincount(down[down >= 0], minlength=n)
+        heads = np.flatnonzero(indeg != 1)
+        segs, seg_of = [], np.full(n, -1, np.int64)
+        for hd in heads.tolist():
+            seg = [hd]
+            cur = int(down[hd])
+            while cur >= 0 and indeg[cur] == 1:
+                seg.append(cur)
+                cur = int(down[cur])
+            seg_of[seg] = len(segs)
+            segs.append(seg)
+        for i in np.flatnonzero(seg_of < 0).tolist():      # (a loop with no head: its own stretch)
+            seg_of[i] = len(segs)
+            segs.append([i])
+        S = len(segs)
+        last = np.array([sg[-1] for sg in segs], np.int64)
+        nxt = down[last]
+        seg_down = np.where(nxt >= 0, seg_of[np.maximum(nxt, 0)], -1)
+        seg_down[seg_down == np.arange(S)] = -1
+        # Upstream stretches first (Kahn's order on the stretch graph).
+        indeg_s = np.bincount(seg_down[seg_down >= 0], minlength=S)
+        order, ready = [], [s for s in range(S) if indeg_s[s] == 0]
+        while ready:
+            s = ready.pop()
+            order.append(s)
+            d = int(seg_down[s])
+            if d >= 0:
+                indeg_s[d] -= 1
+                if indeg_s[d] == 0:
+                    ready.append(d)
+        order += [s for s in range(S) if s not in set(order)]
+        self._perm = np.concatenate([np.array(sg, np.int64) for sg in segs]) if segs else np.zeros(0, np.int64)
+        lens = np.array([len(sg) for sg in segs], np.int64)
+        self._seg_end = np.cumsum(lens) - 1
+        self._seg_start = self._seg_end - lens + 1
+        self._seg_perm = np.repeat(np.arange(S), lens)
+        self._seg_down = seg_down.tolist()
+        self._seg_order = order
+
     def _accumulate(self, values):
         """Sum over every river tile upstream (itself included)."""
-        return np.bincount(self._dst, weights=values[self._src], minlength=self.n)
+        if not self.n:
+            return np.zeros(0)
+        c = np.cumsum(values[self._perm])
+        before = np.where(self._seg_start > 0, c[self._seg_start - 1], 0.0)
+        local = c - before[self._seg_perm]
+        total = local[self._seg_end].tolist()
+        carry = [0.0] * len(total)
+        sd = self._seg_down
+        for s in self._seg_order:
+            d = sd[s]
+            if d >= 0:
+                carry[d] += carry[s] + total[s]
+        out = np.empty(self.n)
+        out[self._perm] = local + np.array(carry)[self._seg_perm]
+        return out
 
     # --- every day ---
 
@@ -227,6 +324,7 @@ class Rivers:
         if precip > 0:
             rain_in = np.bincount(self._sn_to, weights=np.where(cold, 0.0, precip * self._soak(temp)), minlength=self.n)
             rain_in += np.where(self._w_has, precip * self._w_count * self._soak(self._w_temp + off), 0)
+        self.rain_in, self.melt_in = rain_in, melt_in            # (for water health: sim/water.py)
         self.ground = self.ground * GROUND_KEEP + melt_in * (1 - QUICK_MELT) + rain_in * (1 - QUICK_RAIN)
         self.quick = self.quick * QUICK_KEEP + melt_in * QUICK_MELT + rain_in * QUICK_RAIN
         out = self.ground * (1 - GROUND_KEEP) + self.quick * (1 - QUICK_KEEP)
@@ -248,6 +346,7 @@ class Rivers:
         if self.n and np.abs(self.fill - self._shown).max() > 0.08:
             self._shown = self.fill.copy()
             self.version += 1
+        self._update_banks()
 
     @property
     def pack(self):

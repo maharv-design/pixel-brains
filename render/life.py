@@ -297,7 +297,8 @@ class Life:
             sel = self._visible(view)
             if len(sel):
                 k = int(sel[self.rng.randrange(len(sel))])
-                if not self.is_river[k] and self.freeze[k] + (r._snow_offset or 0.0) > -1.5:
+                fish = (float(world.water.life.ravel()[self.wtile[k]]) - 0.35) / 0.5   # fewer in poor water
+                if not self.is_river[k] and self.freeze[k] + (r._snow_offset or 0.0) > -1.5 and self.rng.random() < fish:
                     self.rings.append([int(self.gx[k]), int(self.gy[k]), now, 1.8, 6])
         # Rain: little rings popping up all over the water in view.
         rain = r.atmosphere.rain * r.atmosphere.weather_shows
@@ -379,14 +380,14 @@ class Life:
             f[0] += (f[3] + 2 * math.sin(now * 0.7 + f[2])) * dt
             f[1] += (f[4] + 1.5 * math.cos(now * 0.9 + f[2])) * dt
 
-    def _water_spot(self, view, rivers=True):
-        """A random unfrozen water pixel in view, or None."""
+    def _water_spot(self, view, rivers=True, healthy=False):
+        """A random unfrozen water pixel in view, or None. healthy: favor good water (sim/water.py)."""
         sel = self._visible(view)
         if not len(sel):
             return None
         for _ in range(4):
             k = int(sel[self.rng.randrange(len(sel))])
-            if self.freeze[k] + (self.r._snow_offset or 0.0) > -1.5 and (rivers or not self.is_river[k])                     and (not self.is_river[k] or self.r.world.rivers.wet.ravel()[self.wtile[k]] > 0.3):
+            if self.freeze[k] + (self.r._snow_offset or 0.0) > -1.5 and (rivers or not self.is_river[k])                     and (not self.is_river[k] or self.r.world.rivers.wet.ravel()[self.wtile[k]] > 0.3)                     and (not healthy or self.rng.random() < self.r.world.water.life.ravel()[self.wtile[k]] * 1.3 - 0.2):
                 return int(self.gx[k]), int(self.gy[k])
         return None
 
@@ -404,7 +405,7 @@ class Life:
         # Dragonflies on warm, sunny days: dart to a spot over the water, hover, dart again.
         want = MAX_DRAGONFLIES if daylight > 0.7 and warm > 17 and calm else 0
         if len(self.dragonflies) < want and self.rng.random() < dt * 0.3:
-            spot = self._water_spot(view)
+            spot = self._water_spot(view, healthy=True)
             if spot:
                 y = spot[1] - self.rng.uniform(5, 10)
                 self.dragonflies.append([float(spot[0]), y, float(spot[0]), y, now,

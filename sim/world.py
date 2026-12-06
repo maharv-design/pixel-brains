@@ -33,6 +33,8 @@ Disturbances keep the landscape a patchwork instead of one closed forest:
                            for a few days, drowning dry-ground plants and leaving rich silt.
   low water (sim/rivers.py) - snow piles up on the mountains and melts into the rivers; after a
                            thin winter or a drought, small creeks run low and dry up.
+  water health (sim/water.py) - storms wash mud off bare and burned ground into the rivers and
+                           lakes; warm, still, rich water grows algae in late summer.
 """
 import math
 import random
@@ -47,6 +49,7 @@ from sim.terrain import LAKE, LAND, Terrain, fractal_noise
 from sim.fire import Fires
 from sim.flood import Floods
 from sim.rivers import Rivers
+from sim.water import WaterHealth
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
@@ -150,6 +153,7 @@ class World:
         self.time = 0.0       # continuous time in days, e.g. 12.5 = halfway through day 12
         self._queue = np.zeros(0, np.int64)   # plant slots waiting for today's update...
         self._cursor = 0                      # ...and how far through them we are
+        self.water = WaterHealth(self)        # how muddy, warm and green the rivers and lakes are
 
         # Births and deaths since the renderer last looked (so it can fade them in and out),
         # and things (logs, markers) that appeared, changed or went away.
@@ -196,6 +200,7 @@ class World:
         self.SP_AQUATIC = col(lambda s: s.aquatic, bool)
         self.SP_FLOATING = col(lambda s: s.floating, bool)
         self.SP_DEEP = col(lambda s: s.deep, bool)
+        self.SP_CLEAR = col(lambda s: s.clear)
         self.SP_FUNGUS = col(lambda s: s.fungus, bool)
         self.SP_ON_LOG = col(lambda s: "log" in s.hosts, bool)
         self.fungi = [i for i, s in enumerate(self.species_list) if s.fungus]
@@ -480,6 +485,7 @@ class World:
         self._update_rivers()
         self._check_stress()
         self.floods.new_day(self.rng)
+        self.water.new_day(self)
         self._weather_events()
         self._update_logs()
         self._update_shade()
@@ -494,8 +500,20 @@ class World:
         """Snow piles up and melts, and the rivers rise and fall with it (sim/rivers.py)."""
         rv, c = self.rivers, self.climate
         was_dry, was_low = rv.dry_share, rv.low_share
+        bank = rv.bank_version
         rv.new_day(c, self.day)
         c.melt_in = rv.melt
+        if rv.bank_version != bank:                     # banks drying out (or wet again)
+            idx = rv.bank_changed
+            if self.moisture is self.terrain.moisture:
+                self.moisture = self.terrain.moisture.copy()
+            m = self.moisture.ravel()
+            m[idx] = np.clip(self.terrain.moisture.ravel()[idx] - rv.bank_loss.ravel()[idx], 0, 1)
+            w, moist = self.width, self._moist
+            for i, v in zip(idx.tolist(), m[idx].tolist()):
+                moist[i // w][i % w] = v
+            self._dry.ravel()[idx] = m[idx] < 0.12
+            self._sparse.ravel()[idx] = self._dry.ravel()[idx] | self.terrain.dunes.ravel()[idx]
         if rv.dry_share >= 0.08 and was_dry < 0.08:
             c.note("Some of the creeks have dried up")
         elif rv.low_share >= 0.3 and was_low < 0.3:
@@ -715,6 +733,12 @@ class World:
         if fungus.any():
             lost = fungus & ~self._host[sp, st.y[slots], st.x[slots]]
             dies |= lost & (self.rng.random(len(slots)) < 0.05)
+        # Beside a river that has run low: the water-loving bank plants (willow, dogwood, sedge)
+        # go thirsty as the water table drops; seedlings first.
+        loss = self.rivers.bank_loss[st.y[slots], st.x[slots]]
+        thirsty = (loss > 0.04) & (self.SP_WATER[sp] > 0.5) & ~dies
+        if thirsty.any():
+            dies |= thirsty & (self.rng.random(len(slots)) < loss * self.SP_WATER[sp] * np.where(young, 0.03, 0.003))
         stressed = self._stress_today[sp] & ~dies
         if stressed.any():
             wet = self.climate.wetness
@@ -810,6 +834,12 @@ class World:
         burn = self.fires.recent(tx, ty, self.day)
         silt = self.floods.recent_silt(tx, ty, self.day)
         chance *= np.where(self.fires.SP_FOLLOWER[sp], 0.04 + 4 * burn, 1 + burn + 0.8 * silt)
+        # Water plants and water quality (sim/water.py): lilies and bulrush need clear water,
+        # cattails and pickerelweed do fine (or better) in muddy, rich water.
+        pref = self.SP_CLEAR[sp]
+        if pref.any():
+            clear = self.water.clear_mean[ty, tx]
+            chance = np.where((wk > 0) & (pref != 0), chance * np.clip(1 + pref * (clear - 0.7) * 2.5, 0.2, 1.8), chance)
         sparse = self._sparse[ty, tx]
         if sparse.any():
             occ_p = np.pad(self._occ, 1)
