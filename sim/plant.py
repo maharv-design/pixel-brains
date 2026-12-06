@@ -14,6 +14,8 @@ import math
 
 import numpy as np
 
+from sim import genes as G
+
 
 class PlantStore:
     def __init__(self, capacity=4096):
@@ -29,19 +31,21 @@ class PlantStore:
         self.life = np.ones(capacity, np.int32)
         self.vigor = np.ones(capacity, np.float32)
         self.born = np.zeros(capacity, np.int32)     # the day it sprouted
+        self.genes = np.zeros((capacity, G.N), np.float32)   # offsets from the wild type (sim/genes.py)
 
-    ARRAYS = ("alive", "sp", "x", "y", "size", "age", "life", "vigor", "born")
+    ARRAYS = ("alive", "sp", "x", "y", "size", "age", "life", "vigor", "born", "genes")
 
     def _grow(self):
         cap = len(self.alive) * 2
         for name in self.ARRAYS:
             old = getattr(self, name)
-            new = np.zeros(cap, old.dtype) if name != "size" else np.ones(cap, old.dtype)
+            shape = (cap,) + old.shape[1:]
+            new = np.zeros(shape, old.dtype) if name != "size" else np.ones(shape, old.dtype)
             new[:len(old)] = old
             setattr(self, name, new)
         self.objs += [None] * (cap - len(self.objs))
 
-    def add(self, plant, sp_index, day):
+    def add(self, plant, sp_index, day, genes=None):
         if self.free:
             slot = self.free.pop()
         else:
@@ -56,6 +60,7 @@ class PlantStore:
         self.life[slot] = plant.lifespan
         self.vigor[slot] = plant.vigor
         self.born[slot] = day
+        self.genes[slot] = 0 if genes is None else genes
         self.objs[slot] = plant
         return slot
 
@@ -73,7 +78,7 @@ class Plant:
     __slots__ = ("id", "species", "x", "y", "size", "lifespan", "vigor", "alive", "slot", "_store", "_age")
     _next_id = 0
 
-    def __init__(self, species, x, y, lifespan, vigor, store, sp_index, day, age=0):
+    def __init__(self, species, x, y, lifespan, vigor, store, sp_index, day, age=0, genes=None):
         self.id = Plant._next_id
         Plant._next_id += 1
         self.species = species
@@ -84,13 +89,22 @@ class Plant:
         self.alive = True
         self._store = store
         self._age = age            # only used once it has died (its slot then belongs to another)
-        self.slot = store.add(self, sp_index, day)
+        self.slot = store.add(self, sp_index, day, genes)
         store.age[self.slot] = age
 
     @property
     def age(self):
         """In days (ticks)."""
         return int(self._store.age[self.slot]) if self.alive else self._age
+
+    @property
+    def genes(self):
+        return self._store.genes[self.slot] if self.alive else np.zeros(G.N, np.float32)
+
+    @property
+    def hue(self):
+        """Which color step its flowers have drifted to (0 = the usual color)."""
+        return G.hue_bin(self._store.genes[self.slot]) if self.alive else 0
 
     def died(self):
         self._age = self.age

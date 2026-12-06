@@ -18,8 +18,11 @@ the seeds were already there.
 """
 import numpy as np
 
+from sim import genes as G
+
 CAP = 30                 # most seeds of one kind waiting on one tile
 SAMPLE = 40000           # tiles looked at each day (a random sample)
+CELL = 16                # the genes of waiting seeds are kept as an average per 16x16 tiles
 
 
 class SeedBank:
@@ -33,9 +36,12 @@ class SeedBank:
         self.longevity = np.array([sl[i].bank for i in self.species], np.float64)
         self.annual = np.array([sl[i].annual for i in self.species], bool)
         self.seeds = np.zeros((len(self.species), h, w), np.uint8)
+        ch, cw = -(-h // CELL), -(-w // CELL)
+        self.gsum = np.zeros((len(self.species), ch, cw, G.N), np.float64)
+        self.gw = np.zeros((len(self.species), ch, cw), np.float64)
 
-    def deposit(self, sp, tx, ty, n=1):
-        """Seeds of species sp (arrays) waiting at tiles (tx, ty) from now on."""
+    def deposit(self, sp, tx, ty, n=1, genes=None):
+        """Seeds of species sp (arrays) waiting at tiles (tx, ty) from now on, with their genes."""
         rows = self.row_of[sp]
         keep = rows >= 0
         if not keep.any():
@@ -43,6 +49,18 @@ class SeedBank:
         r, y, x = rows[keep], ty[keep], tx[keep]
         cur = self.seeds[r, y, x].astype(np.int32)
         self.seeds[r, y, x] = np.minimum(CAP, cur + n).astype(np.uint8)
+        if genes is not None:
+            cy, cx = y // CELL, x // CELL
+            np.add.at(self.gsum, (r, cy, cx), genes[keep].astype(np.float64) * n)
+            np.add.at(self.gw, (r, cy, cx), n)
+
+    def _genes(self, k, tx, ty, rng):
+        """Genes for seeds coming up out of the bank: the average of what was left there."""
+        cy, cx = ty // CELL, tx // CELL
+        w = self.gw[k, cy, cx]
+        mean = self.gsum[k, cy, cx] / np.maximum(w, 1e-9)[:, None]
+        mean[w <= 0] = 0
+        return G.mutate(mean.astype(np.float32), rng)
 
     def new_day(self, rng):
         """Some waiting seeds die, and some come up. Done on a random sample of tiles each day
@@ -59,6 +77,9 @@ class SeedBank:
         burn = world.fires.recent(tx, ty, day)
         silt = world.floods.recent_silt(tx, ty, day)
         wake = (1 + 12 * burn + 6 * silt) * np.where(world._occ[ty, tx] == 0, 2.0, 0.4)
+        if day % 10 == 0:                                # old deposits count for less and less
+            self.gsum *= 0.85
+            self.gw *= 0.85
         for k, sp in enumerate(self.species):
             flat = self.seeds[k].ravel()
             have = flat[idx]
@@ -71,7 +92,9 @@ class SeedBank:
             go = ~die & (rng.random(len(i)) < np.minimum(0.9, base * scale * wake[on]))
             flat[i[die | go]] -= 1
             if go.any():
-                world._sprout(np.full(int(go.sum()), sp, np.int64), tx[on][go], ty[on][go], banked=False)
+                gx, gy = tx[on][go], ty[on][go]
+                world._sprout(np.full(int(go.sum()), sp, np.int64), gx, gy, banked=False,
+                              genes=self._genes(k, gx, gy, rng))
 
     def at(self, tx, ty):
         """[(species, seeds)] waiting on one tile."""

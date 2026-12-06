@@ -53,6 +53,7 @@ from sim.water import WaterHealth
 from sim.seedbank import SeedBank
 from sim.census import Census
 from sim.waters import Waters
+from sim import genes as G
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
@@ -308,12 +309,17 @@ class World:
         i = np.argmin((land[:, 0] - y) ** 2 + (land[:, 1] - x) ** 2)
         return int(land[i, 1]), int(land[i, 0])
 
-    def add_plant(self, species, x, y, age=0):
+    def add_plant(self, species, x, y, age=0, genes=None):
         # Vigor: some luck, and a good spot helps. A pine in perfect conditions grows huge,
-        # one clinging on at the edge of its range stays small.
-        vigor = self.random.uniform(0.85, 1.15) * (0.7 + 0.45 * self.suitability(species, x, y))
-        plant = Plant(species, x, y, self.random.randint(*species.lifespan), vigor,
-                      self.store, self.sp_index[species.key], self.day, age)
+        # one clinging on at the edge of its range stays small. Its genes (sim/genes.py) make it
+        # bigger or smaller, and a heavy seeder lives a shorter life.
+        if genes is None:
+            genes = G.wild(1, self.rng)[0]
+        vigor = (self.random.uniform(0.85, 1.15) * (0.7 + 0.45 * self.suitability(species, x, y))
+                 * float(np.exp(genes[G.SIZE])))
+        life = max(2, round(self.random.randint(*species.lifespan) * float(np.exp(-0.5 * genes[G.SEEDS]))))
+        plant = Plant(species, x, y, life, vigor,
+                      self.store, self.sp_index[species.key], self.day, age, genes)
         self.plants[plant.id] = plant
         self.grid[y][x] = plant
         self._occ[y, x] = species.height
@@ -651,7 +657,7 @@ class World:
         today? On calm days (most of them) the stress part of the rules is skipped entirely."""
         self._drought_today = self.climate.wetness < -0.15
         coldest = self._coldest + self._temp_offset
-        self._stress_today = self._drought_today | (coldest < self.SP_COLD)       # per species
+        self._stress_today = self._drought_today | (coldest < self.SP_COLD + 4)   # per species (+4: hardiness varies)
 
     def _update_hosts(self):
         """Where each fungus can live today: within 2 tiles of its grown host trees, or on a log."""
@@ -823,13 +829,16 @@ class World:
             frost = annual & cold & ~old_age
             if frost.any():
                 grown = frost & (age >= mature)
-                self.seedbank.deposit(sp[grown], st.x[slots[grown]], st.y[slots[grown]], n=2)
+                self.seedbank.deposit(sp[grown], st.x[slots[grown]], st.y[slots[grown]], n=2,
+                                      genes=st.genes[slots[grown]])
                 old_age = old_age | frost
         dies = old_age.copy()
         young = age < mature
         shade = self.shade[st.y[slots], st.x[slots]]
         # Shaded out: too dark for this species. Grown trees are up in the canopy, out of it.
-        dark = np.clip(shade - self.SP_SHADE[sp], 0, 1) * ~(self.SP_TREE[sp] & ~young)
+        g = st.genes[slots]
+        dark = (np.clip(shade - self.SP_SHADE[sp] - g[:, G.SHADE], 0, 1) * ~(self.SP_TREE[sp] & ~young)
+                * np.exp(-2 * g[:, G.SIZE]))                       # (a bigger plant stands above more of it)
         dies |= self.rng.random(len(slots)) < dark * np.where(young, 0.005, 0.002)
         # A fungus whose host trees died (or whose log rotted away) starves.
         fungus = self.SP_FUNGUS[sp]
@@ -847,10 +856,11 @@ class World:
             wet = self.climate.wetness
             if wet < -0.15:                                # drought: thirsty plants suffer most,
                 frailty = np.where(age < mature * 0.25, 0.06, np.where(young, 0.015, 0.0015))
-                risk = (-wet - 0.15) * self.SP_WATER[sp] * frailty * (1 - 0.5 * shade)   # less in shade
+                thirst = np.clip(self.SP_WATER[sp] + g[:, G.WATER], 0.05, 1)
+                risk = (-wet - 0.15) * thirst * frailty * (1 - 0.5 * shade)   # less in shade
                 dies |= stressed & (self.rng.random(len(slots)) < risk)
             now = self.terrain.temperature[st.y[slots], st.x[slots]] + self._temp_offset
-            frost = stressed & (now < self.SP_COLD[sp])
+            frost = stressed & (now < self.SP_COLD[sp] + g[:, G.TEMP])
             if frost.any():
                 dies |= frost & (self.rng.random(len(slots)) < np.where(young, 0.02, 0.001))
         for slot, natural in zip(slots[dies].tolist(), old_age[dies].tolist()):
@@ -866,7 +876,9 @@ class World:
             if st.alive[slot]:
                 self._grow_footprint(st.objs[slot])
 
-        seeding = (age >= mature) & (self.rng.random(len(slots)) < self.SP_SEED_CHANCE[sp])
+        g = st.genes[slots]
+        seeding = (age >= mature) & (self.rng.random(len(slots)) < self.SP_SEED_CHANCE[sp]
+                                     * np.exp(g[:, G.SEEDS] - 0.5 * g[:, G.SIZE]))
         parents = slots[seeding]
         parents = parents[st.alive[parents]]               # (an oak spreading may have crushed some)
         if len(parents):
@@ -907,13 +919,16 @@ class World:
         tx = st.x[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
         ty = st.y[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
         ok = (tx >= 0) & (tx < self.width) & (ty >= 0) & (ty < self.height)
-        self._sprout(sp[ok], tx[ok], ty[ok])
+        self._sprout(sp[ok], tx[ok], ty[ok], genes=G.mutate(st.genes[par[ok]], rng))
 
-    def _sprout(self, sp, tx, ty, chance_scale=1.0, banked=True):
+    def _sprout(self, sp, tx, ty, chance_scale=1.0, banked=True, genes=None):
         """Seeds (or spores) of species sp landing on tiles (tx, ty): which ones take. Seeds of
         seed-bank species that land on soil and don't take wait in the soil (sim/seedbank.py),
         unless they came out of the bank (banked=False)."""
         st, rng = self.store, self.rng
+        if genes is None:
+            genes = G.wild(len(sp), rng)               # (spores blowing in: no parent here)
+        pref_t = self.SP_TEMP[sp] + genes[:, G.TEMP]
         h = self.SP_HEIGHT[sp]
         wk = self._water_kind[ty, tx]
         occ = self._occ[ty, tx]
@@ -923,13 +938,13 @@ class World:
               & np.where(floating, wk == 2, (wk == 0) | ((wk == 1) & self.SP_AQUATIC[sp])
                          | ((wk == 2) & self.SP_DEEP[sp])))
         temp = self.terrain.temperature[ty, tx]
-        ok &= temp + self._temp_offset >= self.SP_TEMP[sp] - self.SP_RANGE[sp]   # too cold today (winter)
+        ok &= temp + self._temp_offset >= pref_t - self.SP_RANGE[sp]   # too cold today (winter)
         shade = self.shade[ty, tx]
         soil = 1 - 1.8 * np.abs(self.fertility[ty, tx] - self.SP_SOIL[sp])
         moist = self.moisture[ty, tx] + self.climate.wetness + SHADE_DAMP * shade
-        water = 1 - 1.8 * np.abs(moist - self.SP_WATER[sp])
-        warm = 1 - np.abs(temp - self.SP_TEMP[sp]) / self.SP_RANGE[sp]
-        light = 1 - shade * (1 - self.SP_SHADE[sp])       # sun-lovers hardly sprout under trees
+        water = 1 - 1.8 * np.abs(moist - self.SP_WATER[sp] - genes[:, G.WATER])
+        warm = 1 - np.abs(temp - pref_t) / self.SP_RANGE[sp]
+        light = 1 - shade * (1 - np.clip(self.SP_SHADE[sp] + genes[:, G.SHADE], 0, 1))   # sun-lovers hardly sprout under trees
         ok &= (soil > 0) & (water > 0) & (warm > 0)
         salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
         ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))
@@ -962,13 +977,14 @@ class World:
         if banked:
             wait = fit & ~ok
             if wait.any():
-                self.seedbank.deposit(sp[wait], tx[wait], ty[wait])
+                self.seedbank.deposit(sp[wait], tx[wait], ty[wait], genes=genes[wait])
 
         species = self.species_list
-        for s, x, y in zip(sp[ok].tolist(), tx[ok].tolist(), ty[ok].tolist()):
+        kept = genes[ok]
+        for k, (s, x, y) in enumerate(zip(sp[ok].tolist(), tx[ok].tolist(), ty[ok].tolist())):
             sp_obj = species[s]
             if self._can_take(sp_obj, x, y):             # (an earlier seed may have just taken it)
                 here = self.grid[y][x]
                 if here is not None:
                     self.remove_plant(here)
-                self.add_plant(sp_obj, x, y)
+                self.add_plant(sp_obj, x, y, genes=kept[k])

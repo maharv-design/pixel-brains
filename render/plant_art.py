@@ -17,6 +17,7 @@ import numpy as np
 import pygame
 
 import config
+from sim.genes import HUE_BIN, rotate_hue
 from sim.things import RIBBONS
 
 TW, TH = config.TILE_W, config.TILE_H
@@ -112,7 +113,8 @@ class PlantArt:
         grow = round(plant.growth, 1) if plant.species.form in GROWING else None
         if look == "hidden" or (plant.species.fungus and plant.stage in ("sprout", "young")):
             return EMPTY                         # out of season (or a fungus not yet fruiting)
-        key = (plant.species.key, plant.stage, plant.size, plant.id % VARIANTS, grow, look, step)
+        hue = getattr(plant, "hue", 0) if plant.species.flower_color else 0          # drifted flower color (sim/genes.py)
+        key = (plant.species.key, plant.stage, plant.size, plant.id % VARIANTS, grow, look, step, hue)
         art = self.cache.get(key)
         if art is None:
             if step:
@@ -128,6 +130,8 @@ class PlantArt:
                     leaf, sp = seasonal(sp, leaf, look)
                     if leaf is None and plant.stage == "sprout":
                         leaf = shade(BARK, 1.2)                # a bare little twig
+                if hue and sp.flower_color:
+                    sp = replace(sp, flower_color=rotate_hue(sp.flower_color, hue * HUE_BIN))
                 draw = DRAWERS[sp.form]
                 rng = random.Random(str(key[:4]))
                 if grow is None:

@@ -7,6 +7,8 @@ rows or bars in describe(); the panel sizes itself.
 """
 import pygame
 
+from sim.genes import describe as genes_describe
+
 import config
 from sim.journal import REACH, distance, unknown_name
 from sim.trails import CONDITION_NAMES, FAINT, KEPT, ROUGH
@@ -176,6 +178,7 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
                               f"{world.temperature_now(plant.x, plant.y):.0f} now"),
                 ("Grown up at", age_text(sp.mature_age).replace(" old", "")),
                 ("Seeds reach", f"{sp.seed_range} tile{'s' if sp.seed_range != 1 else ''}"),
+                *[(f"This one: {k.lower()}", v) for k, v in genes_describe(plant.genes, sp)],
                 ("Height", height_text(art)),
                 ("Footprint", footprint),
                 ("Ground", ground_text(world, plant.x, plant.y)),

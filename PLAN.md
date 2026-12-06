@@ -668,7 +668,19 @@ Each ends with something you can run and look at.
     stream), never a dead one. Best after floods (6c leftovers) and alongside trail upkeep.
 
 **Phase 2: evolution (ML part 1)**
-12. **Mutation**: seeds inherit genes with small changes; colors and traits drift.
+12. ✅ **Mutation** (Dec 2026, sim/genes.py): every plant carries six genes, each an offset
+    from its species' wild type: **temp** (favorite temperature: lower = frost-hardy), **water**
+    (lower = drought-hardy), **shade** (tolerance), **size** (bigger stands above the shade but
+    sets fewer seeds), **seeds** (more seeds, shorter life) and **hue** (flower/berry color:
+    no cost, no benefit, so it just wanders). A seed gets its parent's genes plus a small random
+    change; about 1 seed in 100 is a "sport" with one big jump (a giant, a dwarf, a new flower
+    color). The genes feed straight into sprouting (temperature, moisture, light fit),
+    shading out, drought, frost and seed setting, so the world does the selecting: after 15
+    years the temp gene tracks local climate (correlation ~+0.4 to +0.5 with tile temperature:
+    cold valleys and high slopes breed hardier plants). Seeds waiting in the soil carry the
+    average genes of what was left there (per 16x16 tiles). Flower colors are drawn in 20°
+    steps. The inspector (I, identified plants) lists how this one differs ("Cold: hardier
+    (-2.1 °C)", "Size: +22%"). No measurable cost per sim day.
 13. **Species tracking**: detect new varieties, auto-name them, family tree view. New varieties
     show up as unknown plants to discover.
 13b. **Evolution graph (idea, Dec 2026)**: an Obsidian-style graph view in the journal or lab:
