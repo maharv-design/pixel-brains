@@ -703,7 +703,16 @@ Each ends with something you can run and look at.
       varieties you've found and how many more are out there; the inspector shows the variety
       name and what sets it apart. ~2 ms a sim day.
     - Later: the evolution graph (13b) on top of this; varieties of varieties.
-13b. **Evolution graph (idea, Dec 2026)**: an Obsidian-style graph view in the journal or lab:
+13b. ✅ **Evolution graph** (built Dec 2026, ui/evo_graph.py, V key): first version done. Hubs
+    for each kind of plant (Trees, Shrubs, Grasses & sedges...), species around them, varieties
+    branching off their species; a force layout that settles on its own and keeps itself in
+    view until you pan or zoom; drag nodes, drag to pan, wheel zoom, click for details (what
+    sets a variety apart, when and where it first appeared, how many now). Unidentified ones
+    are "?" circles; died out (none for a whole year) fade. Drawn at half resolution with no
+    smoothing and scaled 2x, so it's pixel art like the rest. Still to do from the idea below:
+    links labeled with the trait, a node's genes against its parent's, crosses from 14b,
+    varieties of varieties.
+    The original idea: an Obsidian-style graph view in the journal or lab:
     nodes you can pan, zoom and drag, joined by links, that settle into place with a gentle
     force layout. Each node is a stage in a lineage: the real starting species, then each
     variety that branched off it (and, for 14b, the crosses you bred). A node's size is how

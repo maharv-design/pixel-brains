@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+import config
 from sim import genes as G
 
 CELL = 16                 # patch size, in tiles
@@ -62,6 +63,11 @@ class Variety:
     where: tuple          # a tile in its home patch when first recognized
     count: int = 0        # how many there are now
     peak: int = 0
+    last_seen: int = 0    # the last day any were alive
+
+    def gone(self, day):
+        """Died out: none alive for a whole year (an annual waiting as seed in winter isn't gone)."""
+        return self.count == 0 and day - self.last_seen > config.DAYS_PER_YEAR
 
     @property
     def trait(self):
@@ -182,6 +188,7 @@ class Varieties:
                 self.new.append(v)
             v.count = n
             v.peak = max(v.peak, n)
+            v.last_seen = world.day
 
     def of_species(self, key):
         return [v for v in self.found.values() if v.key[0] == key]

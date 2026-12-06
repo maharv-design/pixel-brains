@@ -35,6 +35,7 @@ from sim.player import Player
 from sim.world import World
 from ui.hud import Hud, date_text
 from ui.inspector import Inspector, describe
+from ui.evo_graph import EvolutionGraph
 from ui.graph import PopulationGraph
 from ui.journal_view import JournalView
 
@@ -91,6 +92,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     journal = Journal()            # what you know: kept when you start a new world (same species)
     book = JournalView()
     graph = PopulationGraph()
+    evo = EvolutionGraph()
     overlay_index = 0
 
     speed_index = config.START_SPEED
@@ -106,6 +108,14 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif event.type == pygame.KEYDOWN and evo.open:      # looking at the evolution graph
+                if event.key in (pygame.K_ESCAPE, pygame.K_v):
+                    evo.open = False
+                elif event.key == pygame.K_SPACE:
+                    paused = not paused
+            elif evo.open and event.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN,
+                                             pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                evo.event(event)
             elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
                 if event.key in (pygame.K_ESCAPE, pygame.K_j):
                     book.open = False
@@ -131,6 +141,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     graph.open = False
                 elif event.key == pygame.K_g:
                     graph.open = not graph.open
+                elif event.key == pygame.K_v:
+                    evo.show()
+                    graph.open = False
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and journal.backpack:
                         names, hours, waters = journal.study(date_text(world), world.species_list, world.seed,
@@ -193,7 +206,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         keys = pygame.key.get_pressed()
         ix = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
-        if book.open:
+        if book.open or evo.open:
             ix = iy = 0                     # reading, not walking
         player.update(dt, ix, iy, world)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
@@ -216,6 +229,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         renderer.overlay, player, journal)
         if book.open:
             book.draw(screen, journal, world, renderer.plant_art)
+        elif evo.open:
+            evo.draw(screen, world, journal, renderer.plant_art, dt)
         elif graph.open:
             graph.draw(screen, world)
         else:

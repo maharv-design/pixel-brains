@@ -247,7 +247,7 @@ class JournalView:
         """The varieties of this species you've identified, and a hint of how many more are out there."""
         found = world.varieties.of_species(sp.key)
         known = [v for v in found if journal.knows_variety(v.key)]
-        lines = [f"{v.name}" + (" (no longer found here)" if v.count == 0 else "") for v in known]
+        lines = [f"{v.name}" + (" (died out)" if v.gone(world.day) else "") for v in known]
         left = len(found) - len(known)
         if left:
             lines.append(f"{left} more you haven't found")
