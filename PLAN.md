@@ -737,7 +737,11 @@ time-lapse recording.
 
   All five share the same base: walk around, look at things, use a tool on a tile.
   So the character gets a swappable "tool" slot later, and the role can be picked once the world is alive.
-- [ ] Realism vs. charm: how real should species look and act? (real-ish oak/pine vs. made-up alien-ish plants)
+- [x] Realism vs. charm (Dec 2026): **real species, plus a few rare made-up ones.** Every common
+  plant is a real Montana / Northwest species with real field notes; only a handful of very rare
+  finds (6g) are invented. **Later, evolving fiction:** Phase 2 evolution lets real species drift
+  into new varieties of their own, so a world played long enough becomes unlike any real place.
+  That's a reason to keep playing: see what this world turns into.
 - [x] One plant per tile; big plants (oaks) cover 2x2
 - [x] Obstacles: boulders, fallen logs, and cliffs you can't climb (6b).
 - [x] Map size & speed: 512×512 with paged drawing (6b): ~30 s new game, ~21 ms per simulated
@@ -745,7 +749,17 @@ time-lapse recording.
 - [x] Side loops (trail upkeep, river & lake health) are optional care with **no fail state**:
   slow change, nature heals on its own, neglect means a different world, not a lost game.
   (Dec 2026)
-- [ ] What does research unlock? Just knowledge and the journal, or also uses (food, medicine,
-  seeds to plant, better tools)?
-- [ ] Is there any danger (poisonous plants, getting lost, weather), or is it purely calm?
-- [ ] Rename the project? ("Pixel Brains" fits the ML angle; something like "Verdant" or "Overgrowth" fits plants.)
+- [x] What research unlocks (Dec 2026):
+  - **Care actions:** knowing a plant lets you plant and use it (bank cuttings already work this
+    way; more to come: replanting burns, seeding meadows).
+  - **Lab garden & seeds:** identified species can be grown and crossed in beds by the lab
+    (14b, Phase 2).
+  - **Uses, food & medicine:** journal pages gain each plant's real traditional and modern
+    uses (berries, teas, remedies, fibre) as you study more samples. Knowledge, not survival:
+    nothing you need to eat or cure.
+  - Not tools for now (no gear progression).
+- [x] Danger (Dec 2026): **purely calm.** No health, stamina or harm; storms, poisonous plants
+  and getting lost are scenery and things to learn about (a poisonous plant's page says so),
+  never a cost to you.
+- [ ] Rename the project? Keeping "Pixel Brains" for now (Dec 2026); decide once Phase 2 shows
+  how big the ML side feels in play. (Ideas: Understory, Field Notes, Verdant.)
