@@ -6,21 +6,21 @@ import numpy as np
 import config
 from sim.species import SPECIES
 
-GROUPS = [   # (name, forms, colour on the graph)
-    ("Grasses & sedges", ("grass", "sedge", "reed"), (196, 186, 92)),
-    ("Flowers & herbs", ("flower", "fern", "cushion", "cactus", "yucca"), (226, 128, 176)),
-    ("Shrubs", ("bush",), (150, 196, 96)),
-    ("Broadleaf trees", ("tree",), (84, 168, 72)),
-    ("Conifers", ("conifer",), (60, 120, 100)),
-    ("Water plants", ("emergent", "lily"), (90, 170, 210)),
-    ("Mushrooms", ("mushroom",), (214, 160, 110)),
+GROUPS = [   # (name, colour on the graph): each form says which group it counts in (sim/forms.py)
+    ("Grasses & sedges", (196, 186, 92)),
+    ("Flowers & herbs", (226, 128, 176)),
+    ("Shrubs", (150, 196, 96)),
+    ("Broadleaf trees", (84, 168, 72)),
+    ("Conifers", (60, 120, 100)),
+    ("Water plants", (90, 170, 210)),
+    ("Mushrooms", (214, 160, 110)),
 ]
 KEEP_YEARS = 12
 
 
 class Census:
     def __init__(self):
-        self.members = [[k for k, sp in SPECIES.items() if sp.form in forms] for _, forms, _ in GROUPS]
+        self.members = [[k for k, sp in SPECIES.items() if sp.form_info.group == name] for name, _ in GROUPS]
         self.days = []
         self.rows = []               # one count per group, per day
 

@@ -11,3 +11,6 @@ data/raw/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Pictures from tools/species_preview.py
+previews/

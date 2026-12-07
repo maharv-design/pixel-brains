@@ -19,6 +19,7 @@ import time
 import pygame
 
 from render.iso import TH, TW
+from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY, FOG, RAIN, STORM
 
 STEPS = 16                  # sun positions across the day
@@ -29,7 +30,7 @@ FADE = 2.0                  # seconds to cross-fade to the next sun position
 BUDGET = 0.003              # seconds per frame spent building shadow blocks
 REACH = 80                  # art pixels: no shadow reaches farther than this from its caster
 SUNNY = {CLEAR: 1.0, CLOUDY: 0.35, RAIN: 0.15, STORM: 0.05, FOG: 0.15}
-CASTS = ("tree", "conifer", "bush")
+CASTS = tuple(k for k, f in FORMS.items() if f.shadow)
 
 
 def sun_for(world, fast):

@@ -10,6 +10,7 @@
     E                   take a sample of the plant you point at (or the one beside you);
                         at the lab door: study the samples in your backpack
     J                   open / close the field journal (W/S to leaf through it)
+    M                   sound on / off
     O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade)
     N                   generate a brand new world
     I                   show more / fewer details in the inspector
@@ -27,6 +28,7 @@ import time
 import pygame
 
 import config
+from audio.sound import SoundBoard
 from render.iso import OVERLAYS
 from render.renderer import Camera, Renderer
 from sim import care
@@ -75,18 +77,21 @@ def new_game(screen, seed, warmup_days=None):
     tx, ty = world.trails.door
     player = Player(tx + 0.5, ty + 0.5, world.terrain.surface_height(tx + 0.5, ty + 0.5))
     cam = Camera(*renderer.iso.world_to_pixel(player.x, player.y, player.z))
+    world.events.drain()                      # (nobody heard the years of growing in)
     return world, renderer, player, cam
 
 
 def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=None):
     """The extra arguments are for automated testing: run a few frames, pre-grow the world,
     pretend the mouse is somewhere, and save a screenshot."""
+    pygame.mixer.pre_init(44100, -16, 2, 512)    # (a small buffer: sounds play without delay)
     pygame.init()
     screen = pygame.display.set_mode((config.WINDOW_W, config.WINDOW_H))
     pygame.display.set_caption(config.TITLE)
     clock = pygame.time.Clock()
 
     world, renderer, player, cam = new_game(screen, config.SEED, warmup_days)
+    sound = SoundBoard()
     hud = Hud()
     inspector = Inspector()
     journal = Journal()            # what you know: kept when you start a new world (same species)
@@ -111,6 +116,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             elif event.type == pygame.KEYDOWN and evo.open:      # looking at the evolution graph
                 if event.key in (pygame.K_ESCAPE, pygame.K_v):
                     evo.open = False
+                    world.events.emit("graph_close")
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
             elif evo.open and event.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN,
@@ -119,31 +125,42 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
                 if event.key in (pygame.K_ESCAPE, pygame.K_j):
                     book.open = False
+                    world.events.emit("journal_close")
                 elif event.key in (pygame.K_w, pygame.K_UP):
                     book.move(-1, world, journal)
+                    world.events.emit("page")
                 elif event.key in (pygame.K_s, pygame.K_DOWN):
                     book.move(1, world, journal)
+                    world.events.emit("page")
                 elif event.key == pygame.K_TAB:
                     book.toggle()
+                    world.events.emit("page")
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
             elif event.type == pygame.MOUSEWHEEL and book.open:
                 book.move(-event.y, world, journal)
+                world.events.emit("page")
             elif event.type == pygame.MOUSEBUTTONDOWN and book.open and event.button == 1:
                 book.click(event.pos)
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE and graph.open:
                     graph.open = False
+                    world.events.emit("graph_close")
                 elif event.key == pygame.K_ESCAPE:
                     running = False
                 elif event.key == pygame.K_j:
                     book.open = True
                     graph.open = False
+                    world.events.emit("journal_open")
                 elif event.key == pygame.K_g:
                     graph.open = not graph.open
+                    world.events.emit("graph_open" if graph.open else "graph_close")
                 elif event.key == pygame.K_v:
                     evo.show()
                     graph.open = False
+                    world.events.emit("graph_open")
+                elif event.key == pygame.K_m:
+                    hud.say("Sound off" if sound.toggle_mute() else "Sound on")
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and journal.backpack:
                         names, hours, waters = journal.study(date_text(world), world.species_list, world.seed,
@@ -156,6 +173,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         if waters:
                             found.append(f"tested water from {', '.join(waters)}")
                         hud.say(f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time")
+                        world.events.emit("identified" if names else "study")
                     else:
                         msg, hours = care.use(world, journal, player, pointed, pointed_tile, date_text(world))
                         if hours:
@@ -177,10 +195,13 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     result = world.toggle_marker(tx, ty, direction, date_text(world))
                     if result == "removed":
                         hud.say("You pick the marker back up")
+                        world.events.emit("marker_take", tx, ty)
                     elif result is None:
                         hud.say("No room for a marker here")
+                        world.events.emit("nothing")
                     else:
                         hud.say(f"Marker {result.number} ({result.color_name} ribbon) placed")
+                        world.events.emit("marker_place", tx, ty)
                 elif event.key == pygame.K_o:
                     overlay_index = (overlay_index + 1) % len(OVERLAY_CYCLE)
                 elif event.key == pygame.K_i:
@@ -210,6 +231,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             ix = iy = 0                     # reading, not walking
         player.update(dt, ix, iy, world)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
+        sound.update(dt, world, player, renderer, quiet=book.open or evo.open or graph.open)
 
         # --- what's under the mouse ---
         mouse = fake_mouse or pygame.mouse.get_pos()

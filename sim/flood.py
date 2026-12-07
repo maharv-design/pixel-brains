@@ -80,7 +80,13 @@ class Floods:
         return np.clip(level - self.rank, 0, None)
 
     def new_day(self, rng):
-        """Once a day: the new water level, and what the water does."""
+        """All of today's flood work at once."""
+        for _ in self.day_steps(rng):
+            pass
+
+    def day_steps(self, rng):
+        """Once a day: the new water level, and what the water does (in pieces of a few
+        thousand tiles, so a big flood doesn't stall a frame)."""
         world = self.world
         self.prev = self.level
         self.level = world.climate.flood
@@ -91,7 +97,9 @@ class Floods:
         day = world.day
         self.silt_day[ys, xs] = day
         world.fertility[ys, xs] = np.minimum(SILT_MAX, world.fertility[ys, xs] + SILT)
-        for x, y in zip(xs.tolist(), ys.tolist()):
+        for n, (x, y) in enumerate(zip(xs.tolist(), ys.tolist())):
+            if n % 3000 == 2999:
+                yield
             world._fert[y][x] = float(world.fertility[y, x])
             thing = world.things[y][x]
             if thing is not None and thing.kind == "log" and rng.random() < 0.15:

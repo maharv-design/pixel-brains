@@ -30,8 +30,6 @@ MIN_PATCH = 8             # plants of a species in a patch before its average me
 MIN_PLANTS = 40           # plants in variety patches before the variety is recognized...
 MIN_PATCHES = 3           # ...spread over at least this many patches
 CHECK_EVERY = 30          # days between looks
-FLOWERING = ("flower", "lily", "emergent", "cushion", "cactus", "yucca")
-BERRIES = ("bush",)       # forms that can have a white (flowered) or pale-berried form
 
 # (key, gene, threshold, word for herbs, word for trees and shrubs)
 TRAITS = [
@@ -76,15 +74,15 @@ class Variety:
 
 def variety_name(sp, trait):
     if trait == "white":
-        return f"White-flowered {sp.name}" if sp.form in FLOWERING else f"Pale-berried {sp.name}"
+        return f"White-flowered {sp.name}" if sp.form_info.white == "flowers" else f"Pale-berried {sp.name}"
     for key, _, _, herb, woody in TRAITS:
         if key == trait:
-            return f"{woody if sp.form in ('tree', 'conifer', 'bush') else herb} {sp.name}"
+            return f"{woody if sp.form_info.woody else herb} {sp.name}"
     return sp.name
 
 
 def can_be_white(sp):
-    return sp.flower_color is not None and (sp.form in FLOWERING or sp.form in BERRIES)
+    return sp.flower_color is not None and sp.form_info.white is not None
 
 
 class Varieties:
@@ -111,6 +109,11 @@ class Varieties:
         return self.found.get((plant.species.key, self.trait_keys[self.var[slot]]))
 
     def update(self):
+        """The whole check at once."""
+        for _ in self.update_steps():
+            pass
+
+    def update_steps(self):
         """Every CHECK_EVERY days: average each species' genes per patch, and see which patches
         have moved far enough to be a local variety."""
         world = self.world
@@ -127,17 +130,16 @@ class Varieties:
         cell = (st.y[slots] // CELL).astype(np.int64) * cw + st.x[slots] // CELL
         key = sp * (ch * cw) + cell
         uniq, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
-        sums = np.zeros((len(uniq), G.N))
-        np.add.at(sums, inv, g)
-        mean = sums / cnt[:, None]
+        nu = len(uniq)
+        mean = np.stack([np.bincount(inv, weights=g[:, k], minlength=nu) for k in range(G.N)], 1) / cnt[:, None]
         big = cnt >= MIN_PATCH
+        yield
         # What each patch is like, against what the species likes.
         px, py = st.x[slots], st.y[slots]
         here = np.stack([world.terrain.temperature[py, px], world.moisture[py, px],
                          world.shade[py, px], world.fertility[py, px]], 1).astype(np.float64)
-        env = np.zeros((len(uniq), 4))
-        np.add.at(env, inv, here)
-        env /= cnt[:, None]
+        env = np.stack([np.bincount(inv, weights=here[:, k], minlength=nu) for k in range(4)], 1) / cnt[:, None]
+        yield
         us = uniq // (ch * cw)
         t_, w_, s_, f_ = env.T
         fits = [t_ < world.SP_TEMP[us] - 2, t_ > world.SP_TEMP[us] + 2,
@@ -160,9 +162,16 @@ class Varieties:
         self.var[slots] = mine
         species = world.species_list
         counts, patches = {}, {}
-        for s_, t, c in zip(sp[mine >= 0].tolist(), mine[mine >= 0].tolist(), cell[mine >= 0].tolist()):
-            counts[(s_, t)] = counts.get((s_, t), 0) + 1
-            patches.setdefault((s_, t), set()).add(c)
+        on = mine >= 0
+        if on.any():                                       # plants and patches per (species, trait)
+            st_key = sp[on] * 16 + mine[on]
+            u, n = np.unique(st_key, return_counts=True)
+            pu = np.unique(st_key * (ch * cw) + cell[on])
+            pk, pn = np.unique(pu // (ch * cw), return_counts=True)
+            npatch = dict(zip(pk.tolist(), pn.tolist()))
+            for k, c in zip(u.tolist(), n.tolist()):
+                counts[(k // 16, k % 16)] = c
+                patches[(k // 16, k % 16)] = npatch[k]
         white = (g[:, G.PALE] >= 0.5) & self._white_ok[sp]
         for s_ in sp[white].tolist():
             counts[(s_, len(TRAITS))] = counts.get((s_, len(TRAITS)), 0) + 1
@@ -176,7 +185,7 @@ class Varieties:
             k = (spc.key, trait)
             v = self.found.get(k)
             if v is None:
-                if trait != "white" and (n < MIN_PLANTS or len(patches[(s_, t)]) < MIN_PATCHES
+                if trait != "white" and (n < MIN_PLANTS or patches[(s_, t)] < MIN_PATCHES
                                          or last.get((s_, t), 0) < MIN_PLANTS):
                     continue
                 if trait == "white":
@@ -186,6 +195,7 @@ class Varieties:
                 v = self.found[k] = Variety(k, variety_name(spc, trait), world.day,
                                             (int(st.x[slots[i]]), int(st.y[slots[i]])))
                 self.new.append(v)
+                world.events.emit("variety_found", int(st.x[slots[i]]), int(st.y[slots[i]]), spc.key)
             v.count = n
             v.peak = max(v.peak, n)
             v.last_seen = world.day

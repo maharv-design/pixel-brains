@@ -6,6 +6,9 @@ WINDOW_H = 720
 FPS = 120
 TITLE = "Pixel Brains"
 
+# --- Sound (which sound plays for what: data/sounds.toml; the files: assets/sounds/) ---
+SOUND = True            # False: play no sound at all (M mutes while playing)
+
 # --- Zoom: each art pixel is drawn as ZOOM x ZOOM screen pixels ---
 ZOOM_START = 4
 ZOOM_MIN = 2

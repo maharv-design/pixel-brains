@@ -1,0 +1,178 @@
+# Shrubs.
+# How to add a species: see README.md in this folder.
+
+[bush]
+name = "Berry Bush"
+form = "bush"
+size = 1
+height = 3
+mature_age = 120
+lifespan = [600, 1200]
+seed_chance = 0.015
+seeds = 1
+seed_range = 3
+soil = 0.5
+water = 0.5
+temp = 14
+temp_range = 9
+shade = 0.5
+leaf_color = [66, 108, 64]
+flower_color = [196, 52, 66]
+leaves = "deciduous"
+fall_color = [176, 64, 48]
+notes = """
+A leafy shrub of meadow edges and open woods. Its red berries ripen in summer, and the \
+leaves turn red in autumn before they fall."""
+
+# Woods' rose: a thorny thicket of arching canes at meadow and forest edges, pink in summer.
+[rose]
+name = "Woods' Rose"
+form = "bush"
+size = 1
+height = 3
+mature_age = 90
+lifespan = [500, 1200]
+seed_chance = 0.013
+seeds = 1
+seed_range = 3
+soil = 0.5
+water = 0.45
+temp = 13
+temp_range = 8
+shade = 0.35
+leaf_color = [84, 124, 64]
+flower_color = [234, 122, 152]
+crown = "arching"
+leaves = "deciduous"
+fall_color = [172, 82, 56]
+notes = """
+A thicket of arching, thorny canes at meadow and forest edges. Pink flowers in summer; \
+birds eat the hips and spread the seeds."""
+
+[sage]
+name = "Sagebrush"
+form = "bush"
+size = 1
+height = 3
+mature_age = 150
+lifespan = [800, 1600]
+seed_chance = 0.022
+seeds = 1
+seed_range = 3
+soil = 0.15
+water = 0.15
+temp = 17
+temp_range = 11
+shade = 0.15
+leaf_color = [128, 146, 122]
+leaves = "evergreen"
+fuel = 1.3
+fire = "killed"
+notes = """
+A gray-green, aromatic shrub of dry scrub, evergreen and slow. It shrugs off drought but \
+not shade."""
+
+# Rubber rabbitbrush: gray-green, and it blooms bright yellow in autumn when the rest is done.
+[rabbitbrush]
+name = "Rubber Rabbitbrush"
+form = "bush"
+size = 1
+height = 3
+mature_age = 80
+lifespan = [600, 1400]
+seed_chance = 0.016
+seeds = 1
+seed_range = 5
+soil = 0.15
+water = 0.12
+temp = 15
+temp_range = 11
+shade = 0.1
+leaf_color = [146, 160, 132]
+flower_color = [228, 198, 60]
+leaves = "evergreen"
+bloom = "autumn"
+fuel = 1.1
+notes = """
+A gray-green shrub of dry ground that waits until autumn to bloom, covering itself in \
+yellow when almost everything else has finished."""
+
+# Common juniper: the bush version, a low spreading mat of prickly blue-green needles,
+# from open conifer forest up to above the treeline.
+[cjuniper]
+name = "Common Juniper"
+form = "bush"
+size = 1
+height = 2
+mature_age = 150
+lifespan = [2000, 5000]
+seed_chance = 0.006
+seeds = 1
+seed_range = 5
+soil = 0.2
+water = 0.35
+temp = 3
+temp_range = 9
+shade = 0.35
+leaf_color = [82, 114, 100]
+flower_color = [92, 108, 162]
+crown = "spreading"
+leaves = "evergreen"
+fuel = 1.2
+fire = "killed"
+notes = """
+The bush version of juniper: a low, prickly mat of blue-green needles with blue berries, \
+from open conifer forest to above the treeline."""
+
+# Red-osier dogwood: thickets on wet ground; its bright red stems stand out all winter.
+[dogwood]
+name = "Red-osier Dogwood"
+form = "bush"
+size = 1
+height = 3
+mature_age = 100
+lifespan = [800, 1600]
+seed_chance = 0.018
+seeds = 1
+seed_range = 4
+soil = 0.55
+water = 0.8
+temp = 10
+temp_range = 10
+shade = 0.45
+leaf_color = [74, 116, 60]
+flower_color = [236, 236, 224]
+bark_color = [176, 46, 40]
+crown = "stems"
+leaves = "deciduous"
+fall_color = [150, 50, 64]
+fuel = 0.4
+cutting = "a dogwood stake"
+notes = """
+A thicket of wet ground. Its bright red stems stand out all winter, and it carries white \
+berries in summer."""
+
+[searose]
+name = "Beach Rose"
+form = "bush"
+size = 1
+height = 3
+mature_age = 120
+lifespan = [1200, 2500]
+seed_chance = 0.02
+seeds = 1
+seed_range = 4
+soil = 0.15
+water = 0.4
+temp = 12
+temp_range = 11
+shade = 0.15
+leaf_color = [76, 126, 66]
+flower_color = [228, 96, 152]
+crown = "arching"
+leaves = "deciduous"
+fall_color = [204, 152, 60]
+salt = 0.8
+notes = """
+A thorny rose of the dunes and shores that shrugs off salt spray. Pink flowers all \
+summer, then big red hips."""

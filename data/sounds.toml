@@ -1,0 +1,181 @@
+# Which sound plays for what. The files are in assets/sounds/ (.wav or .ogg).
+#
+# [events.<kind>]      a sound for something that happens; the kinds are listed in sim/events.py.
+# [events."<kind>:<detail>"]   a more specific sound: "step:sand" plays for steps on sand,
+#                      "sample:mushroom" for mushroom samples; anything without its own entry
+#                      falls back to the plain "<kind>" one.
+#   files     one or more files; one is picked at random each time (variety sounds natural)
+#   volume    0..1 (default 1)
+#   vary      how much the volume wanders each time, 0..1 (default 0.15)
+#   cooldown  seconds before it can play again (default 0)
+#   limit     most copies playing at once (default 3)
+#
+# [ambient.<layer>]    a looping background sound, faded in and out by audio/ambience.py
+#                      (layers: rain, wind, river, lake, birds, crickets, frogs, fire)
+#   file      the loop (it should loop without a click)
+#   volume    0..1 at its loudest
+#
+# A file that isn't there yet is simply silent; the game lists missing files when it starts.
+# The files here now are simple made-up placeholders (tools/make_placeholder_sounds.py):
+# replace them with real recordings under the same names, or point these entries at new files.
+
+[settings]
+volume = 0.8        # everything
+hearing = 18        # tiles: sounds farther away than this aren't heard
+
+# --- you ---
+
+[events.step]
+files = ["step_grass_1.wav", "step_grass_2.wav", "step_grass_3.wav"]
+volume = 0.22
+
+[events."step:trail"]
+files = ["step_trail_1.wav", "step_trail_2.wav", "step_trail_3.wav"]
+volume = 0.25
+
+[events."step:leaves"]
+files = ["step_leaves_1.wav", "step_leaves_2.wav", "step_leaves_3.wav"]
+volume = 0.25
+
+[events."step:sand"]
+files = ["step_sand_1.wav", "step_sand_2.wav", "step_sand_3.wav"]
+volume = 0.22
+
+[events."step:snow"]
+files = ["step_snow_1.wav", "step_snow_2.wav", "step_snow_3.wav"]
+volume = 0.25
+
+[events."step:water"]
+files = ["step_water_1.wav", "step_water_2.wav", "step_water_3.wav"]
+volume = 0.3
+
+[events."step:stone"]
+files = ["step_stone_1.wav", "step_stone_2.wav", "step_stone_3.wav"]
+volume = 0.25
+
+[events.sample]
+files = ["sample_1.wav", "sample_2.wav"]
+volume = 0.5
+
+[events.water_sample]
+files = ["water_sample.wav"]
+volume = 0.5
+
+[events.stones]
+files = ["stones.wav"]
+volume = 0.6
+
+[events.jam_clear]
+files = ["jam_clear.wav"]
+volume = 0.6
+
+[events.cutting]
+files = ["cutting.wav"]
+volume = 0.5
+
+[events.marker_place]
+files = ["marker.wav"]
+volume = 0.4
+
+[events.marker_take]
+files = ["marker.wav"]
+volume = 0.3
+
+[events.nothing]
+files = ["nothing.wav"]
+volume = 0.25
+cooldown = 0.3
+
+# --- the lab and the journal ---
+
+[events.study]
+files = ["study.wav"]
+volume = 0.45
+
+[events.identified]
+files = ["identified.wav"]
+volume = 0.5
+limit = 1
+
+[events.journal_open]
+files = ["book_open.wav"]
+volume = 0.4
+
+[events.journal_close]
+files = ["book_close.wav"]
+volume = 0.4
+
+[events.page]
+files = ["page_1.wav", "page_2.wav"]
+volume = 0.35
+
+[events.graph_open]
+files = ["tick.wav"]
+volume = 0.3
+
+[events.graph_close]
+files = ["tick.wav"]
+volume = 0.25
+
+# --- the world ---
+
+[events.tree_fall]
+files = ["tree_fall.wav"]
+volume = 0.8
+cooldown = 0.4
+
+[events.fire_start]
+files = ["fire_start.wav"]
+volume = 0.6
+
+[events.fire_out]
+files = ["fire_out.wav"]
+volume = 0.4
+
+[events.thunder]
+files = ["thunder_1.wav", "thunder_2.wav"]
+volume = 0.7
+
+[events.variety_found]
+files = ["variety.wav"]
+volume = 0.45
+limit = 1
+
+[events.news]
+files = ["news.wav"]
+volume = 0.3
+cooldown = 2
+
+# --- ambience ---
+
+[ambient.rain]
+file = "rain.wav"
+volume = 0.5
+
+[ambient.wind]
+file = "wind.wav"
+volume = 0.35
+
+[ambient.river]
+file = "river.wav"
+volume = 0.45
+
+[ambient.lake]
+file = "lake.wav"
+volume = 0.3
+
+[ambient.birds]
+file = "birds.wav"
+volume = 0.3
+
+[ambient.crickets]
+file = "crickets.wav"
+volume = 0.18
+
+[ambient.frogs]
+file = "frogs.wav"
+volume = 0.25
+
+[ambient.fire]
+file = "fire.wav"
+volume = 0.5

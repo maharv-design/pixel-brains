@@ -33,36 +33,20 @@ RECENT_DAYS = 180             # how long burned ground stays a better seedbed (a
 REBURN_DAYS = 60              # no fuel left on a tile for this long after it burned
 NO_FIRE = -1e9
 
-# Fuel by growth form (how easily it catches), with species exceptions.
-FORM_FUEL = {"grass": 1.0, "sedge": 0.5, "flower": 0.7, "fern": 0.6, "cushion": 0.3, "bush": 0.9,
-             "tree": 0.5, "conifer": 0.8, "cactus": 0.1, "yucca": 0.5}
-KEY_FUEL = {"aspen": 0.25, "willow": 0.3, "dogwood": 0.4, "maple": 0.45, "oak": 0.55, "juniper": 1.2,
-            "cjuniper": 1.2, "sage": 1.3, "rabbitbrush": 1.1, "bunchgrass": 1.1, "hairgrass": 0.6,
-            "bluejoint": 0.6, "fireweed": 0.5}
+# How easily each plant catches, how long and hot it burns, and what fire does to it, come
+# from its form (sim/forms.py) and its species data (fuel, fire, fire_follower).
 LITTER = 0.3                  # bare ground still has dead grass, leaves and twigs on it...
 NEEDLES = 0.4                 # ...and under trees a carpet of needles and dead branches
 LOG_FUEL = 0.8
-# How long a tile burns (in ticks) and how hot (for spreading and embers), by what was on it.
-FORM_BURN = {"grass": (2, 1.0), "sedge": (2, 0.8), "flower": (2, 0.9), "fern": (2, 0.9),
-             "cushion": (3, 0.8), "bush": (5, 1.3), "tree": (10, 1.4), "conifer": (8, 1.6),
-             "cactus": (3, 0.5), "yucca": (4, 1.0)}
+# How long a tile burns (in ticks) and how hot, for bare ground and for logs.
 LITTER_BURN, LOG_BURN = (1, 0.7), (16, 1.2)
-BARK_SURVIVAL = 0.65          # chance a grown pine or oak lives through the fire
-KILLED = {"spruce", "maple", "juniper", "cjuniper", "sage", "cushion", "pricklypear", "shorepine"}
-BARK = {"pine", "oak"}
-FOLLOWERS = {"fireweed"}
+BARK_SURVIVAL = 0.65          # chance a grown tree with fire = "bark" (pine, oak) lives through a fire
 NEIGHBORS = [(dx, dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy]
 
 
 def response(sp):
     """What fire does to this species: "resprout", "bark", "killed", or "none" (doesn't burn)."""
-    if sp.fungus or sp.form in ("reed", "emergent", "lily", "mushroom"):
-        return "none"
-    if sp.key in KILLED:
-        return "killed"
-    if sp.key in BARK:
-        return "bark"
-    return "resprout"
+    return sp.fire_response
 
 
 class Fires:
@@ -81,11 +65,10 @@ class Fires:
         self._fuel_day = -1
         self.last_burn = NO_FIRE
         sl = world.species_list
-        self.SP_FUEL = np.array([0.0 if response(s) == "none" else KEY_FUEL.get(s.key, FORM_FUEL.get(s.form, 0.5))
-                                 for s in sl], np.float32)
-        self.SP_TICKS = np.array([FORM_BURN.get(s.form, LITTER_BURN)[0] for s in sl], np.int16)
-        self.SP_POWER = np.array([FORM_BURN.get(s.form, LITTER_BURN)[1] for s in sl], np.float32)
-        self.SP_FOLLOWER = np.array([s.key in FOLLOWERS for s in sl], bool)
+        self.SP_FUEL = np.array([s.fire_fuel for s in sl], np.float32)
+        self.SP_TICKS = np.array([s.form_info.burn[0] for s in sl], np.int16)
+        self.SP_POWER = np.array([s.form_info.burn[1] for s in sl], np.float32)
+        self.SP_FOLLOWER = np.array([s.fire_follower for s in sl], bool)
         self.response = [response(s) for s in sl]
 
     @property
@@ -160,6 +143,7 @@ class Fires:
         if not self.active:
             self.burned_count = 0
             self.t = self.world.time
+            self.world.events.emit("fire_start", x, y)
         if self._fuel_day != self.world.day:
             self._update_fuel()
         self.heat[y, x] = max(1, int(self.burn_ticks[y, x]))
@@ -200,6 +184,7 @@ class Fires:
             n = self.burned_count
             if n:
                 self.world.climate.note(f"The fire is out. It burned {n} tile{'s' if n != 1 else ''}")
+                self.world.events.emit("fire_out")
 
     def _step(self, rng):
         world = self.world

@@ -1,0 +1,179 @@
+# Wetland and water plants: reeds, lilies, plants of the shallows and wet ground.
+# How to add a species: see README.md in this folder.
+
+[cattail]
+name = "Cattail"
+form = "reed"
+size = 1
+height = 2
+mature_age = 50
+lifespan = [400, 900]
+seed_chance = 0.06
+seeds = 1
+seed_range = 2
+soil = 0.7
+water = 0.95
+temp = 15
+temp_range = 11
+shade = 0.1
+leaf_color = [104, 132, 66]
+flower_color = [110, 74, 44]
+aquatic = true
+clear = -0.7
+notes = """
+Tall stalks with brown, sausage-shaped seed heads, standing in the shallows and on \
+soaked ground. Its runners make dense stands along the shore."""
+
+[lily]
+name = "White Water Lily"
+form = "lily"
+size = 1
+height = 1
+mature_age = 40
+lifespan = [600, 1500]
+seed_chance = 0.04
+seeds = 1
+seed_range = 2
+soil = 0.65
+water = 1.0
+temp = 18
+temp_range = 9
+shade = 0.1
+leaf_color = [70, 128, 70]
+flower_color = [246, 240, 232]
+clear = 1.0
+floating = true
+leaves = "dieback"
+notes = """
+Round, notched pads floating on the water, with white flowers in summer. It roots in the \
+mud a level deeper than the cattails can stand, and is gone in winter."""
+
+# Yellow pond-lily (spatterdock): bigger, coarser pads and yellow cup flowers; the lily of
+# cold mountain lakes, happy on poorer bottoms than the white one.
+[pondlily]
+name = "Yellow Pond-lily"
+form = "lily"
+size = 1
+height = 1
+mature_age = 50
+lifespan = [800, 2000]
+seed_chance = 0.03
+seeds = 1
+seed_range = 2
+soil = 0.4
+water = 1.0
+temp = 14
+temp_range = 9
+shade = 0.1
+leaf_color = [84, 122, 58]
+flower_color = [238, 196, 52]
+clear = 0.5
+floating = true
+leaves = "dieback"
+notes = """
+Coarse, heart-shaped pads and round yellow cup flowers. The lily of cold mountain lakes; \
+it roots in poorer bottoms than the white water lily."""
+
+# Pickerelweed: glossy heart-shaped leaves on stalks and spikes of purple flowers, in the
+# warm, mucky shallows.
+[pickerel]
+name = "Pickerelweed"
+form = "emergent"
+size = 1
+height = 2
+mature_age = 40
+lifespan = [500, 1100]
+seed_chance = 0.04
+seeds = 1
+seed_range = 2
+soil = 0.55
+water = 0.95
+temp = 16
+temp_range = 8
+shade = 0.2
+leaf_color = [70, 130, 74]
+flower_color = [126, 96, 196]
+aquatic = true
+clear = -0.4
+crown = "heart"
+leaves = "dieback"
+notes = """
+Glossy heart-shaped leaves on stalks and spikes of purple flowers, standing in warm, \
+mucky shallows. Gone in winter."""
+
+# Broadleaf arrowhead: arrow-shaped leaves and white three-petaled flowers, on firmer,
+# sandier shallows and wet mud than cattails like.
+[arrowhead]
+name = "Broadleaf Arrowhead"
+form = "emergent"
+size = 1
+height = 2
+mature_age = 35
+lifespan = [400, 900]
+seed_chance = 0.04
+seeds = 1
+seed_range = 2
+soil = 0.35
+water = 0.92
+temp = 13
+temp_range = 10
+shade = 0.25
+leaf_color = [88, 140, 72]
+flower_color = [244, 244, 236]
+aquatic = true
+clear = 0.3
+crown = "arrow"
+leaves = "dieback"
+notes = """
+Arrow-shaped leaves and white three-petaled flowers, on firmer, sandier shallows and wet \
+mud than cattails like."""
+
+# Hardstem bulrush: dark green round stems, no leaves to speak of, brown spikelets near the
+# top. Stands out in deeper water than cattails and on firm sand and gravel bottoms.
+[bulrush]
+name = "Hardstem Bulrush"
+form = "emergent"
+size = 1
+height = 2
+mature_age = 50
+lifespan = [600, 1400]
+seed_chance = 0.025
+seeds = 1
+seed_range = 2
+soil = 0.25
+water = 1.0
+temp = 11
+temp_range = 11
+shade = 0.15
+leaf_color = [58, 96, 62]
+flower_color = [120, 88, 56]
+aquatic = true
+deep = true
+clear = 0.8
+crown = "rush"
+notes = """
+Dark green round stems with brown spikelets near the top, and hardly any leaves. It \
+stands out in deeper water than cattails and roots in sand and gravel."""
+
+[marigold]
+name = "Marsh Marigold"
+form = "flower"
+size = 1
+height = 2
+mature_age = 30
+lifespan = [300, 700]
+seed_chance = 0.05
+seeds = 2
+seed_range = 2
+soil = 0.5
+water = 0.88
+temp = 8
+temp_range = 9
+shade = 0.4
+leaf_color = [64, 120, 58]
+flower_color = [250, 206, 40]
+aquatic = true
+bloom = "spring"
+notes = """
+Bright yellow flowers on soaked ground at the water's edge, among the first of spring. \
+By summer it is just a clump of round, glossy leaves."""

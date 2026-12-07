@@ -177,3 +177,6 @@ class Climate:
     def note(self, text):
         self.log.append((self.day, text))
         del self.log[:-20]
+        events = getattr(self, "events", None)
+        if events is not None:
+            events.emit("news", detail=text)

@@ -82,7 +82,7 @@ class PopulationGraph:
         every = max(1, len(days) // pw)
         xs = sx(days[::every])
         ly = py + 4
-        for g, (name, _, color) in enumerate(GROUPS):
+        for g, (name, color) in enumerate(GROUPS):
             col = counts[:, g]
             if col.max() <= 0:
                 continue

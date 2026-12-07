@@ -36,6 +36,7 @@ Disturbances keep the landscape a patchwork instead of one closed forest:
   water health (sim/water.py) - storms wash mud off bare and burned ground into the rivers and
                            lakes; warm, still, rich water grows algae in late summer.
 """
+import inspect
 import math
 import random
 import time
@@ -46,6 +47,7 @@ import config
 from sim.plant import Plant, PlantStore
 from sim.species import SPECIES
 from sim.terrain import LAKE, LAND, MEADOW, Terrain, fractal_noise
+from sim.events import Events
 from sim.fire import Fires
 from sim.flood import Floods
 from sim.rivers import Rivers
@@ -59,7 +61,6 @@ from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
 
-TREE_FORMS = ("tree", "conifer")
 BARE_BED = 0.1           # lake beds poorer than this are bare sand and gravel: open water
 SHADE_DAMP = 0.12        # shade keeps the soil this much moister (at full shade)
 CHARRED = (54, 44, 40)   # bark of a burned tree
@@ -70,6 +71,8 @@ SHADE_NEAR = {(0, 0): 1.0, (1, 0): 0.75, (-1, 0): 0.35, (0, 1): 0.5, (0, -1): 0.
               (1, 1): 0.4, (1, -1): 0.4, (-1, 1): 0.25, (-1, -1): 0.25}
 SHADE_FAR = {(2, 0): 0.4, (2, 1): 0.25, (2, -1): 0.25, (-2, 0): 0.1, (0, 2): 0.15, (0, -2): 0.15}
 
+
+CHORE_BUDGET = 0.004      # seconds per frame for the day's chores (each one runs whole)
 
 class World:
     def __init__(self, width=config.MAP_W, height=config.MAP_H, seed=config.SEED):
@@ -122,6 +125,7 @@ class World:
         # (nothing grows in the sea: these are freshwater plants)
         self._water_kind = np.where(t.wall | t.sea, 3, np.where(~t.is_water, 0, np.where(shallow, 1, np.where(pond, 2, 3)))).astype(np.int8)
         self._occ = np.zeros((height, width), np.int8)
+        self._plant_mask = np.zeros((height, width), bool)       # tiles a plant stands on
         self.shade = np.zeros((height, width), np.float32)      # 0 full sun .. 1 deep shade
         self.updated = []            # slots updated since the renderer last looked (arrays)
         self.updated_count = 0
@@ -146,7 +150,9 @@ class World:
         self._place_trail_things()
 
 
+        self.events = Events()                # happenings, for the sound board (sim/events.py)
         self.climate = Climate(random.Random(seed * 7 + 1))
+        self.climate.events = self.events
         self.climate.start_day(0)
         self._temp_offset = self.climate.temp_offset()
         self._coldest = float(self.terrain.temperature.min())
@@ -158,6 +164,7 @@ class World:
 
         self.day = 0          # the day in progress (whole number)
         self.time = 0.0       # continuous time in days, e.g. 12.5 = halfway through day 12
+        self._chores = []                     # the day's chores not done yet (see _start_next_day)
         self._queue = np.zeros(0, np.int64)   # plant slots waiting for today's update...
         self._cursor = 0                      # ...and how far through them we are
         self.water = WaterHealth(self)        # how muddy, warm and green the rivers and lakes are
@@ -220,13 +227,13 @@ class World:
         self.SP_FUNGUS = col(lambda s: s.fungus, bool)
         self.SP_ON_LOG = col(lambda s: "log" in s.hosts, bool)
         self.fungi = [i for i, s in enumerate(self.species_list) if s.fungus]
-        self.SP_TREE = col(lambda s: s.form in TREE_FORMS, bool)
+        self.SP_TREE = col(lambda s: s.form_info.tree, bool)
         self.SP_COLD = self.SP_TEMP - self.SP_RANGE - 6              # far colder than it can stand
         self.SP_SHADE = col(lambda s: s.shade)
         self.SP_SALT = col(lambda s: s.salt)
         self.SP_DECIDUOUS = col(lambda s: s.leaves == "deciduous", bool)
         # How much shade it casts: trees by size (worked out from growth), bushes a little.
-        self.SP_CANOPY = col(lambda s: 1.0 if s.form in TREE_FORMS else 0.25 if s.form == "bush" else 0.0)
+        self.SP_CANOPY = col(lambda s: s.form_info.canopy)
 
     def _thing_id(self):
         self._next_thing_id -= 1                     # plants count up from 1, things down from -2
@@ -328,6 +335,7 @@ class World:
             self.varieties.var[plant.slot] = -1           # (a reused slot: not a variety until the next look)
         self.grid[y][x] = plant
         self._occ[y, x] = species.height
+        self._plant_mask[y, x] = True
         self.counts[species.key] += 1
         self.added.append(plant)
         return plant
@@ -373,6 +381,7 @@ class World:
             if self.grid[ty][tx] is plant:
                 self.grid[ty][tx] = None
                 self._occ[ty, tx] = 0
+                self._plant_mask[ty, tx] = False
         del self.plants[plant.id]
         self.counts[plant.species.key] -= 1
         self.removed.append(plant)
@@ -455,6 +464,7 @@ class World:
         If `deadline` (a time.perf_counter() value) passes, stop early and skip the rest,
         so a slow computer drops simulation speed instead of freezing."""
         target = self.time + days
+        self._run_chores(deadline)
         while self.day < math.floor(target):            # finish whole days first
             self._update_until(len(self._queue))
             self.fires.run_until(float(self.day + 1), self.rng)
@@ -463,6 +473,7 @@ class World:
                 self.time = float(self.day)
                 return
         frac = target - self.day                        # then part of today
+        self._run_chores(deadline)
         self._update_until(int(frac * len(self._queue)))
         self.fires.run_until(target, self.rng)
         self.time = target
@@ -518,29 +529,60 @@ class World:
         return self._temp[ty][tx] + self._temp_offset
 
     def _start_next_day(self):
+        """A new day begins. The weather is decided now; the day's other chores (rivers, shade,
+        seed bank...) wait in a queue and get done a few at a time over the next frames, so a
+        new day doesn't make the game stutter (yesterday's leftovers are finished first)."""
+        self._run_chores(None)
         self.day += 1
+        self.events.emit("new_day")
         self.climate.start_day(self.day)
         self._temp_offset = self.climate.temp_offset()
-        self._update_rivers()
         self._check_stress()
-        self.floods.new_day(self.rng)
-        self.water.new_day(self)
-        self.seedbank.new_day(self.rng)
-        self.census.record(self)
-        self.waters.new_day(self.random)
+        chores = [self._update_rivers, lambda: self.floods.day_steps(self.rng), lambda: self.water.new_day(self),
+                  lambda: self.seedbank.day_steps(self.rng), lambda: self.census.record(self),
+                  lambda: self.waters.new_day(self.random)]
         if self.day % CHECK_EVERY == 0:
-            self.varieties.update()
+            chores.append(self.varieties.update_steps)
         if self.day % (config.DAYS_PER_YEAR // 2) == 0:
-            self._grow_fairy_rings()
-        self._weather_events()
-        self._update_logs()
-        self._update_shade()
+            chores.append(self._grow_fairy_rings)
+        chores += [self._weather_events, self._update_logs, self._shade_steps]
         if self.day % 4 == 0:                           # these change slowly: every few days is plenty
-            self._update_hosts()
-            self._spore_rain()
-            self.fires.seed_rain(self.rng)
+            chores += [self._update_hosts, self._spore_rain, lambda: self.fires.seed_rain(self.rng)]
+        self._chores = chores
         self._queue = self.store.living()               # plants born today join tomorrow
         self._cursor = 0
+
+    def _run_chores(self, deadline):
+        """Do the day's waiting chores: all of them (deadline None), or at least one piece and
+        then more while the frame has time (each frame does a little)."""
+        chores = self._chores
+        if not chores:
+            return
+        if deadline is None:
+            while chores:
+                self._chore_step()
+            return
+        # A new piece is only started early in the budget, since one piece can take a few ms.
+        stop = min(deadline, time.perf_counter() + CHORE_BUDGET * 0.25)
+        self._chore_step()
+        while chores and time.perf_counter() < stop:
+            self._chore_step()
+
+    def _chore_step(self):
+        """One piece of the first waiting chore. A chore that returns a generator is done a
+        piece at a time (one per yield), so a slow one is spread over several frames."""
+        chores = self._chores
+        c = chores[0]
+        if not inspect.isgenerator(c):
+            c = c()
+            if not inspect.isgenerator(c):
+                chores.pop(0)
+                return
+            chores[0] = c
+        try:
+            next(c)
+        except StopIteration:
+            chores.pop(0)
 
     def _update_rivers(self):
         """Snow piles up and melts, and the rivers rise and fall with it (sim/rivers.py)."""
@@ -617,6 +659,7 @@ class World:
     def _fall(self, tree, trail_chance):
         """A dead or blown-down tree: across a nearby trail, or else (if it was big) it lies where
         it stood, a log rotting into the forest floor for years (where wood fungi move in)."""
+        self.events.emit("tree_fall", tree.x, tree.y, tree.species.key)
         if self._fall_across_trail(tree, trail_chance) or tree.growth < 0.7:
             return
         if self.random.random() < 0.6 and self.things[tree.y][tree.x] is None and not self._water[tree.y][tree.x]:
@@ -772,7 +815,12 @@ class World:
             self._sprout(np.full(n, f), tx, ty, chance_scale=0.8)
 
     def _update_shade(self):
-        """The shade map, from every tree's and bush's canopy (once a day, all at once)."""
+        """The shade map, all at once."""
+        for _ in self._shade_steps():
+            pass
+
+    def _shade_steps(self):
+        """The shade map, from every tree's and bush's canopy (once a day), in a few pieces."""
         st = self.store
         slots = st.living()
         sp = st.sp[slots]
@@ -798,11 +846,13 @@ class World:
                 val.append(c[two] * 0.6)
             grid = np.bincount(np.concatenate(idx), np.concatenate(val), minlength=(h + 4) * W4)
             grids.append(grid.astype(np.float32).reshape(h + 4, W4))
+            yield
         near, far = grids
         total = np.zeros((h, w), np.float32)
         for grid, kernel in ((near, SHADE_NEAR), (far, SHADE_FAR)):
             for (dx, dy), weight in kernel.items():
                 total += weight * grid[2 - dy:2 - dy + h, 2 - dx:2 - dx + w]
+            yield
         self.shade = (1 - np.exp(-1.2 * total)).astype(np.float32)
 
     # --- the rules: a batch of plants, one day each ---
@@ -873,7 +923,7 @@ class World:
         for slot, natural in zip(slots[dies].tolist(), old_age[dies].tolist()):
             p = st.objs[slot]
             self.remove_plant(p)
-            if natural and p.species.form in TREE_FORMS:
+            if natural and p.species.form_info.tree:
                 self._fall(p, 0.5)                        # old trees topple when they die
 
         keep = ~dies
@@ -906,6 +956,7 @@ class World:
                 self.remove_plant(self.grid[ty][tx])
             self.grid[ty][tx] = plant
             self._occ[ty, tx] = plant.species.height
+            self._plant_mask[ty, tx] = True
         plant.size = size
         self.store.size[plant.slot] = size
 

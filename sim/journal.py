@@ -20,44 +20,23 @@ REACH = 2.2                  # tiles: how far you can reach to take a sample
 LAB_REACH = 2.5              # tiles from the lab door to study samples
 HOURS_PER_SAMPLE = 1         # time at the microscope
 
-# What you take from each kind of plant.
-SAMPLE_WORDS = {
-    "tree": "a twig and a few leaves", "conifer": "a sprig and a cone", "bush": "a sprig",
-    "grass": "a few blades and a seed head", "sedge": "a few blades", "flower": "a stem and a flower",
-    "fern": "a frond", "reed": "a stalk", "cushion": "a pinch of the cushion",
-    "lily": "a pad and a flower", "emergent": "a leaf and a stalk", "mushroom": "a mushroom",
-    "cactus": "a spine and a sliver of flesh (carefully)", "yucca": "the tip of a leaf",
-}
-# What an unidentified plant is called (just what you can see).
-UNKNOWN_NAMES = {
-    "tree": "Unknown tree", "conifer": "Unknown conifer", "bush": "Unknown shrub",
-    "grass": "Unknown grass", "sedge": "Unknown grass-like plant", "flower": "Unknown flower",
-    "fern": "Unknown fern", "reed": "Unknown reed", "cushion": "Unknown cushion plant",
-    "lily": "Unknown floating plant", "emergent": "Unknown water plant", "mushroom": "Unknown mushroom",
-    "cactus": "Unknown cactus", "yucca": "Unknown spiky plant",
-}
 CATEGORIES = ["Trees", "Shrubs", "Cacti & succulents", "Grasses & sedges", "Wildflowers & ferns",
               "Wetland & water", "Mushrooms"]
 
 
 def category(sp):
+    """The journal chapter a species is in: its form's, except that flowers and herbs of wet
+    ground go under "Wetland & water"."""
     if sp.fungus:
         return "Mushrooms"
-    if sp.form in ("tree", "conifer"):
-        return "Trees"
-    if sp.form == "bush":
-        return "Shrubs"
-    if sp.form in ("cactus", "yucca"):
-        return "Cacti & succulents"
-    if sp.form in ("grass", "sedge"):
-        return "Grasses & sedges"
-    if sp.aquatic or sp.floating or sp.form == "reed":
+    cat = sp.form_info.category
+    if cat == "Wildflowers & ferns" and (sp.aquatic or sp.floating):
         return "Wetland & water"
-    return "Wildflowers & ferns"
+    return cat
 
 
 def unknown_name(sp):
-    return UNKNOWN_NAMES.get(sp.form, "Unknown plant")
+    return sp.form_info.unknown
 
 
 def visible(world, plant):
@@ -164,7 +143,7 @@ class Journal:
             return f"Your backpack is full ({CAPACITY} samples): take them back to the lab"
         self.backpack.append(Sample(sp.key, date, world.terrain.biome_name(plant.x, plant.y), (plant.x, plant.y), vkey))
         odd = "  Something about it isn't quite like the others." if vkey and self.known(sp.key) else ""
-        return f"You take {SAMPLE_WORDS.get(sp.form, 'a sample')}  ({len(self.backpack)}/{CAPACITY} in your backpack){odd}"
+        return f"You take {sp.form_info.sample}  ({len(self.backpack)}/{CAPACITY} in your backpack){odd}"
 
     def water_page(self, world, body):
         return self.waters.get((world.seed, body))

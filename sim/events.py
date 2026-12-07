@@ -1,0 +1,66 @@
+"""Things that happen in the game, for whatever wants to react to them (sounds, for now).
+
+Anything can announce a happening with `world.events.emit(kind, x, y, detail)`:
+
+    world.events.emit("tree_fall", p.x, p.y, p.species.key)
+    world.events.emit("journal_open")
+
+  kind    what happened, a short name ("tree_fall", "sample", "step"...)
+  x, y    where, in tiles (None for things that aren't anywhere: the journal opening)
+  detail  optional: a word that narrows it down (the species, the form, the ground...).
+          The sound table can have a sound for "sample:mushroom" and a general one for
+          "sample"; the most specific one that exists is played.
+
+The sim never waits for anyone to listen. Events are kept in a short queue that the sound
+board empties every frame; when nothing listens (tests, warming up a new world) old ones
+simply fall off the end.
+
+Every kind the game emits is listed in KINDS (with what it means), so data/sounds.toml can be
+checked against it.
+"""
+from collections import deque, namedtuple
+
+Event = namedtuple("Event", "kind x y detail")
+
+KINDS = {
+    # you
+    "step": "a footstep (detail: the ground: grass, trail, sand, snow, water, stone, leaves)",
+    "sample": "you took a plant sample (detail: the plant's form)",
+    "water_sample": "you filled a water jar",
+    "stones": "you laid stepping stones at a ford",
+    "jam_clear": "you cleared a log jam",
+    "cutting": "you planted a cutting on a bank",
+    "marker_place": "you left a marker",
+    "marker_take": "you picked a marker back up",
+    "nothing": "E did nothing (too far, nothing there)",
+    # the lab and the journal
+    "study": "you studied your samples at the lab",
+    "identified": "a new species identified (detail: species key)",
+    "journal_open": "the journal opens",
+    "journal_close": "the journal closes",
+    "page": "a page turns in the journal",
+    "graph_open": "a graph opens (population or evolution)",
+    "graph_close": "a graph closes",
+    # the world
+    "tree_fall": "a tree falls (detail: species key)",
+    "fire_start": "a wildfire starts",
+    "fire_out": "the fire is out",
+    "thunder": "thunder after a lightning flash",
+    "variety_found": "a new local variety is recognized (detail: species key)",
+    "news": "the world has news (a storm rolls in, a flood...): the message line at the top",
+    "new_day": "midnight: a new day starts",
+}
+
+
+class Events:
+    def __init__(self, keep=256):
+        self.queue = deque(maxlen=keep)
+
+    def emit(self, kind, x=None, y=None, detail=None):
+        self.queue.append(Event(kind, x, y, detail))
+
+    def drain(self):
+        """Every event since the last call, oldest first."""
+        out = list(self.queue)
+        self.queue.clear()
+        return out

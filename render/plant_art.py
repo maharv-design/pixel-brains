@@ -18,6 +18,7 @@ import pygame
 
 import config
 from sim.genes import flower as gene_flower
+from sim.forms import FORMS
 from sim.things import RIBBONS
 
 TW, TH = config.TILE_W, config.TILE_H
@@ -169,7 +170,7 @@ def seasonal(sp, leaf, look):
     return leaf, sp
 
 
-GROWING = {"tree", "conifer"}   # forms that keep getting bigger all their life
+GROWING = {k for k, f in FORMS.items() if f.tree}   # forms that keep getting bigger all their life
 LIGHT_STEP = 0.05               # plant brightness comes in steps of 5% ...
 LIGHT_STEPS = 6                 # ... up to 30% brighter or darker
 
@@ -1413,3 +1414,9 @@ DRAWERS = {"grass": draw_grass, "flower": draw_flower, "bush": draw_bush, "tree"
            "conifer": draw_conifer, "reed": draw_reed, "fern": draw_fern, "cushion": draw_cushion,
            "sedge": draw_sedge, "lily": draw_lily, "mushroom": draw_mushroom, "emergent": draw_emergent,
            "cactus": draw_cactus, "yucca": draw_yucca}
+
+# Every growth form needs a drawing function (a new form: add it to sim/forms.py and here).
+_missing = [f for f in FORMS if f not in DRAWERS]
+if _missing:
+    raise RuntimeError(f"render/plant_art.py: no drawing function for form(s) {', '.join(_missing)} "
+                       f"(add them to DRAWERS)")

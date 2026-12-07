@@ -7,7 +7,6 @@ between the plants and the waters (the lakes and rivers you've tested); J or Esc
 import pygame
 
 import config
-from sim.field_notes import NOTES
 from sim.journal import CAPACITY, CATEGORIES, WaterSample, category, unknown_name
 from sim.waters import verdict, words
 
@@ -310,7 +309,7 @@ class JournalView:
             self._text(screen, sp.name, (px, py), TEXT, self.title)
             self._text(screen, category(sp), (px, py + 34), DIM)
             y = py + 62
-            for line in wrap(self.font, NOTES.get(sp.key, ""), tw):
+            for line in wrap(self.font, sp.notes, tw):
                 self._text(screen, line, (px, y))
                 y += lh
             y = max(y + 12, py + PICTURE + 16)

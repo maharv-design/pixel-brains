@@ -4,12 +4,13 @@ water jar, lay stepping stones at a ford, clear a log jam, or plant a cutting on
 `use()` returns (message to show, hours it took)."""
 import math
 
-from sim.journal import REACH, forage_target
+from sim.journal import REACH, WaterSample, forage_target
 
-CUTTINGS = {   # bank plants you can plant once you've identified them, and what you plant
-    "willow": "a willow stake", "dogwood": "a dogwood stake", "sedge": "a plug of water sedge",
-    "bluejoint": "a plug of bluejoint",
-}
+from sim.species import SPECIES
+
+# Bank plants you can plant once you've identified them, and what you plant ("cutting" in
+# their species data).
+CUTTINGS = {k: sp.cutting for k, sp in SPECIES.items() if sp.cutting}
 HOURS_STONES = 3
 HOURS_JAM = 2
 HOURS_CUTTING = 1
@@ -48,36 +49,52 @@ def best_cutting(world, journal, tx, ty):
 
 
 def use(world, journal, player, pointed, tile, date):
+    """What E does: returns (message, hours), and tells world.events what happened (for sound)."""
+    before = len(journal.backpack)
+    msg, hours, event = _use(world, journal, player, pointed, tile, date)
+    if event is None:                     # a sample: did one go in the backpack?
+        event = ("nothing",) if len(journal.backpack) == before else None
+        if event is None:
+            last = journal.backpack[-1]
+            x, y = last.tile
+            event = (("water_sample", x, y) if isinstance(last, WaterSample)
+                     else ("sample", x, y, world.species_list[world.sp_index[last.key]].form))
+    world.events.emit(*event)
+    return msg, hours
+
+
+def _use(world, journal, player, pointed, tile, date):
+    """(message, hours, event): event is (kind, x, y) for sound, or None after a sample attempt."""
     # A plant (or a fungus in season) under the mouse: take a sample, as before.
     if pointed is not None and getattr(pointed, "species", None) is not None:
         target, why = forage_target(world, player, pointed)
-        return (journal.take(world, target, date) if target else why), 0
+        return (journal.take(world, target, date) if target else why), 0, None
     if pointed is not None and getattr(pointed, "kind", "") == "jam":
         if not _tile_reach(player, pointed.x, pointed.y):
-            return "Too far away: walk closer to the log jam", 0
+            return "Too far away: walk closer to the log jam", 0, ("nothing",)
         world.waters.clear_jam(pointed)
         return (f"{HOURS_JAM} hours of hauling: the jam's gone and the creek runs free "
-                "(the pool behind it will fill in)"), HOURS_JAM
+                "(the pool behind it will fill in)"), HOURS_JAM, ("jam_clear", pointed.x, pointed.y)
     if pointed is not None and getattr(pointed, "kind", "") == "stones":
-        return "Stepping stones: the crossing stays clear, and you keep your feet dry", 0
+        return "Stepping stones: the crossing stays clear, and you keep your feet dry", 0, ("nothing",)
     if tile is None:
-        return "Point at a plant to sample it, or at water to fill a sample jar", 0
+        return "Point at a plant to sample it, or at water to fill a sample jar", 0, ("nothing",)
     tx, ty = tile
     if not _tile_reach(player, tx, ty):
-        return "Too far away: walk closer", 0
+        return "Too far away: walk closer", 0, ("nothing",)
     t = world.terrain
     if world.waters.is_ford(tx, ty) and world.things[ty][tx] is None:
         world.waters.lay_stones(tx, ty, date)
         return (f"{HOURS_STONES} hours hauling flat stones: the ford won't stir up mud now, "
-                "and you can cross dry-footed"), HOURS_STONES
+                "and you can cross dry-footed"), HOURS_STONES, ("stones", tx, ty)
     if t.is_water[ty, tx]:
-        return journal.take_water(world, tx, ty, date), 0
+        return journal.take_water(world, tx, ty, date), 0, None
     if bank_tile(world, tx, ty):
         sp = best_cutting(world, journal, tx, ty)
         if sp is None:
             known = any(journal.known(k) for k in CUTTINGS)
             return ("None of the bank plants you know would take here" if known else
-                    "Bare bank: identify a willow, dogwood or sedge and you could plant cuttings to hold it"), 0
+                    "Bare bank: identify a willow, dogwood or sedge and you could plant cuttings to hold it"), 0, ("nothing",)
         world.add_plant(sp, tx, ty, age=max(1, sp.mature_age // 4))
-        return f"You plant {CUTTINGS[sp.key]}: its roots will hold the bank", HOURS_CUTTING
-    return "Point at a plant to sample it, or at water to fill a sample jar", 0
+        return f"You plant {CUTTINGS[sp.key]}: its roots will hold the bank", HOURS_CUTTING, ("cutting", tx, ty)
+    return "Point at a plant to sample it, or at water to fill a sample jar", 0, ("nothing",)

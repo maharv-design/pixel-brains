@@ -1,0 +1,345 @@
+"""Make simple placeholder sounds for every file named in data/sounds.toml, so the sound
+system can be heard before real recordings exist. They are built from noise and tones with
+numpy: soft and plain on purpose. Replace any of them with a real recording of the same name.
+
+    .venv\\Scripts\\python.exe tools\\make_placeholder_sounds.py          only files that are missing
+    .venv\\Scripts\\python.exe tools\\make_placeholder_sounds.py --all    remake every placeholder
+
+Files that aren't placeholders (anything not made here) are never touched.
+"""
+import os
+import sys
+import wave
+
+import numpy as np
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+OUT = os.path.join(ROOT, "assets", "sounds")
+RATE = 22050
+MADE_HERE = os.path.join(OUT, "placeholders.txt")     # the files this tool made (safe to remake)
+
+
+def n_of(seconds):
+    return int(seconds * RATE)
+
+
+def noise(seconds, lo, hi, rng, tilt=0.0):
+    """Noise with only frequencies lo..hi Hz (tilt < 0: darker). Made in the frequency domain,
+    so it repeats seamlessly: good for loops."""
+    n = n_of(seconds)
+    spec = rng.normal(size=n // 2 + 1) + 1j * rng.normal(size=n // 2 + 1)
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    keep = (f >= lo) & (f <= hi)
+    spec *= keep * np.where(f > 0, (np.maximum(f, 1) / 1000.0) ** tilt, 0)
+    x = np.fft.irfft(spec, n)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def env(n, attack, decay):
+    """A quick rise and an exponential fall (seconds)."""
+    t = np.arange(n) / RATE
+    return np.minimum(1, t / max(attack, 1e-4)) * np.exp(-t / max(decay, 1e-4))
+
+
+def tone(freq, seconds, decay, harmonics=(1.0,), detune=0.0):
+    t = np.arange(n_of(seconds)) / RATE
+    x = sum(a * np.sin(2 * np.pi * freq * (k + 1) * (1 + detune * k) * t) for k, a in enumerate(harmonics))
+    return x * env(len(t), 0.004, decay)
+
+
+def bell(freq, seconds=1.6, decay=0.5):
+    return tone(freq, seconds, decay, (1.0, 0.0, 0.35, 0.0, 0.12), detune=0.002)
+
+
+def place(out, x, at):
+    """Add x into out starting at sample `at`, wrapping around the end (for loops)."""
+    idx = (np.arange(len(x)) + at) % len(out)
+    np.add.at(out, idx, x)
+
+
+def burst(seconds, lo, hi, attack, decay, rng, tilt=0.0):
+    x = noise(seconds, lo, hi, rng, tilt)
+    return x * env(len(x), attack, decay)
+
+
+def fade_ends(x, seconds=0.01):
+    n = min(len(x) // 2, n_of(seconds))
+    x[:n] *= np.linspace(0, 1, n)
+    x[-n:] *= np.linspace(1, 0, n)
+    return x
+
+
+# --- the sounds ---
+
+def step(kind, rng):
+    if kind == "grass":
+        return burst(0.18, 300, 4000, 0.005, 0.05, rng, -0.5)
+    if kind == "leaves":
+        x = burst(0.25, 600, 7000, 0.008, 0.07, rng)
+        return x + 0.4 * burst(0.25, 2000, 9000, 0.03, 0.03, rng) * (rng.random(n_of(0.25)) < 0.05)
+    if kind == "trail":
+        return burst(0.15, 150, 2500, 0.003, 0.035, rng, -1.0)
+    if kind == "sand":
+        return burst(0.2, 1500, 8000, 0.01, 0.06, rng, 0.5) * 0.7
+    if kind == "snow":
+        x = burst(0.3, 400, 3000, 0.02, 0.09, rng)
+        return x * (0.6 + 0.4 * (rng.random(len(x)) < 0.3))                  # crunchy
+    if kind == "water":
+        x = burst(0.35, 200, 2500, 0.01, 0.12, rng)
+        t = np.arange(len(x)) / RATE
+        return x + 0.3 * np.sin(2 * np.pi * (500 - 600 * t) * t) * env(len(x), 0.01, 0.08)
+    if kind == "stone":
+        return tone(rng.uniform(700, 900), 0.12, 0.025, (1, 0.5, 0.3)) + 0.3 * burst(0.12, 1000, 5000, 0.001, 0.01, rng)
+
+
+def sample_snip(rng):
+    x = burst(0.35, 800, 7000, 0.02, 0.1, rng)                               # rustle
+    snip = burst(0.05, 2000, 9000, 0.001, 0.008, rng)
+    place(x, snip * 0.8, n_of(0.18))
+    return x
+
+
+def water_sample(rng):
+    t = np.arange(n_of(0.5)) / RATE
+    x = np.zeros(len(t))
+    for i, f in enumerate((380, 520, 650)):
+        place(x, 0.5 * np.sin(2 * np.pi * (f + 900 * t[:n_of(0.12)]) * t[:n_of(0.12)]) * env(n_of(0.12), 0.003, 0.04),
+              n_of(0.05 + 0.12 * i))
+    return x + 0.25 * burst(0.5, 300, 3000, 0.05, 0.2, rng)
+
+
+def clacks(n, rng, freq=(600, 1000), gap=0.22):
+    x = np.zeros(n_of(gap * n + 0.4))
+    for i in range(n):
+        c = tone(rng.uniform(*freq), 0.2, 0.03, (1, 0.6, 0.3)) + 0.4 * burst(0.2, 800, 5000, 0.001, 0.015, rng)
+        place(x, c * rng.uniform(0.6, 1), n_of(i * gap + rng.uniform(0, 0.05)))
+    return x
+
+
+def thunks(rng):
+    x = np.zeros(n_of(1.2))
+    for i in range(3):
+        c = tone(rng.uniform(110, 160), 0.4, 0.08, (1, 0.5, 0.25)) + 0.5 * burst(0.4, 100, 1500, 0.002, 0.06, rng)
+        place(x, c, n_of(i * 0.32))
+    return x
+
+
+def dig(rng):
+    x = np.zeros(n_of(0.9))
+    for i in range(2):
+        place(x, burst(0.35, 200, 3000, 0.01, 0.08, rng, -0.5), n_of(i * 0.35))
+    return x
+
+
+def tick(rng, f=1400):
+    return tone(f, 0.08, 0.012, (1, 0.3)) * 0.8
+
+
+def nothing(rng):
+    return tone(220, 0.25, 0.06, (1, 0.2)) * 0.6
+
+
+def study(rng):
+    x = clacks(2, rng, (1800, 2200), 0.12) * 0.5
+    place(x, bell(880, 1.0, 0.25) * 0.4, n_of(0.3))
+    return x
+
+
+def chord(freqs, gap=0.13, rng=None):
+    x = np.zeros(n_of(gap * len(freqs) + 1.8))
+    for i, f in enumerate(freqs):
+        place(x, bell(f), n_of(i * gap))
+    return x
+
+
+def book(rng, opening):
+    x = burst(0.4, 300, 5000, 0.04 if opening else 0.005, 0.1, rng, -0.3)
+    if not opening:
+        place(x, tone(120, 0.2, 0.04, (1, 0.4)) * 0.6, 0)
+    return x
+
+
+def page(rng):
+    n = n_of(0.35)
+    x = noise(0.35, 1500, 9000, rng)
+    t = np.arange(n) / n
+    return x * np.sin(np.pi * t) ** 2 * 0.8
+
+
+def tree_fall(rng):
+    n = n_of(3.0)
+    t = np.arange(n) / RATE
+    creak = np.sin(2 * np.pi * (90 + 60 * np.sin(2 * np.pi * 3 * t) + 40 * t) * t)
+    creak *= np.clip(t / 0.3, 0, 1) * np.clip((1.6 - t) / 0.4, 0, 1) * 0.35
+    crash = burst(1.6, 40, 3000, 0.005, 0.35, rng, -1.2)
+    x = creak
+    place(x, crash, n_of(1.4))
+    place(x, burst(0.8, 1000, 6000, 0.01, 0.2, rng) * 0.4, n_of(1.45))          # branches
+    return x
+
+
+def fire_start(rng):
+    n = n_of(1.5)
+    t = np.arange(n) / n
+    return noise(1.5, 100, 4000, rng, -0.5) * np.sin(np.pi * t) ** 1.5
+
+
+def fire_out(rng):
+    n = n_of(1.2)
+    return noise(1.2, 2000, 9000, rng) * env(n, 0.05, 0.4) * 0.6
+
+
+def thunder(rng):
+    n = n_of(4.0)
+    x = noise(4.0, 25, 400, rng, -1.5)
+    t = np.arange(n) / RATE
+    rolls = 0.6 + 0.4 * np.abs(np.sin(2 * np.pi * rng.uniform(0.5, 1.2) * t))
+    return x * rolls * np.minimum(1, t / 0.15) * np.exp(-t / 1.3)
+
+
+def news(rng):
+    return bell(660, 1.5, 0.35) * 0.7
+
+
+# --- loops (all seamless: they're built to repeat) ---
+
+def slow(seconds, cycles, phase=0.0):
+    """A slow wave that fits a whole number of times into the loop."""
+    t = np.arange(n_of(seconds)) / n_of(seconds)
+    return 0.5 + 0.5 * np.sin(2 * np.pi * cycles * t + phase)
+
+
+def rain(rng, s=12.0):
+    x = noise(s, 600, 9000, rng, -0.3) * 0.6
+    drops = (rng.random(n_of(s)) < 0.002) * rng.normal(size=n_of(s))
+    x += np.real(np.fft.irfft(np.fft.rfft(drops) * (np.fft.rfftfreq(n_of(s), 1 / RATE) > 1500), n_of(s))) * 3
+    return x
+
+
+def wind(rng, s=16.0):
+    return noise(s, 60, 700, rng, -1.0) * (0.35 + 0.65 * slow(s, 2) * slow(s, 5, 1.3))
+
+
+def river(rng, s=12.0):
+    x = noise(s, 150, 2500, rng, -0.6)
+    g = noise(s, 1, 8, rng)                                  # slow gurgle
+    return x * (0.7 + 0.3 * g) + 0.3 * noise(s, 2500, 6000, rng) * (g > 0.4)
+
+
+def lake(rng, s=12.0):
+    x = noise(s, 80, 1200, rng, -1.0)
+    return x * (0.25 + 0.75 * slow(s, 4) ** 3)
+
+
+def birds(rng, s=14.0):
+    x = np.zeros(n_of(s))
+    for _ in range(18):
+        f0 = rng.uniform(2200, 4200)
+        notes = rng.integers(2, 6)
+        start = n_of(rng.uniform(0, s))
+        for k in range(notes):
+            d = rng.uniform(0.05, 0.12)
+            t = np.arange(n_of(d)) / RATE
+            sweep = f0 * (1 + rng.choice([-0.25, 0.3]) * t / d)
+            chirp = np.sin(2 * np.pi * np.cumsum(sweep) / RATE) * np.sin(np.pi * t / d) ** 2
+            place(x, chirp * rng.uniform(0.3, 1), start + n_of(k * (d + 0.04)))
+    return x
+
+
+def crickets(rng, s=8.0):
+    x = np.zeros(n_of(s))
+    for c in range(3):
+        f = rng.uniform(4200, 5200)
+        rate = rng.uniform(2.0, 3.2)                         # chirps per second
+        for i in range(int(s * rate)):
+            d = 0.07
+            t = np.arange(n_of(d)) / RATE
+            pulse = np.sin(2 * np.pi * f * t) * (np.sin(2 * np.pi * 45 * t) > 0) * np.sin(np.pi * t / d)
+            place(x, pulse * (0.5 + 0.5 * c / 2), n_of(i / rate + c * 0.13))
+    return x
+
+
+def frogs(rng, s=12.0):
+    x = np.zeros(n_of(s))
+    for _ in range(14):
+        f = rng.uniform(180, 420)
+        d = rng.uniform(0.18, 0.35)
+        t = np.arange(n_of(d)) / RATE
+        croak = np.sin(2 * np.pi * f * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 30 * t)) * np.sin(np.pi * t / d)
+        croak += 0.3 * np.sin(2 * np.pi * 2 * f * t) * np.sin(np.pi * t / d)
+        start = n_of(rng.uniform(0, s))
+        for k in range(rng.integers(1, 3)):
+            place(x, croak * rng.uniform(0.4, 1), start + n_of(k * (d + 0.1)))
+    return x
+
+
+def fire(rng, s=10.0):
+    x = noise(s, 60, 900, rng, -1.0) * 0.5
+    pops = (rng.random(n_of(s)) < 0.0015) * rng.normal(size=n_of(s))
+    x += np.real(np.fft.irfft(np.fft.rfft(pops) * (np.fft.rfftfreq(n_of(s), 1 / RATE) > 800), n_of(s))) * 4
+    return x
+
+
+def all_sounds(rng):
+    out = {}
+    for kind in ("grass", "leaves", "trail", "sand", "snow", "water", "stone"):
+        for i in range(1, 4):
+            out[f"step_{kind}_{i}.wav"] = lambda kind=kind: step(kind, rng)
+    out.update({
+        "sample_1.wav": lambda: sample_snip(rng), "sample_2.wav": lambda: sample_snip(rng),
+        "water_sample.wav": lambda: water_sample(rng), "stones.wav": lambda: clacks(3, rng),
+        "jam_clear.wav": lambda: thunks(rng), "cutting.wav": lambda: dig(rng),
+        "marker.wav": lambda: tick(rng, 900), "nothing.wav": lambda: nothing(rng),
+        "study.wav": lambda: study(rng),
+        "identified.wav": lambda: chord((523.25, 659.25, 783.99)),          # C E G
+        "variety.wav": lambda: chord((587.33, 880.0)),                      # D A
+        "book_open.wav": lambda: book(rng, True), "book_close.wav": lambda: book(rng, False),
+        "page_1.wav": lambda: page(rng), "page_2.wav": lambda: page(rng), "tick.wav": lambda: tick(rng),
+        "tree_fall.wav": lambda: tree_fall(rng), "fire_start.wav": lambda: fire_start(rng),
+        "fire_out.wav": lambda: fire_out(rng), "thunder_1.wav": lambda: thunder(rng),
+        "thunder_2.wav": lambda: thunder(rng), "news.wav": lambda: news(rng),
+    })
+    loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
+             "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}
+    for name, f in loops.items():
+        out[name] = (lambda f=f: f(rng))
+    return out, set(loops)
+
+
+def save(path, x, loop):
+    x = x / (np.abs(x).max() + 1e-9) * 0.8
+    if not loop:
+        x = fade_ends(x)
+    data = (x * 32767).astype("<i2").tobytes()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(data)
+
+
+def main(remake):
+    os.makedirs(OUT, exist_ok=True)
+    made = set()
+    if os.path.exists(MADE_HERE):
+        made = set(open(MADE_HERE, encoding="utf-8").read().split())
+    rng = np.random.default_rng(7)
+    sounds, loops = all_sounds(rng)
+    count = 0
+    for name, make in sounds.items():
+        path = os.path.join(OUT, name)
+        exists = os.path.exists(path)
+        if exists and not (remake and name in made):
+            continue                                       # a real sound, or already made
+        save(path, make(), name in loops)
+        made.add(name)
+        count += 1
+    with open(MADE_HERE, "w", encoding="utf-8") as f:
+        f.write("# Placeholder sounds made by tools/make_placeholder_sounds.py (it may remake these).\n"
+                "# Replace one with a real recording and remove its name from this list.\n")
+        f.write("\n".join(sorted(made)) + "\n")
+    print(f"made {count} placeholder sound(s) in assets/sounds")
+
+
+if __name__ == "__main__":
+    main("--all" in sys.argv[1:])

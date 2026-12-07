@@ -1,0 +1,51 @@
+# Cacti and other spiky plants of dry ground.
+# How to add a species: see README.md in this folder.
+
+# Plains prickly pear and soapweed yucca: the odd spiny clump on dry, gravelly knolls.
+[pricklypear]
+name = "Plains Prickly Pear"
+form = "cactus"
+size = 1
+height = 2
+mature_age = 120
+lifespan = [1500, 3000]
+seed_chance = 0.004
+seeds = 1
+seed_range = 2
+soil = 0.15
+water = 0.12
+temp = 12
+temp_range = 10
+shade = 0.05
+leaf_color = [112, 146, 84]
+flower_color = [240, 208, 70]
+crown = "pads"
+leaves = "evergreen"
+fire = "killed"
+notes = """
+Flat, jointed pads covered in spines; each pad can root and start a new plant. Big \
+yellow flowers in early summer. On the northern plains it hides low in the grass on dry \
+knolls, and lies flat and shriveled through winter."""
+
+[yucca]
+name = "Soapweed Yucca"
+form = "yucca"
+size = 1
+height = 3
+mature_age = 300
+lifespan = [3000, 6000]
+seed_chance = 0.004
+seeds = 1
+seed_range = 3
+soil = 0.2
+water = 0.15
+temp = 12
+temp_range = 10
+shade = 0.05
+leaf_color = [122, 142, 98]
+flower_color = [238, 232, 204]
+leaves = "evergreen"
+notes = """
+A rosette of stiff, sword-shaped leaves that sends up a tall stalk of creamy bells. Each \
+kind of yucca is pollinated by its own tiny moth, and neither can live without the \
+other. Plains people made soap from its roots."""

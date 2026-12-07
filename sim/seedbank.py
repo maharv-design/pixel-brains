@@ -63,13 +63,21 @@ class SeedBank:
         return G.mutate(mean.astype(np.float32), rng)
 
     def new_day(self, rng):
+        """All of today's seed bank work at once."""
+        for _ in self.day_steps(rng):
+            pass
+
+    def day_steps(self, rng):
         """Some waiting seeds die, and some come up. Done on a random sample of tiles each day
         (with the odds scaled up to match), which is much cheaper than visiting every tile."""
         world = self.world
         day = world.day
         n = world.width * world.height
         m = min(n, SAMPLE)
-        idx = np.unique(rng.integers(0, n, m))
+        pick = np.zeros(n, bool)                         # (the same as np.unique, but much faster)
+        pick[rng.integers(0, n, m)] = True
+        idx = np.flatnonzero(pick)
+        yield
         scale = n / len(idx)
         w = world.width
         ty, tx = (idx // w).astype(np.int32), (idx % w).astype(np.int32)
@@ -95,6 +103,7 @@ class SeedBank:
                 gx, gy = tx[on][go], ty[on][go]
                 world._sprout(np.full(int(go.sum()), sp, np.int64), gx, gy, banked=False,
                               genes=self._genes(k, gx, gy, rng))
+            yield
 
     def at(self, tx, ty):
         """[(species, seeds)] waiting on one tile."""

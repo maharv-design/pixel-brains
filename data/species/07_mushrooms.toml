@@ -1,0 +1,159 @@
+# Mushrooms. The fungus lives for years underground; you only see it when it fruits.
+# How to add a species: see README.md in this folder.
+
+[amanita]
+name = "Fly Agaric"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 60
+lifespan = [1500, 4000]
+seed_chance = 0.012
+seeds = 1
+seed_range = 5
+soil = 0.4
+water = 0.6
+temp = 6
+temp_range = 9
+shade = 1.0
+leaf_color = [236, 230, 214]
+flower_color = [206, 40, 32]
+crown = "agaric"
+leaves = "fungus"
+fungus = true
+hosts = ["pine", "spruce", "aspen"]
+notes = """
+The fly agaric: red cap, white warts. The fungus lives on the roots of pine, spruce and \
+aspen, trading sugars with them, and only shows in autumn. Poisonous."""
+
+[chanterelle]
+name = "Chanterelle"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 60
+lifespan = [1500, 4000]
+seed_chance = 0.012
+seeds = 1
+seed_range = 5
+soil = 0.6
+water = 0.65
+temp = 13
+temp_range = 8
+shade = 1.0
+leaf_color = [232, 168, 50]
+flower_color = [240, 186, 70]
+crown = "funnel"
+leaves = "fungus"
+fungus = true
+hosts = ["oak", "maple"]
+notes = """
+Golden, funnel-shaped mushrooms that come up in late summer and autumn. The fungus lives \
+on the roots of oak and maple."""
+
+[turkeytail]
+name = "Turkey Tail"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 40
+lifespan = [400, 900]
+seed_chance = 0.04
+seeds = 2
+seed_range = 6
+soil = 0.5
+water = 0.55
+temp = 10
+temp_range = 12
+shade = 1.0
+leaf_color = [150, 96, 58]
+flower_color = [232, 220, 190]
+crown = "bracket"
+leaves = "fungus"
+fungus = true
+hosts = ["log"]
+notes = """
+Thin shelves banded in brown and cream, growing on fallen logs. It eats the wood, so a \
+log with turkey tail rots away twice as fast."""
+
+# Morel: a rare prize. Fire morels fruit the spring after a forest burns, then are gone.
+[morel]
+name = "Morel"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 20
+lifespan = [90, 160]
+seed_chance = 0.004
+seeds = 1
+seed_range = 3
+soil = 0.4
+water = 0.6
+temp = 10
+temp_range = 10
+shade = 1.0
+leaf_color = [226, 214, 186]
+flower_color = [104, 78, 54]
+crown = "morel"
+leaves = "fungus"
+bloom = "spring"
+fungus = true
+hosts = ["burn"]
+notes = """
+A honeycombed, cone-shaped cap on a pale hollow stalk. Fire morels come up in the spring \
+after a forest burns, in the ash among the charred trunks, and are gone a year later. A \
+rare find, and a famous one: foragers follow the fires to find them."""
+
+# Meadow mushroom: lives in the thatch under meadow grasses and fruits after late-summer rain.
+[meadowmush]
+name = "Meadow Mushroom"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 30
+lifespan = [300, 900]
+seed_chance = 0.008
+seeds = 1
+seed_range = 4
+soil = 0.55
+water = 0.5
+temp = 14
+temp_range = 8
+shade = 0.3
+leaf_color = [236, 232, 222]
+flower_color = [228, 220, 206]
+crown = "agaric"
+leaves = "fungus"
+fungus = true
+hosts = ["grass", "timothy", "bluestem", "bunchgrass", "wheatgrass", "junegrass"]
+notes = """
+The meadow mushroom: a white cap with pink gills turning chocolate brown. The fungus \
+lives in the dead grass of meadows and fruits after late-summer rain."""
+
+# Fairy ring mushroom: one fungus grows outward through the turf, a little wider every year,
+# and its mushrooms come up in a ring at its edge. Rare: only a few rings in a world.
+[fairyring]
+name = "Fairy Ring Mushroom"
+form = "mushroom"
+size = 1
+height = 2
+mature_age = 20
+lifespan = [200, 400]
+seed_chance = 0.0
+seeds = 1
+seed_range = 1
+soil = 0.5
+water = 0.45
+temp = 14
+temp_range = 10
+shade = 0.2
+leaf_color = [222, 204, 170]
+flower_color = [204, 168, 116]
+crown = "agaric"
+leaves = "fungus"
+fungus = true
+hosts = ["ring"]
+notes = """
+The fairy ring mushroom. One fungus spreads outward through the turf, a little wider \
+every year, and its small tan mushrooms come up in a ring at its edge. Some rings are \
+hundreds of years old. Rare: look for them in open meadows."""

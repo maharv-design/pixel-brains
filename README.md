@@ -25,4 +25,8 @@ On Windows you can also double-click `run.bat` once the `.venv` is set up.
 - `sim/` the world: terrain, plants, weather, fire, floods, trails, the journal
 - `render/` drawing: the isometric ground, plant art, shadows, life and atmosphere
 - `ui/` the HUD, inspector and journal screens
-- `tools/` scripts that fetch and build the real plant data in `data/`
+- `audio/` the sound board and the ambience (what you hear where you are)
+- `data/species/` every species, one table each (how to add one: `data/species/README.md`)
+- `data/sounds.toml` which sound plays for what; the files are in `assets/sounds/`
+- `tools/` scripts: fetch and build the real plant data, preview species
+  (`species_preview.py`), make placeholder sounds (`make_placeholder_sounds.py`)

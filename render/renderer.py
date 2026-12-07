@@ -55,7 +55,8 @@ from render.fire_fx import FireFx
 from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
-from render.shadows import ShadowLayer, sun_for
+from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
+from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
 from render.sprites import PLAYER_ANCHOR, PlayerSprites
 
@@ -64,12 +65,13 @@ SEE_THROUGH = 110       # opacity (of 255) of bushes and trees standing in front
 BLOCK = 128             # the layers are repainted in blocks this many art pixels square
 BAKE_BUDGET = 0.004     # seconds per frame spent repainting changed blocks
 LOAD_BUDGET = 0.005     # seconds per frame spent painting the blocks just beyond the screen
+FRAME_WORK = 0.006      # all the spread-out work together (loading ahead, repainting) per frame
 LOAD_MARGIN = 2         # blocks beyond the screen painted ahead of time
 KEEP_MARGIN = 3         # blocks beyond the screen kept before they're forgotten
 # How far a sprite can reach from its anchor (art pixels): trees stick up a long way.
 REACH_SIDE, REACH_UP, REACH_DOWN = 40, 110 + (LEVELS + 1) * BH, 12
 # Plants you push through, and how far (art pixels at the tip) they lean away from you.
-BENDY = {"grass": 3, "sedge": 3, "flower": 3, "fern": 3, "reed": 2, "emergent": 2, "bush": 1}
+BENDY = {k: f.bend for k, f in FORMS.items() if f.bend}   # forms that bend, and how far
 BEND_REACH = 1.15       # tiles from the character within which plants get pushed
 SPRING, DAMPING = 90.0, 8.0
 SWAY_HALF = (176, 112)  # half the size (art pixels) of the region around you where plants sway
@@ -129,6 +131,7 @@ class Renderer:
         self._occluded = {}         # (id, art id) -> that art with the parts behind hills cut out
         # Per plant/thing: [key, map x, map y, depth, light, art, art cut behind hills, size, rect]
         self._spots = {}
+        self._tile_lists = {}                                 # rect -> tiles that can reach it
         self._snow = None
         self._snow_offset = None
         self._snow_key = None
@@ -155,6 +158,10 @@ class Renderer:
         self.flat, self.upright = {}, {}
         self.loaded = set()
         self.loaded_version = 0
+        self._warm_job = None                 # (block, generator): spots being worked out ahead of time
+        self._work_until = 0.0
+        self._repaints = 2
+        self._view_rect = pygame.Rect(0, 0, 0, 0)
         self._forgot = -99.0
         self.dirty = set()
         world.updated.clear()
@@ -258,29 +265,50 @@ class Renderer:
 
         In iso, map x follows (tx - ty) and map y follows (tx + ty), so we only walk the
         diagonals that can reach the rectangle instead of the whole map."""
+        world = self.world
+        ty, tx = self._tiles_in(rect)
+        held = np.flatnonzero(world._plant_mask[ty, tx] | world._thing_mask[ty, tx])
+        grid, things, spots, out = world.grid, world.things, self._spots, []
+        for ty, tx in zip(ty[held].tolist(), tx[held].tolist()):
+            thing = things[ty][tx]
+            if thing is not None and thing.x + thing.size - 1 == tx and thing.y + thing.size - 1 == ty:
+                spot = spots.get(thing.id) or self._spot(thing)
+                if spot[8].colliderect(rect):
+                    out.append((spot[3], thing, spot))
+            p = grid[ty][tx]
+            if p is not None and p.x + p.size - 1 == tx and p.y + p.size - 1 == ty:
+                spot = spots.get(p.id) or self._spot(p)      # (looks get updated in _sync)
+                if spot[8].colliderect(rect):
+                    out.append((spot[3], p, spot))
+        out.sort(key=lambda o: o[0])
+        return out
+
+    def _tiles_in(self, rect):
+        """The tiles whose objects could reach into a rectangle of the map (art pixels), as
+        (ty, tx) arrays. In iso, map x follows (tx - ty) and map y follows (tx + ty), so only
+        the diagonals that can reach the rectangle are listed. Kept for block-sized rects."""
+        key = (rect.x, rect.y, rect.w, rect.h)
+        hit = self._tile_lists.get(key)
+        if hit is not None:
+            return hit
         world, iso = self.world, self.iso
         d0 = math.floor((rect.left - REACH_SIDE - iso.origin_x - TW / 2) / (TW / 2))
         d1 = math.ceil((rect.right + REACH_SIDE - iso.origin_x - TW / 2) / (TW / 2))
         s0 = max(0, math.floor((rect.top - REACH_DOWN - iso.origin_y) / (TH / 2)) - 1)
         s1 = min(world.width + world.height - 2, math.ceil((rect.bottom + REACH_UP - iso.origin_y) / (TH / 2)))
-        grid, things, spots, out = world.grid, world.things, self._spots, []
-        for s in range(s0, s1 + 1):
-            lo = max(0, s - (world.height - 1), math.ceil((d0 + s) / 2))
-            hi = min(world.width - 1, s, math.floor((d1 + s) / 2))
-            for tx in range(lo, hi + 1):
-                ty = s - tx
-                thing = things[ty][tx]
-                if thing is not None and thing.x + thing.size - 1 == tx and thing.y + thing.size - 1 == ty:
-                    spot = spots.get(thing.id) or self._spot(thing)
-                    if spot[8].colliderect(rect):
-                        out.append((spot[3], thing, spot))
-                p = grid[ty][tx]
-                if p is not None and p.x + p.size - 1 == tx and p.y + p.size - 1 == ty:
-                    spot = spots.get(p.id) or self._spot(p)      # (looks get updated in _sync)
-                    if spot[8].colliderect(rect):
-                        out.append((spot[3], p, spot))
-        out.sort(key=lambda o: o[0])
-        return out
+        s = np.arange(s0, s1 + 1)
+        lo = np.maximum.reduce([np.zeros_like(s), s - (world.height - 1), np.ceil((d0 + s) / 2).astype(np.int64)])
+        hi = np.minimum.reduce([np.full_like(s, world.width - 1), s, np.floor((d1 + s) / 2).astype(np.int64)])
+        n = np.maximum(0, hi - lo + 1)
+        start = np.repeat(lo - np.cumsum(n) + n, n)          # each tile: its row's lo, less tiles before
+        tx = np.arange(int(n.sum())) + start
+        ty = np.repeat(s, n) - tx
+        hit = (ty, tx)
+        if rect.w >= BLOCK:
+            if len(self._tile_lists) > 600:
+                self._tile_lists.clear()
+            self._tile_lists[key] = hit
+        return hit
 
     # --- the baked layers ---
 
@@ -310,7 +338,6 @@ class Renderer:
         for b in self._view_blocks(cam, 0):
             if b not in self.loaded:
                 self._load_block(b)
-        self._prefetch(cam)
         if self.now - self._forgot > 1.0:
             self._forgot = self.now
             keep = set(self._view_blocks(cam, KEEP_MARGIN))
@@ -338,16 +365,49 @@ class Renderer:
         cx, cy = cam.x / BLOCK, cam.y / BLOCK
         b = min(ring, key=lambda b: (b[0] + 0.5 - cx) ** 2 + (b[1] + 0.5 - cy) ** 2)
         start = time.perf_counter()
+        budget = min(LOAD_BUDGET, max(0.0, self._work_until - start))
         iso = self.iso
         for dy in (-2, -1, 0, 1, 2):
             for dx in (-2, -1, 0, 1, 2):
                 k = (b[0] + dx, b[1] + dy)
                 if not iso.has_page(k):
                     iso.page(k)
-                    if time.perf_counter() - start > LOAD_BUDGET * 0.5:
+                    if time.perf_counter() - start > budget * 0.5:
                         return
-        if time.perf_counter() - start < LOAD_BUDGET * 0.4:
+        # Work out where its plants go and draw any pictures not drawn before, a little each
+        # frame (that's the slow part), then paint the block once it's all ready.
+        if self._warm_job is None or self._warm_job[0] != b:
+            reach = SHADOW_REACH
+            rect = pygame.Rect(b[0] * BLOCK - reach, b[1] * BLOCK - reach, BLOCK + 2 * reach, BLOCK + 2 * reach)
+            self._warm_job = (b, self._spot_walk(rect))
+        gen = self._warm_job[1]
+        deadline = start + budget
+        for _ in gen:
+            if time.perf_counter() > deadline:
+                return
+        if time.perf_counter() - start < budget * 0.6:
+            self._warm_job = None
             self._load_block(b)
+            self._warm_overlays(b, start + budget)
+
+    def _spot_walk(self, rect):
+        """Work out the spots of everything that could show in rect, one object at a time (a
+        generator, so the work can be spread over frames)."""
+        world, iso = self.world, self.iso
+        d0 = math.floor((rect.left - REACH_SIDE - iso.origin_x - TW / 2) / (TW / 2))
+        d1 = math.ceil((rect.right + REACH_SIDE - iso.origin_x - TW / 2) / (TW / 2))
+        s0 = max(0, math.floor((rect.top - REACH_DOWN - iso.origin_y) / (TH / 2)) - 1)
+        s1 = min(world.width + world.height - 2, math.ceil((rect.bottom + REACH_UP - iso.origin_y) / (TH / 2)))
+        grid, things, spots = world.grid, world.things, self._spots
+        for s in range(s0, s1 + 1):
+            lo = max(0, s - (world.height - 1), math.ceil((d0 + s) / 2))
+            hi = min(world.width - 1, s, math.floor((d1 + s) / 2))
+            for tx in range(lo, hi + 1):
+                ty = s - tx
+                for obj in (things[ty][tx], grid[ty][tx]):
+                    if obj is not None and obj.id not in spots:
+                        self._spot(obj)
+                        yield
 
     def _load_block(self, b):
         self.loaded.add(b)
@@ -402,7 +462,7 @@ class Renderer:
         """Repaint changed blocks for up to BAKE_BUDGET seconds, the ones on screen first."""
         if not self.dirty:
             return
-        deadline = time.perf_counter() + BAKE_BUDGET
+        deadline = min(time.perf_counter() + BAKE_BUDGET, self._work_until)
         view = pygame.Rect(int(cam.left) - BLOCK, int(cam.top) - BLOCK,
                            int(W / cam.zoom) + 2 * BLOCK, int(H / cam.zoom) + 2 * BLOCK)
         on_screen = [b for b in self.dirty if view.collidepoint(b[0] * BLOCK, b[1] * BLOCK)]
@@ -621,21 +681,32 @@ class Renderer:
         else:
             region, self._sway_anchor = frozenset(), None
         if region != self._sway_region:
-            changed = region ^ self._sway_region
             # Repaint where the plants of blocks that joined or left are (they may hang over).
-            blocks = set(changed)
-            for b in changed:
-                for d, obj, spot in self._bendy_in(b):
-                    blocks.update(self.blocks_in(spot[8]))
+            # The ones that left must be repainted now (or they'd vanish for a moment); the ones
+            # that joined can wait a frame or two (at the region's edge they hardly sway, so
+            # being drawn twice for a moment doesn't show).
+            blocks, later = set(), set()
+            for group, out in ((self._sway_region - region, blocks), (region - self._sway_region, later)):
+                for b in group:
+                    out.add(b)
+                    for d, obj, spot in self._bendy_in(b):
+                        out.update(self.blocks_in(spot[8]))
+            for b in later - blocks:
+                if b in self.loaded:
+                    self.dirty.add(b)
             self._sway_region = region
             if region:
                 xs = [b[0] for b in region]
                 ys = [b[1] for b in region]
                 self._sway_rect = pygame.Rect(min(xs) * BLOCK, min(ys) * BLOCK,
                                               (max(xs) - min(xs) + 1) * BLOCK, (max(ys) - min(ys) + 1) * BLOCK)
+            view = self._view_rect                   # repaint the ones on screen now, the rest soon
             for b in blocks:
-                self.dirty.discard(b)
-                self._bake(*b)
+                if view.colliderect((b[0] * BLOCK, b[1] * BLOCK, BLOCK, BLOCK)):
+                    self.dirty.discard(b)
+                    self._bake(*b)
+                elif b in self.loaded:
+                    self.dirty.add(b)
             self._sway_stale = True
             self._sway_built = -99.0
         if region and self._sway_stale and self.now - self._sway_built > 1.0:
@@ -756,9 +827,14 @@ class Renderer:
         self.now = now
         self._sync()
         self._update_bend(dt, player)
-        self._load(cam)
+        self._load(cam)                                       # (what must be done this frame...)
+        self._view_rect = pygame.Rect(int(cam.left), int(cam.top), int(W / z) + 1, int(H / z) + 1)
         self._update_wind(dt, player)
+        self._work_until = now + FRAME_WORK                   # (...then the rest takes turns)
+        self._repaints = 2                                    # out-of-date overlay pages repainted this frame
         self._bake_some(cam)
+        if time.perf_counter() < self._work_until:
+            self._prefetch(cam)
         self.atmosphere.wind = self.wind * self.wind_x
         self.atmosphere.update(dt, self.world, player, self.speed)
         _, day = self.atmosphere.light_color(self.world)
@@ -866,6 +942,54 @@ class Renderer:
             pg = pages[b] = [pygame.Surface((BLOCK, BLOCK), pygame.SRCALPHA), None, False]
         return pg
 
+    def _overlay_page(self, pages, b, key, paint):
+        """An overlay page (snow, burn scars, water tint...) for block b, repainted for `key` if
+        it's out of date. A page never painted is painted now; out-of-date ones only a couple
+        per frame (the rest show their old look a moment longer), so a moving snowline or a
+        change in the water doesn't repaint every block on screen in one frame."""
+        pg = self._page(pages, b)
+        if pg[1] != key and (pg[1] is None or self._repaints > 0):
+            if pg[1] is not None:
+                self._repaints -= 1
+            pg[2], pg[1] = paint(b, pg[0]), key
+        return pg
+
+    def _overlays(self):
+        """[(pages, key, paint)] for the overlays showing right now (for painting ahead)."""
+        out = []
+        iso = self.iso
+        if self._snow_key is not None and iso.snow_anywhere(self._snow_key):
+            k = self._snow_key
+            out.append((self._snow_pages, k, lambda b, surf: iso.snow_page(b, surf, k)))
+        if self._scorch_any:
+            out.append((self._scorch_pages, self._scorch_key, self._paint_scorch))
+        if self._tint_any:
+            out.append((self._tint_pages, self._tint_key, self._paint_tint))
+        if self._bed_dry is not None:
+            out.append((self._bed_pages, self._bed_key, lambda b, surf: iso.paint_riverbed(b, surf, self._bed_dry)))
+        if self._flood_level > 0.02 and self._flood_depth is not None:
+            out.append((self._flood_pages, self._flood_key, self._paint_flood))
+        return out
+
+    def _paint_scorch(self, b, surf):
+        return self.iso.paint_tile_page(b, surf, self._scorch_char, (38, 32, 28), 205, patchy=0.35)
+
+    def _paint_tint(self, b, surf):
+        water = self.world.water
+        return self.iso.paint_water_tint(b, surf, water.mud_map, water.algae_map)
+
+    def _paint_flood(self, b, surf):
+        return self.iso.paint_tile_page(b, surf, self._flood_depth, self._flood_color, 225, patchy=0.15)
+
+    def _warm_overlays(self, b, deadline):
+        """Paint block b's overlay pages ahead of time (from _prefetch)."""
+        for pages, key, paint in self._overlays():
+            pg = self._page(pages, b)
+            if pg[1] != key:
+                pg[2], pg[1] = paint(b, pg[0]), key
+            if time.perf_counter() > deadline:
+                return
+
     def _draw_snow(self, canvas, blocks, pos, dt):
         """Snow lies where it's below freezing. The temperature offset eases along (so the
         snowline glides instead of jumping at midnight), and the blocks are repainted at most a few
@@ -883,10 +1007,9 @@ class Renderer:
         key = self._snow_key
         if not self.iso.snow_anywhere(key):
             return
+        iso = self.iso
         for b in blocks:
-            pg = self._page(self._snow_pages, b)
-            if pg[1] != key:
-                pg[2], pg[1] = self.iso.snow_page(b, pg[0], key), key
+            pg = self._overlay_page(self._snow_pages, b, key, lambda b, surf: iso.snow_page(b, surf, key))
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 
@@ -908,10 +1031,7 @@ class Renderer:
         if not self._scorch_any:
             return
         for b in blocks:
-            pg = self._page(self._scorch_pages, b)
-            if pg[1] != self._scorch_key:
-                pg[2] = self.iso.paint_tile_page(b, pg[0], self._scorch_char, (38, 32, 28), 205, patchy=0.35)
-                pg[1] = self._scorch_key
+            pg = self._overlay_page(self._scorch_pages, b, self._scorch_key, self._paint_scorch)
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 
@@ -924,10 +1044,7 @@ class Renderer:
         if not self._tint_any:
             return
         for b in blocks:
-            pg = self._page(self._tint_pages, b)
-            if pg[1] != self._tint_key:
-                pg[2] = self.iso.paint_water_tint(b, pg[0], water.mud_map, water.algae_map)
-                pg[1] = self._tint_key
+            pg = self._overlay_page(self._tint_pages, b, self._tint_key, self._paint_tint)
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 
@@ -941,11 +1058,9 @@ class Renderer:
             self._bed_dry = dry if (dry > 0.02).any() else None
         if self._bed_dry is None:
             return
+        dry = self._bed_dry
         for b in blocks:
-            pg = self._page(self._bed_pages, b)
-            if pg[1] != self._bed_key:
-                pg[2] = self.iso.paint_riverbed(b, pg[0], self._bed_dry)
-                pg[1] = self._bed_key
+            pg = self._overlay_page(self._bed_pages, b, self._bed_key, lambda b, surf: self.iso.paint_riverbed(b, surf, dry))
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 
@@ -966,10 +1081,7 @@ class Renderer:
         if self._flood_level <= 0.02:
             return
         for b in blocks:
-            pg = self._page(self._flood_pages, b)
-            if pg[1] != self._flood_key:
-                pg[2] = self.iso.paint_tile_page(b, pg[0], self._flood_depth, self._flood_color, 225, patchy=0.15)
-                pg[1] = self._flood_key
+            pg = self._overlay_page(self._flood_pages, b, self._flood_key, self._paint_flood)
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
 
