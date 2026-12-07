@@ -66,6 +66,7 @@ Optional (leave them out to get the default):
 | `deep` | false | aquatic, and can stand a level deeper (bulrush) |
 | `floating` | false | rooted on a lake bottom with leaves on the water (lilies) |
 | `clear` | 0 | water plants: +1 needs clear water, -1 thrives in muddy, rich water |
+| `water_min` | none | drier than this and it can't take hold: it needs soaked ground (cattails) |
 | `water_max` | none | wetter than this and it can't take hold, its roots rot (cacti, yuccas) |
 | `salt` | 0 | salt spray it can take; 0.6 and up: a seaside plant that only grows near the sea |
 | `fungus` | false | a fungus (needs `hosts`) |

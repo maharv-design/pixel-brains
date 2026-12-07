@@ -1,0 +1,35 @@
+# The mammals. One [table] per species; sim/critters.py reads every .toml in data/critters/.
+# Fields are described in data/critters/README.md.
+
+# Squirrels: more kinds to come (Douglas squirrel on the coast, gray squirrels in the oaks,
+# flying squirrels at night, ground squirrels and chipmunks), each a table like this one.
+[redsquirrel]
+name = "American Red Squirrel"
+looks = "small reddish squirrel with a white belly"
+group = "mammal"
+moves = "climb"              # bounds across the ground and runs up trunks
+colors = { back = [156, 82, 44], belly = [232, 224, 204], tail = [124, 64, 36] }
+size = 6
+diet = { cones = 1.0, fungi = 0.8, nuts = 0.6, seeds = 0.4, berries = 0.4, bugs = 0.2 }
+feeds = "tree"               # cuts cones in the crowns, eats them on a favorite stump or branch
+habitat = ["Conifer forest"]
+roost = "conifer"            # a nest of shredded bark in a conifer, or a hole in a trunk
+flight = 5.0                 # tiles: closer than this and it dashes for a tree (half if you stand still)
+hop_speed = 1.6              # scampering about
+run_speed = 5.0              # bounding along the ground
+alarm = 0.8                  # a loud, angry chatter from a branch: birds take note too
+listens = 0.6
+flock = "never"              # each one keeps a territory of its own, and chases off the rest
+caches = ["cones"]           # piles cones by home, a midden, to live on all winter
+stash = 60                   # it lives off its midden through the winter
+forgets = 0.04               # a midden is guarded and kept: few of its cones ever sprout
+cache_spread = 1.5           # tiles: all in one pile by home
+lifespan = [2, 7]            # years
+clutch = 4                   # young per litter
+nest_days = 70               # about five weeks to birth, then five weeks before they leave the nest
+density = 0.8
+territory = 36               # tiles: each defends its own patch of forest and its midden
+notes = """A small, noisy squirrel of conifer forests. All summer and autumn it cuts green cones \
+and piles them by the thousand in a midden by its home, a heap of cone scales that can grow for \
+generations. It eats mushrooms too, and hangs them in the branches to dry. Get too close and it \
+scolds you from a branch with a long, angry chatter that every bird nearby hears."""

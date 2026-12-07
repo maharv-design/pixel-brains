@@ -83,6 +83,8 @@ class Species:
     salt: float = 0.0
     # Wetter than this and it can't take hold: its roots rot (cacti, yuccas). None: no limit.
     water_max: float = None
+    # Drier than this and it can't take hold: it needs soaked ground (cattails). None: no limit.
+    water_min: float = None
 
     # --- not used by the growth rules ---
     notes: str = ""              # field-guide text, shown in the journal once it's identified
@@ -97,11 +99,11 @@ class Species:
 
     @property
     def food(self):
-        """What animals can eat off it: "berries", "nuts", "cones", "seeds" or None."""
+        """What animals can eat off it: "berries", "nuts", "cones", "seeds", "fungi" or None."""
         if self.fruit is not None:
             return None if self.fruit == "none" else self.fruit
         if self.fungus:
-            return None
+            return "fungi"
         return {"grass": "seeds", "sedge": "seeds", "flower": "seeds", "conifer": "cones"}.get(self.form)
 
     @property
@@ -196,6 +198,8 @@ def _make(where, key, table):
         bad(f'fruit "{sp.fruit}" should be one of: {", ".join(FRUITS)}')
     if sp.size not in (1, 2):
         bad("size should be 1 (one tile) or 2 (a 2 x 2 block)")
+    if sp.water_min is not None and not 0 <= sp.water_min < sp.water:
+        bad(f"water_min should be at least 0 and below water (got {sp.water_min})")
     if sp.water_max is not None and not sp.water < sp.water_max <= 1:
         bad(f"water_max should be above water and at most 1 (got {sp.water_max})")
     for name, lo, hi in (("soil", 0, 1), ("water", 0, 1), ("shade", 0, 1), ("salt", 0, 1),

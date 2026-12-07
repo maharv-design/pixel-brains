@@ -902,7 +902,18 @@ where creatures go about their own lives and deal with each other whether you wa
     - Owls at night, and hawks and falcons, the first predators of small birds.
     - Migrants that pass through in spring and autumn.
 19d. **Ground critters:**
-    - Squirrels: they cache cones, like jays.
+    - Squirrels: they cache cones, like jays. ✅ Started (Dec 2026): the **American Red
+      Squirrel** in conifer forest (data/critters/mammals.toml).
+      - Animals now have a group (bird or mammal) and a way of moving (`moves`): a climber
+        bounds across the ground, runs up trunks and travels crown to crown, and when
+        startled it dashes up the nearest tree and scolds.
+      - It piles cones in a midden by home and forgets few of them. Its chatter is an alarm
+        the birds heed too.
+      - New food: mushrooms in autumn.
+      - About 50-60 on the map over 10 years, with robins, jays and conifers unchanged.
+      - More squirrels to add as tables in the same file: Douglas squirrel on the coast,
+        gray squirrels in the oaks, flying squirrels at night, chipmunks and ground squirrels
+        (these need a burrowing way of moving).
     - Rabbits: they graze meadows and hide in shrubs.
     - Deer: they browse saplings, which shapes where forest can grow back, and they wear
       their own game trails.
@@ -940,15 +951,21 @@ the brain page layout (16) first on the list.
   cuttings, and clearing log jams. Keep water sampling and the Lakes & Rivers page as they
   are. The simulation underneath (mud, warmth, nutrients, algae) can stay too. What should
   change is still to be decided: play-test them first and note what feels off.
+- Underground network (17): revisit the loop: dig root samples, study them at the lab,
+  trace the fungi, picture the network with the Underground overlay (O). It may not need
+  changing. The one idea so far: make its pictures (the overlay, and the map on the
+  journal's Underground page) look more like a web underground, with threads branching and
+  joining tree to tree, and less like a tinted map.
 - Game text (low priority): read through all the text in the game and simplify the language
   so it all sounds the way it should. That covers the inspector, HUD messages, journal pages
   and field notes, species `notes` and the loading screens.
 - Sound bugs (noticed Dec 2026, low priority):
   - Making a new world (N) keeps playing the old world's sounds over the loading screen.
     Stop or fade every channel before building the new world.
-  - Bird chirps sometimes seem to play with no birds in sight (not confirmed). Check whether
-    it's a background birdsong sound that ignores the birds themselves, or songs from birds
-    hidden behind trees or just off screen. Then tie bird sounds to birds you could see or
+  - Bird chirps sometimes seem to play with no birds in sight (not confirmed). Likely cause:
+    there's a background birdsong loop (`ambient.birds` in data/sounds.toml, from before the
+    birds existed) that plays regardless of the real birds. Check that first, then songs from
+    birds hidden behind trees or just off screen. Tie bird sounds to birds you could see or
     plausibly hear.
 
 **Phase 4c: many more species (after the polish, Dec 2026)**

@@ -219,6 +219,7 @@ class World:
         self.SP_SOIL = col(lambda s: s.soil)
         self.SP_WATER = col(lambda s: s.water)
         self.SP_WATER_MAX = col(lambda s: np.inf if s.water_max is None else s.water_max)
+        self.SP_WATER_MIN = col(lambda s: -np.inf if s.water_min is None else s.water_min)
         self.SP_TEMP = col(lambda s: s.temp)
         self.SP_HAS_FLOWER = col(lambda s: s.flower_color is not None).astype(bool)
         self.SP_RANGE = col(lambda s: s.temp_range)
@@ -244,6 +245,28 @@ class World:
         self.SP_DECIDUOUS = col(lambda s: s.leaves == "deciduous", bool)
         # How much shade it casts: trees by size (worked out from growth), bushes a little.
         self.SP_CANOPY = col(lambda s: s.form_info.canopy)
+
+    def __getstate__(self):
+        """Saving (sim/save.py): the plants' id counter lives on the Plant class, so it goes
+        along with the world (or new plants would reuse the ids of living ones after a load)."""
+        state = dict(self.__dict__)
+        state["_plant_next_id"] = Plant._next_id
+        return state
+
+    def __setstate__(self, state):
+        """Loading a save (sim/save.py): the species take today's numbers from the data files
+        (so tuning carries into saved worlds). A world whose species have changed (one added
+        or removed) can't be read back: its plants are numbered by the old list."""
+        next_id = state.pop("_plant_next_id", None)
+        self.__dict__.update(state)
+        if next_id is None:                                 # (a save from before the counter was kept)
+            next_id = max(self.plants, default=0) + 1
+        Plant._next_id = max(Plant._next_id, next_id)
+        if [s.key for s in self.species_list] != list(SPECIES):
+            raise ValueError("the species have changed since this world was saved")
+        for p in self.plants.values():
+            p.species = SPECIES[p.species.key]
+        self._species_tables()
 
     def _thing_id(self):
         self._next_thing_id -= 1                     # plants count up from 1, things down from -2
@@ -299,6 +322,8 @@ class World:
             water = np.maximum(0, 1 - 1.8 * np.abs(moist - species.water))
             if species.water_max is not None:
                 water = np.where(moist > species.water_max, 0, water)    # too wet: roots rot
+            if species.water_min is not None:
+                water = np.where(moist < species.water_min, 0, water)    # too dry for it
             temp = np.maximum(0, 1 - np.abs(self.terrain.temperature[ty, tx] - species.temp) / species.temp_range)
             light = 1 - shade * (1 - species.shade)
             lucky = rng.random(tries) < (soil * water * temp * light) ** 2
@@ -457,6 +482,8 @@ class World:
         water = max(0.0, 1 - 1.8 * abs(moist - species.water))
         if species.water_max is not None and moist > species.water_max:
             water = 0.0                                  # too wet: its roots rot
+        if species.water_min is not None and moist < species.water_min:
+            water = 0.0                                  # too dry: it needs soaked ground
         temp = max(0.0, 1 - abs(self._temp[ty][tx] - species.temp) / species.temp_range)
         light = 1 - shade * (1 - species.shade)
         return soil, water, temp, light
@@ -1083,7 +1110,8 @@ class World:
         warm = 1 - np.abs(temp - pref_t) / self.SP_RANGE[sp]
         light = 1 - shade * (1 - np.clip(self.SP_SHADE[sp] + traits[:, G.SHADE], 0, 1))   # sun-lovers hardly sprout under trees
         ok &= (soil > 0) & (water > 0) & (warm > 0)
-        rots = moist > self.SP_WATER_MAX[sp]             # too wet (cacti): the seed just rots
+        rots = (moist > self.SP_WATER_MAX[sp]) | (moist < self.SP_WATER_MIN[sp])   # too wet (cacti) or
+                                                         # too dry (cattails): the seed just dies
         ok &= ~rots
         salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
         ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))

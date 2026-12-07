@@ -8,22 +8,28 @@ or biome that doesn't exist) stops the game with a message saying where.
 |---|---|---|
 | `name` | `"American Robin"` | its common name |
 | `looks` | `"gray-brown bird with an orange breast"` | what you see before you can name it |
-| `group` | `"bird"` | `bird` for now (mammals come later) |
-| `colors` | `{ back = [104, 94, 84], ... }` | `back`, `belly`, `head`, `wing`, `beak`: the sprite's colors |
+| `group` | `"bird"` | `bird` or `mammal` |
+| `moves` | `"fly"` | how it gets about: `fly` (birds), or `climb` (runs on the ground and up trunks: squirrels). Default `fly` |
+| `colors` | `{ back = [104, 94, 84], ... }` | the sprite's colors. Birds: `back`, `belly`, `head`, `wing`, `beak`. Mammals: `back`, `belly`, `tail` |
 | `size` | `5` | body length in art pixels |
 | `crest` | `false` | a crest on its head (jays) |
-| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones` |
+| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones`, `fungi` (mushrooms, in autumn) |
 | `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns) |
 | `habitat` | `["Meadow", "Conifer forest"]` | biomes it lives in (it also needs trees to roost in) |
 | `roost` | `"tree"` | where it sleeps: `tree` (any) or `conifer` |
 | `flight` | `4.0` | tiles: closer than this and it flies off (about half that if you stand still) |
-| `fly_speed`, `hop_speed` | `7.0`, `1.4` | tiles a second |
+| `fly_speed`, `hop_speed` | `7.0`, `1.4` | tiles a second: flying (fliers only), pottering about |
+| `run_speed` | `5.0` | tiles a second, running (climbers only) |
 | `alarm` | `0.5` | how far its alarm call carries, 0..1 (1 = about 12 tiles); 0 for none |
 | `listens` | `0.8` | how much it heeds other animals' alarm calls, 0..1 |
 | `flock` | `"winter"` | when it joins others of its kind: `never`, `winter` or `always` |
-| `caches` | `["nuts", "cones"]` | foods it buries for later (and sometimes forgets: they sprout) |
+| `caches` | `["nuts", "cones"]` | foods it stores for later (and sometimes forgets: seeds and nuts then sprout) |
+| `stash` | `30` | meals of stored food it can keep track of |
+| `forgets` | `0.2` | share of its stored food never fetched again |
+| `cache_spread` | `6` | tiles: how far it scatters what it stores; under 3, one pile by home (a squirrel's midden) |
 | `lifespan` | `[2, 6]` | years |
-| `clutch` | `3` | young per nest |
+| `clutch` | `3` | young per nest (or litter) |
+| `nest_days` | `22` | days from nesting (or mating) until the young leave the nest |
 | `density` | `0.9` | how many per 100 tiles that suit it, at the start |
 | `territory` | `40` | tiles: nests of its kind are at least this far apart (the rest wait for a gap: floaters) |
 | `notes` | `"""..."""` | field notes |

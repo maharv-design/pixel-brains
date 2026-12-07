@@ -1,7 +1,9 @@
 """Pictures of the animals (sim/critters.py): tiny pixel sprites, drawn from each kind's colors.
 
 A bird is a few pixels seen side-on: sitting (on the ground or a branch), and two flying frames
-(wings up, wings down) that alternate as it flaps. Facing right; flipped for left.
+(wings up, wings down) that alternate as it flaps. A squirrel sits up with its tail curled over
+its back, stretches out in two bounding frames as it runs, and hangs head-up on a trunk as it
+climbs. Facing right; flipped for left.
 """
 import pygame
 
@@ -22,6 +24,33 @@ FLY_DOWN = (".......",
             "..ww...",
             "...ww..")
 FRAMES = {"sit": SIT, "up": FLY_UP, "down": FLY_DOWN}
+# Mammals (squirrels): a back, e belly, t tail, k eye, n nose.
+MAMMAL = {
+    "sit": (".tt.....",
+            "tt...a..",
+            "t...aak.",
+            "tt.aaen.",
+            ".taaee..",
+            "..aa.a.."),
+    "run_a": ("......a..",
+              "tt.aaaak.",
+              ".ttaeeean",
+              "...a...a."),
+    "run_b": ("..........",
+              ".ttaaaaak.",
+              "tt..aeeean",
+              ".....aa..."),
+    "climb": ("..a..",
+              ".kan.",
+              ".aae.",
+              ".aae.",
+              "aaae.",
+              ".aa..",
+              ".tt..",
+              "ttt..",
+              "tt..."),
+}
+EYE = (26, 20, 16)
 LEGS = (40, 36, 34)
 
 
@@ -41,9 +70,13 @@ class CritterArt:
         hit = self.cache.get(key)
         if hit is None:
             c = kind.colors
-            colors = {"h": c["head"], "k": c["beak"], "c": c["head"] if kind.crest else None,
-                      "a": c["back"], "t": _dark(c["back"]), "w": c["wing"], "e": c["belly"], "l": LEGS}
-            rows = FRAMES[frame]
+            if kind.group == "mammal":
+                colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE, "n": _dark(c["back"], 0.55)}
+                rows = MAMMAL[frame]
+            else:
+                colors = {"h": c["head"], "k": c["beak"], "c": c["head"] if kind.crest else None,
+                          "a": c["back"], "t": _dark(c["back"]), "w": c["wing"], "e": c["belly"], "l": LEGS}
+                rows = FRAMES[frame]
             img = pygame.Surface((len(rows[0]), len(rows)), pygame.SRCALPHA)
             for y, row in enumerate(rows):
                 for x, ch in enumerate(row):

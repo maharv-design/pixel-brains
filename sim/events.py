@@ -52,6 +52,9 @@ KINDS = {
     "bird_flush": "a bird flies off in a hurry (detail: its kind)",
     "bird_alarm": "a bird gives its alarm call (detail: its kind)",
     "bird_song": "a bird sings (detail: its kind)",
+    "mammal_alarm": "an animal scolds or gives an alarm (detail: its kind)",
+    "mammal_flee": "an animal dashes off (detail: its kind)",
+    "mammal_call": "an animal calls (a squirrel's rattle; detail: its kind)",
 }
 
 

@@ -143,6 +143,23 @@ volume = 0.35
 cooldown = 3.0
 limit = 1
 
+[events.mammal_alarm]
+files = ["squirrel_chatter.wav"]
+volume = 0.5
+cooldown = 1.5
+limit = 1
+
+[events.mammal_flee]
+files = ["scurry_1.wav", "scurry_2.wav"]
+volume = 0.35
+cooldown = 0.3
+
+[events.mammal_call]
+files = ["squirrel_rattle.wav"]
+volume = 0.3
+cooldown = 4.0
+limit = 1
+
 # --- the world ---
 
 [events.tree_fall]

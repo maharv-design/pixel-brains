@@ -46,7 +46,11 @@ robin_alarm.wav
 robin_song.wav
 sample_1.wav
 sample_2.wav
+scurry_1.wav
+scurry_2.wav
 sounds
+squirrel_chatter.wav
+squirrel_rattle.wav
 step_grass_1.wav
 step_grass_2.wav
 step_grass_3.wav

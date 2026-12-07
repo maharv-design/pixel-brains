@@ -57,7 +57,7 @@ from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
 from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
-from sim.critters import FLY
+from sim.critters import CLIMB, FLY, RUN
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
 from render.sprites import PLAYER_ANCHOR, PlayerSprites
@@ -1158,7 +1158,11 @@ class Renderer:
                 continue
             kind = c.kinds[c.kind[s]]
             mode = int(c.mode[s])
-            if mode == FLY:
+            if kind.moves == "climb":                 # a squirrel: sitting, bounding, or up a trunk
+                pose = int(c.pose[s])
+                frame = ("climb" if pose == CLIMB else
+                         ("run_a" if math.sin(now * 16 + s) > 0 else "run_b") if pose == RUN else "sit")
+            elif mode == FLY:
                 frame = "up" if math.sin(now * 22 + s) > 0 else "down"
                 sh = self.critter_art.shadow
                 self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
