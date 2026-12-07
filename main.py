@@ -255,6 +255,10 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         if book.open:
             ix = iy = 0                     # reading, not walking
         player.update(dt, ix, iy, world)
+        if speed_index == 0 and not paused:
+            world.critters.live(dt, player)          # the animals near you, moment to moment
+        else:
+            world.critters.realized[:] = False       # (faster: they all live on the daily schedule)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
         sound.update(dt, world, player, renderer, quiet=book.open)
 
@@ -263,9 +267,12 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         plant, tile = renderer.pick(cam, *mouse)
         if plant is not None and plant.species is not None and not visible(world, plant):
             plant = None                    # a fungus out of season: nothing to see there
+        critter = renderer.pick_critter(*mouse)
+        if critter is not None:
+            plant = critter                 # animals are in front of everything
         pointed = plant                     # (what E acts on: whatever is under the mouse)
         pointed_tile = tile
-        hover_tiles = list(plant.tiles()) if plant else ([tile] if tile else [])
+        hover_tiles = list(plant.tiles()) if plant is not None and critter is None else ([tile] if tile and critter is None else [])
 
         # --- draw ---
         renderer.fades = paused or config.SPEEDS[speed_index] <= config.FADE_MAX_SPEED

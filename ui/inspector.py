@@ -13,6 +13,7 @@ from sim.genes import describe as genes_describe
 from sim.varieties import NOTES as VARIETY_NOTES
 
 import config
+from sim.critters import GROWN as GROWN_DAYS
 from sim.guide import UNSURE
 from sim.journal import REACH, distance, unknown_name
 from sim.network import CELL as NET_CELL, THREADS as NET_THREADS
@@ -160,6 +161,39 @@ def guide_lines(world, conf, tops, sure):
     return [f"Your field guide isn't sure ({conf:.0%}):", f"maybe {others}." if others else "sample it to check."]
 
 
+class _Picture:
+    """A sprite dressed up as plant art, for the panel's picture."""
+    def __init__(self, img, anchor):
+        self.upright, self.anchor = img, anchor
+        self.flat = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+
+
+_critter_art = None
+
+
+def describe_critter(world, c):
+    """An animal: what it looks like (you can't name birds yet) and what it's up to."""
+    global _critter_art
+    from render.critter_art import CritterArt
+    if _critter_art is None:
+        _critter_art = CritterArt()
+    k = c.kind
+    s = c.slot
+    img, anchor = _critter_art.get(k, "sit", 1)
+    crit = world.critters
+    age = float(crit.age[s])
+    energy = float(crit.energy[s])
+    looks = "plump and well fed" if energy > 0.65 else "busy feeding" if energy > 0.35 else "thin and hungry"
+    return {
+        "title": k.looks[0].upper() + k.looks[1:],
+        "subtitle": crit.doing(s).capitalize(),
+        "art": _Picture(img, anchor),
+        "lines": ["A young one, this year's." if age < GROWN_DAYS else f"Looks {looks}."],
+        "rows": [("Biome", world.terrain.biome_name(int(crit.x[s]), int(crit.y[s]))),
+                 ("Tile", f"{int(crit.x[s])}, {int(crit.y[s])}")],
+    }
+
+
 def describe_unknown(world, plant_art, plant, journal, player):
     """A plant your field guide can't name: only what you can see for yourself, and how to find out more."""
     art = plant_art.get(plant)
@@ -193,6 +227,8 @@ def describe_unknown(world, plant_art, plant, journal, player):
 def describe(world, plant_art, plant, tile, journal=None, player=None):
     """What the panel should show, as a dict. With a journal, plants you haven't identified
     show only what you can see."""
+    if plant is not None and getattr(plant, "critter", False):
+        return describe_critter(world, plant)
     if plant is not None and plant.species is None:
         return describe_thing(world, plant_art, plant, journal)
     guide = None

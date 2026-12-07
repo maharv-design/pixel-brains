@@ -51,11 +51,13 @@ import pygame
 
 import config
 from render.atmosphere import Atmosphere
+from render.critter_art import CritterArt
 from render.fire_fx import FireFx
 from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
 from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
+from sim.critters import FLY
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
 from render.sprites import PLAYER_ANCHOR, PlayerSprites
@@ -118,6 +120,9 @@ class Renderer:
         self.world = world
         self.iso = IsoMap(world)
         self.plant_art = PlantArt()
+        self.critter_art = CritterArt()
+        self.critter_hits = []                     # (screen rect, slot) of the animals drawn this frame
+        world.critters.perch_spot = self._perch_spot
         self.player_sprites = PlayerSprites()
         self.now = time.perf_counter()
         self.born = {}              # plant id -> (plant, real time it appeared): fading in, not baked yet
@@ -889,6 +894,7 @@ class Renderer:
         if not player_drawn:
             self._draw_player(cam, player)
         self._draw_in_front(cam, player)
+        self._draw_critters(cam, now)
         self.fire_fx.draw(self.screen, cam, now)
         self.life.draw_air(self.screen, cam, now)
 
@@ -1125,6 +1131,54 @@ class Renderer:
             tall = obj.tall if obj.species is None else obj.species.height >= 3
             self.blit_at_anchor(art.upright, art.anchor, (spot[1] - left) * z, (spot[2] - top) * z, z,
                                 SEE_THROUGH if tall else 255)
+
+    def _perch_spot(self, plant, seed):
+        """Where a bird sits in this plant's crown: (dx, alt) in art pixels from its base."""
+        art = self.plant_art.get(plant, 1.0, self.world.season_look(plant))
+        rect = art.upright.get_bounding_rect()
+        if not rect.w:
+            rect = art.flat.get_bounding_rect()
+        if not rect.w:
+            return 0.0, 4.0
+        ax, ay = art.anchor
+        top = 0.15 + 0.3 * ((seed * 7.3) % 1)
+        return rect.left + rect.w * (0.2 + 0.6 * seed) - ax, ay - (rect.top + rect.h * top)
+
+    def _draw_critters(self, cam, now):
+        """The animals: sitting, hopping and flying, with a shadow under the fliers."""
+        c = self.world.critters
+        z, left, top = cam.zoom, cam.left, cam.top
+        view = pygame.Rect(cam.left - 20, cam.top - 40, W / z + 40, H / z + 80)
+        self.critter_hits = []
+        t = self.world.terrain
+        for s in c.living():
+            x, y = float(c.x[s]), float(c.y[s])
+            mx, my = self.iso.world_to_pixel(x, y, t.ground_height(x, y))
+            if not view.collidepoint(mx, my):
+                continue
+            kind = c.kinds[c.kind[s]]
+            mode = int(c.mode[s])
+            if mode == FLY:
+                frame = "up" if math.sin(now * 22 + s) > 0 else "down"
+                sh = self.critter_art.shadow
+                self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
+            else:
+                frame = "sit"
+            img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]))
+            px, py = mx + float(c.ox[s]), my - float(c.alt[s])
+            sx, sy = (px - left) * z, (py - top) * z
+            self.blit_at_anchor(img, anchor, sx, sy, z)
+            w, h = img.get_size()
+            self.critter_hits.append((pygame.Rect(sx - anchor[0] * z, sy - anchor[1] * z, w * z, h * z), int(s)))
+
+    def pick_critter(self, mx, my):
+        """The animal under the mouse (a few pixels' slack: they're small), or None."""
+        best, dist = None, 10.0
+        for rect, s in self.critter_hits:
+            d = max(abs(mx - rect.centerx) - rect.w / 2, abs(my - rect.centery) - rect.h / 2, 0)
+            if d < dist:
+                best, dist = s, d
+        return None if best is None else self.world.critters.handle(best)
 
     def _draw_player(self, cam, player, alpha=255):
         z = cam.zoom

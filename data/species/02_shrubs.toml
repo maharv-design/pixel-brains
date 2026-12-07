@@ -2,6 +2,7 @@
 # How to add a species: see README.md in this folder.
 
 [bush]
+fruit = "berries"
 name = "Berry Bush"
 form = "bush"
 size = 1
@@ -26,6 +27,7 @@ leaves turn red in autumn before they fall."""
 
 # Woods' rose: a thorny thicket of arching canes at meadow and forest edges, pink in summer.
 [rose]
+fruit = "berries"
 name = "Woods' Rose"
 form = "bush"
 size = 1
@@ -74,6 +76,7 @@ not shade."""
 
 # Rubber rabbitbrush: gray-green, and it blooms bright yellow in autumn when the rest is done.
 [rabbitbrush]
+fruit = "seeds"
 name = "Rubber Rabbitbrush"
 form = "bush"
 size = 1
@@ -100,6 +103,7 @@ yellow when almost everything else has finished."""
 # Common juniper: the bush version, a low spreading mat of prickly blue-green needles,
 # from open conifer forest up to above the treeline.
 [cjuniper]
+fruit = "berries"
 name = "Common Juniper"
 form = "bush"
 size = 1
@@ -126,6 +130,7 @@ from open conifer forest to above the treeline."""
 
 # Red-osier dogwood: thickets on wet ground; its bright red stems stand out all winter.
 [dogwood]
+fruit = "berries"
 name = "Red-osier Dogwood"
 form = "bush"
 size = 1
@@ -153,6 +158,7 @@ A thicket of wet ground. Its bright red stems stand out all winter, and it carri
 berries in summer."""
 
 [searose]
+fruit = "berries"
 name = "Beach Rose"
 form = "bush"
 size = 1

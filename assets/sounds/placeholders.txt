@@ -16,11 +16,15 @@ dig.wav
 fire.wav
 fire_out.wav
 fire_start.wav
+flush_1.wav
+flush_2.wav
 frogs.wav
 from
 identified.wav
 its
 jam_clear.wav
+jay_alarm.wav
+jay_call.wav
 lake.wav
 list.
 made
@@ -38,6 +42,8 @@ recording
 remake
 remove
 river.wav
+robin_alarm.wav
+robin_song.wav
 sample_1.wav
 sample_2.wav
 sounds

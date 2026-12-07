@@ -231,6 +231,46 @@ def lake(rng, s=12.0):
     return x * (0.25 + 0.75 * slow(s, 4) ** 3)
 
 
+def flush(rng):
+    """Wings whirring off: a few soft fast noise beats."""
+    x = np.zeros(n_of(0.45))
+    for i in range(6):
+        place(x, burst(0.05, 600, 5000, 0.004, 0.025, rng) * (1 - i / 7), n_of(i * 0.055))
+    return x
+
+
+def whistle(f0, f1, d, amp=1.0):
+    t = np.arange(n_of(d)) / RATE
+    f = f0 + (f1 - f0) * t / d
+    return np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.sin(np.pi * t / d) ** 2 * amp
+
+
+def robin_song(rng):
+    """Cheerily, cheer-up: rising and falling whistled phrases."""
+    x = np.zeros(n_of(1.6))
+    for k in range(5):
+        f = rng.uniform(1900, 2600)
+        place(x, whistle(f, f * rng.choice([0.85, 1.2]), 0.18), n_of(k * 0.3))
+    return x
+
+
+def robin_alarm(rng):
+    """Sharp "peek!"s."""
+    x = np.zeros(n_of(0.6))
+    for k in range(3):
+        place(x, whistle(3400, 2600, 0.06), n_of(k * 0.18))
+    return x
+
+
+def jay_harsh(rng, n=4, gap=0.16):
+    """Harsh "shack-shack-shack": buzzy noise bursts."""
+    x = np.zeros(n_of(n * gap + 0.2))
+    for k in range(n):
+        buzz = burst(0.11, 900, 4500, 0.005, 0.07, rng) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 70 * np.arange(n_of(0.11)) / RATE)))
+        place(x, buzz, n_of(k * gap))
+    return x
+
+
 def birds(rng, s=14.0):
     x = np.zeros(n_of(s))
     for _ in range(18):
@@ -298,6 +338,9 @@ def all_sounds(rng):
         "tree_fall.wav": lambda: tree_fall(rng), "fire_start.wav": lambda: fire_start(rng),
         "fire_out.wav": lambda: fire_out(rng), "thunder_1.wav": lambda: thunder(rng),
         "thunder_2.wav": lambda: thunder(rng), "news.wav": lambda: news(rng),
+        "flush_1.wav": lambda: flush(rng), "flush_2.wav": lambda: flush(rng),
+        "robin_song.wav": lambda: robin_song(rng), "robin_alarm.wav": lambda: robin_alarm(rng),
+        "jay_alarm.wav": lambda: jay_harsh(rng), "jay_call.wav": lambda: jay_harsh(rng, 2, 0.22),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
              "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}

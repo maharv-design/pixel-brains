@@ -2,6 +2,7 @@
 # How to add a species: see README.md in this folder.
 
 [oak]
+fruit = "nuts"
 name = "Oak Tree"
 form = "tree"
 size = 2
@@ -135,6 +136,7 @@ years, so old conifer forests slowly turn to spruce."""
 # Sugar maple: the shade-lover among the broadleaf trees. Its seedlings wait for years under
 # other trees, so old broadleaf forests slowly turn to maple. Brilliant red in autumn.
 [maple]
+fruit = "seeds"
 name = "Sugar Maple"
 form = "tree"
 size = 1
@@ -191,6 +193,7 @@ fluffy seeds fly far but only take on wet bare ground."""
 # Not a spire like a pine: a twisted, often forked trunk with shreddy red-brown bark and
 # lumpy clumps of scaly blue-green foliage. Birds eat its blue berries and drop the seeds far away.
 [juniper]
+fruit = "berries"
 name = "Rocky Mtn Juniper"
 form = "tree"
 size = 1

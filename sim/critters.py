@@ -1,0 +1,903 @@
+"""Animals (PLAN.md 19): one store for every animal in the world, and how they live.
+
+Every animal is a real individual with a home, an energy budget, an age and a brain
+(sim/critter_brain.py), kept in numpy arrays like the plants (PlantStore). The kinds of animal
+are data (data/critters/*.toml): what they eat, where they live, how jumpy they are.
+
+Two levels of detail:
+  * Live (near you, at the live speed): each animal acts moment to moment. Every second or
+    so its brain picks an activity (forage, rest, flee, flock) from what it senses, and it
+    flies, hops, perches and pecks to do it. It notices you (its flight distance: stand still
+    and it lets you closer), and an alarm call makes every bird in earshot that heeds it dive
+    for cover, whatever its kind.
+  * Daily (everywhere else, and at the faster speeds): the same animals, one step a day. The
+    brain's activity scores become how each animal splits its day, so the food it gets, the
+    energy it spends, whether it breeds and whether it lives come from the same choices.
+
+They're tied into the plants:
+  * Food comes off the plants, patch by patch (4 x 4 tiles): bugs from grass and flowers in the
+    warm months (more after rain: worms), berries from berry bushes in late summer and autumn,
+    seeds from grasses and flowers, acorns from oaks, cones from conifers. Animals eat it down;
+    it grows back as the plants make more.
+  * Seeds ride along: a bird that eats berries drops the seeds later wherever it perches, so
+    berry bushes come up under trees. Jays bury acorns and pine seeds in autumn and dig most of
+    them up in winter; the forgotten ones sprout in spring.
+
+Newcomers fly in from beyond the map when the land could feed more of a kind than live there
+(the "rescue effect": a kind that dies out here comes back from outside), with wild brains, so
+evolution here always has some fresh blood to contend with.
+
+Birds breed in spring when they're well fed (young inherit the parent's brain, a little
+changed), starve when food runs short, and die of old age.
+"""
+import math
+import os
+import tomllib
+from dataclasses import MISSING, dataclass, fields
+
+import numpy as np
+
+import config
+from sim import critter_brain as B
+from sim.terrain import BIOME_NAMES
+
+FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "critters")
+CELL = 4                       # tiles per food patch (a side)
+FOODS = ("bugs", "berries", "seeds", "nuts", "cones")
+BUGS, BERRIES, SEEDS, NUTS, CONES = range(len(FOODS))
+FEEDS = ("ground", "bush", "tree")
+FLOCKS = ("never", "winter", "always")
+GROUND, PERCH, FLY = range(3)  # where an animal is: on the ground, perched in a plant, in the air
+
+# The energy budget (energy 0..1; per day).
+NEED = 1.0                     # meals a day it can eat, foraging all day
+MEAL = 0.6                     # energy per meal
+COST = 0.3                     # energy a day just living
+COLD_COST = 0.15               # ...more in the cold
+REST_SAVE = 0.12               # resting saves this much a day (at full rest)
+FLEE_COST = 0.25               # flying off from things all day costs this
+# Food: what each plant makes in a day, at its best season (meals), and how long it keeps.
+MAKES = {BUGS: 0.035, BERRIES: 0.5, SEEDS: 0.02, NUTS: 1.6, CONES: 0.25}
+KEEPS = {BUGS: 0.5, BERRIES: 0.97, SEEDS: 0.985, NUTS: 0.98, CONES: 0.985}
+STOCK = 12                     # a patch holds at most this many days of making
+BUG_FORMS = ("grass", "sedge", "flower", "fern", "cushion", "emergent")
+
+BREED = (0.08, 0.3)            # when in the year birds nest (spring)
+NEST_DAYS = 22                 # eggs to fledglings
+GROWN = config.DAYS_PER_YEAR * 0.8
+DIE_EACH_DAY = 0.0006          # bad luck, all year
+DIE_YOUNG = 0.008              # ...and much more in their first year (about 60% don't make it)
+SEED_CHANCE = 0.25             # a berry meal's seed dropped somewhere (per meal)
+CACHE = (0.45, 0.72)           # when jays bury seeds (autumn)
+CACHE_EACH_DAY = 3             # seeds a jay buries a day (each is a meal kept for winter)
+STASH_MAX = 30                 # meals a jay can keep track of
+FORGET = 0.2                   # buried seeds never dug up again (they sprout in spring)
+MAX_CACHES = 4000
+RANGE = 2                      # patches each way an animal forages over in a day (its home range)
+ARRIVE = 0.02                  # newcomers a day, as a share of the room there is for more
+ROOM = 0.6                     # newcomers come while there are fewer than this share of what the land feeds
+
+LIVE_RANGE = 28                # tiles from you: animals this close act moment to moment
+ALARM_REACH = 12               # tiles an alarm call carries (at alarm = 1)
+ALARM_TIME = 4.0               # seconds birds stay alarmed
+
+
+class CritterError(ValueError):
+    pass
+
+
+@dataclass
+class Kind:
+    key: str
+    name: str
+    looks: str                 # how it looks before you know what it is
+    group: str                 # "bird" (later: "mammal")
+    colors: dict               # back, belly, head, wing, beak: [r, g, b]
+    size: int                  # body length in art pixels
+    diet: dict                 # food -> how much it likes it (0..1)
+    feeds: str                 # where it feeds: "ground", "bush" or "tree"
+    habitat: tuple             # biome names
+    roost: str                 # where it sleeps: "tree" (any) or "conifer"
+    flight: float              # tiles: flight distance
+    fly_speed: float
+    hop_speed: float
+    alarm: float               # how far its alarm call carries, 0..1
+    listens: float             # how much it heeds others' alarms, 0..1
+    flock: str
+    caches: tuple
+    lifespan: tuple            # years
+    clutch: int
+    density: float             # per 100 tiles that suit it, at the start
+    territory: float           # tiles: nests of its kind are at least this far apart; the rest wait
+    notes: str = ""
+    crest: bool = False
+
+
+def load(folder=FOLDER):
+    known = {f.name: f for f in fields(Kind)}
+    out = {}
+    for n in sorted(x for x in os.listdir(folder) if x.endswith(".toml")):
+        where = os.path.join("data", "critters", n)
+        with open(os.path.join(folder, n), "rb") as f:
+            data = tomllib.load(f)
+        for key, t in data.items():
+            def bad(msg):
+                raise CritterError(f"{where}, [{key}]: {msg}")
+            for name in t:
+                if name not in known or name == "key":
+                    bad(f'unknown field "{name}"')
+            missing = [name for name, f in known.items()
+                       if name != "key" and name not in t and f.default is MISSING]
+            if missing:
+                bad(f"missing {', '.join(missing)}")
+            t = dict(t)
+            for name in ("habitat", "caches", "lifespan"):
+                t[name] = tuple(t[name])
+            k = Kind(key=key, **t)
+            if k.feeds not in FEEDS:
+                bad(f'feeds should be one of {", ".join(FEEDS)}')
+            if k.flock not in FLOCKS:
+                bad(f'flock should be one of {", ".join(FLOCKS)}')
+            for food in list(k.diet) + list(k.caches):
+                if food not in FOODS:
+                    bad(f'"{food}" is not a food: {", ".join(FOODS)}')
+            for b in k.habitat:
+                if b not in BIOME_NAMES:
+                    bad(f'habitat "{b}" is not a biome: {", ".join(BIOME_NAMES)}')
+            for c in ("back", "belly", "head", "wing", "beak"):
+                if c not in k.colors:
+                    bad(f'colors needs "{c}"')
+            k.colors = {c: tuple(v) for c, v in k.colors.items()}
+            out[key] = k
+    return out
+
+
+KINDS = load()
+
+ACTIVITY_WORDS = {
+    (B.FORAGE, "ground"): "hopping about, looking for food", (B.FORAGE, "bush"): "picking berries",
+    (B.FORAGE, "tree"): "working through the branches for food", B.REST: "sitting quietly",
+    B.FLEE: "flying off", B.FLOCK: "joining the others",
+}
+
+
+class Critter:
+    """A handle on one animal in the store (for pointing at it and the inspector)."""
+    __slots__ = ("store", "slot", "id")
+    species = None             # (not a plant)
+    critter = True
+
+    def __init__(self, store, slot):
+        self.store, self.slot, self.id = store, slot, int(store.id[slot])
+
+    @property
+    def alive(self):
+        return bool(self.store.alive[self.slot]) and int(self.store.id[self.slot]) == self.id
+
+    @property
+    def kind(self):
+        return self.store.kinds[self.store.kind[self.slot]]
+
+    def __getattr__(self, name):
+        if name in Critters.ARRAYS:
+            return getattr(self.store, name)[self.slot]
+        raise AttributeError(name)
+
+
+class Critters:
+    ARRAYS = ("alive", "kind", "id", "x", "y", "alt", "ox", "mode", "act", "energy", "age", "life", "hx", "hy",
+              "perch", "tx", "ty", "talt", "tox", "sx", "sy", "salt", "sox", "prog", "dist", "timer", "hop",
+              "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at")
+
+    def __init__(self, world, capacity=256):
+        self.world = world
+        self.kinds = list(KINDS.values())
+        self.kind_index = {k.key: i for i, k in enumerate(self.kinds)}
+        self.rng = np.random.default_rng(world.seed * 53 + 1)
+        self.n = 0
+        self._next_id = 1
+        self._alloc(capacity)
+        self.h, self.w = -(-world.height // CELL), -(-world.width // CELL)
+        self.food = np.zeros((len(FOODS), self.h, self.w), np.float32)    # meals there now
+        self.make = np.zeros_like(self.food)                               # meals made a day
+        self.caches = []           # [x, y, species index, parent plant slot]: seeds jays buried
+        self.nests = []            # [day due, parent slot, young]
+        self.alarms = []           # [x, y, until (seconds), reach (tiles), kind index]: calls ringing out
+        self.perch_spot = None     # set by the renderer: (plant, seed) -> (dx, alt) art pixels
+        self.clock = 0.0           # live seconds
+        k = self.kinds
+        self.diet = np.array([[kd.diet.get(f, 0.0) for f in FOODS] for kd in k], np.float32)
+        self._scan()
+        self.food = self.make * STOCK * 0.5           # the land starts with some food about
+        self._scan()
+        self._spawn()
+
+    # --- the store ---
+
+    def _alloc(self, cap):
+        f, i = np.float32, np.int32
+        spec = {"alive": bool, "kind": np.int16, "id": i, "x": f, "y": f, "alt": f, "ox": f, "mode": np.int8,
+                "act": np.int8, "energy": f, "age": f, "life": f, "hx": f, "hy": f, "perch": i, "tx": f, "ty": f,
+                "talt": f, "tox": f, "sx": f, "sy": f, "salt": f, "sox": f, "prog": f, "dist": f, "timer": f,
+                "hop": f, "facing": np.int8, "gut": np.int16, "gut_parent": i, "gut_at": f, "stash": f,
+                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f}
+        for name, dt in spec.items():
+            old = getattr(self, name, None)
+            new = np.zeros(cap, dt)
+            if old is not None:
+                new[:len(old)] = old
+            setattr(self, name, new)
+        old = getattr(self, "brain", None)
+        self.brain = np.zeros((cap, B.P), np.float32)
+        if old is not None:
+            self.brain[:len(old)] = old
+
+    def add(self, kind, x, y, age, energy, brain):
+        free = np.flatnonzero(~self.alive[:self.n])
+        if len(free):
+            s = int(free[0])
+        else:
+            if self.n == len(self.alive):
+                self._alloc(len(self.alive) * 2)
+            s = self.n
+            self.n += 1
+        for name in self.ARRAYS:
+            getattr(self, name)[s] = 0
+        k = self.kinds[kind]
+        self.alive[s], self.kind[s], self.id[s] = True, kind, self._next_id
+        self._next_id += 1
+        self.x[s] = self.hx[s] = x
+        self.y[s] = self.hy[s] = y
+        self.age[s], self.energy[s] = age, energy
+        self.life[s] = self.rng.uniform(*k.lifespan) * config.DAYS_PER_YEAR
+        self.brain[s] = brain
+        self.perch[s] = -1
+        self.gut[s] = -1
+        self.facing[s] = 1 if self.rng.random() < 0.5 else -1
+        self.bred[s] = -1
+        self._settle(s)
+        return s
+
+    def living(self):
+        return np.flatnonzero(self.alive[:self.n])
+
+    def handle(self, slot):
+        return Critter(self, slot)
+
+    def count(self, key):
+        i = self.kind_index[key]
+        return int((self.alive[:self.n] & (self.kind[:self.n] == i)).sum())
+
+    # --- what the land offers ---
+
+    def _scan(self):
+        """Food the plants make today, patch by patch, and where there's somewhere to perch."""
+        w = self.world
+        st = w.store
+        slots = st.living()
+        sp = st.sp[slots]
+        x, y = st.x[slots].astype(np.int64), st.y[slots].astype(np.int64)
+        mature = st.age[slots] >= w.SP_MATURE[sp]
+        sturdy = st.age[slots] >= w.SP_MATURE[sp] * 0.3          # big enough to perch in
+        cell = (y // CELL) * self.w + x // CELL
+        n = self.h * self.w
+        if not hasattr(self, "_food_of"):
+            sl = w.species_list
+            self._food_of = np.array([FOODS.index(s.food) if s.food else -1 for s in sl], np.int8)
+            self._bugs_of = np.array([s.form in BUG_FORMS for s in sl])
+            self._tree_of = np.array([s.form_info.tree for s in sl])
+            self._conifer_of = np.array([s.form == "conifer" for s in sl])
+            self._bush_of = np.array([s.form == "bush" for s in sl])
+        phase = w.climate.phase(w.time)
+        season = {
+            BUGS: max(0.0, min(1.0, 0.2 + 1.1 * math.sin(2 * math.pi * phase))) * (1 + max(0.0, w.climate.wetness)),
+            BERRIES: _bump(phase, 0.38, 0.5, 0.75, 0.85),
+            SEEDS: _bump(phase, 0.33, 0.45, 0.7, 0.98),
+            NUTS: _bump(phase, 0.45, 0.52, 0.65, 0.72),
+            CONES: 0.4 + 0.6 * _bump(phase, 0.4, 0.5, 0.7, 0.8),
+        }
+        for f in range(len(FOODS)):
+            if f == BUGS:
+                sel = self._bugs_of[sp]
+                weight = 0.6 + w.moisture[y[sel], x[sel]]
+            else:
+                sel = (self._food_of[sp] == f) & mature
+                weight = None
+            made = np.bincount(cell[sel], weight, n).reshape(self.h, self.w) * MAKES[f] * season[f]
+            self.make[f] = made
+            self.food[f] = np.minimum(self.food[f] * KEEPS[f] + made, np.maximum(made * STOCK, self.food[f] * KEEPS[f]))
+        # Perches: grown trees (and bushes), sorted by patch, for finding one quickly.
+        perch = (self._tree_of[sp] & sturdy) | (self._bush_of[sp] & mature)
+        ps, pc = slots[perch], cell[perch]
+        order = np.argsort(pc, kind="stable")
+        self._perch_slots, self._perch_cells = ps[order], pc[order]
+        self._perch_start = np.searchsorted(self._perch_cells, np.arange(n + 1))
+        self._perch_ids = np.array([st.objs[p].id for p in ps], np.int64) if len(ps) else np.zeros(0, np.int64)
+        self._trees_per_cell = np.bincount(cell[self._tree_of[sp] & sturdy], minlength=n).reshape(self.h, self.w)
+        self._berry = _group(cell[(self._food_of[sp] == BERRIES) & mature], slots[(self._food_of[sp] == BERRIES) & mature], n)
+        sel = np.isin(self._food_of[sp], (NUTS, CONES)) & mature
+        self._nut = _group(cell[sel], slots[sel], n)
+        self._biome_cell = self.world.terrain.biome[::CELL, ::CELL]
+
+    def perches_near(self, x, y, reach=1, trees_only=False, conifer=False, food=None):
+        """Plant slots of perches in the patches around (x, y) (reach patches each way)."""
+        st = self.world.store
+        cx, cy = int(x) // CELL, int(y) // CELL
+        out = []
+        for yy in range(max(0, cy - reach), min(self.h, cy + reach + 1)):
+            a = yy * self.w + max(0, cx - reach)
+            b = yy * self.w + min(self.w - 1, cx + reach)
+            out.extend(self._perch_slots[self._perch_start[a]:self._perch_start[b + 1]].tolist())
+        if not out:
+            return out
+        out = np.array(out)
+        keep = st.alive[out]
+        spi = st.sp[out]
+        if trees_only:
+            keep &= self._tree_of[spi]
+        if conifer:
+            keep &= self._conifer_of[spi]
+        if food is not None:
+            keep &= self._food_of[spi] == food
+        return out[keep].tolist()
+
+    # --- starting out ---
+
+    def _spawn(self):
+        """A few of each kind where they'd live: their biomes, with trees to roost in."""
+        w = self.world
+        biome = self._biome_cell
+        area = w.width * w.height
+        for i, k in enumerate(self.kinds):
+            ok = np.isin(biome, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
+            cells = np.flatnonzero(ok)
+            if not len(cells):
+                continue
+            want = int(k.density / 100 * len(cells) * CELL * CELL)
+            want = min(want, int(area / 60), int(self.capacity(i) * ROOM))
+            pick = self.rng.choice(cells, want)
+            for c in pick:
+                cy, cx = divmod(int(c), self.w)
+                x = (cx + self.rng.random()) * CELL
+                y = (cy + self.rng.random()) * CELL
+                age = self.rng.uniform(0, k.lifespan[1] * config.DAYS_PER_YEAR * 0.6)
+                self.add(i, x, y, age, self.rng.uniform(0.5, 0.8), B.wild(1, self.rng)[0])
+
+    def capacity(self, i):
+        """About how many of kind i the land could feed right now (all of the food it likes,
+        if nothing else ate it)."""
+        k = self.kinds[i]
+        habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
+        meals = (self.make * self.diet[i][:, None, None]).sum(0)
+        return float(meals[habitat].sum()) / NEED
+
+    def territories(self, i):
+        """About how many nesting pairs of kind i its habitat has room for."""
+        k = self.kinds[i]
+        habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
+        return float(habitat.sum()) * CELL * CELL / k.territory ** 2
+
+    def _arrivals(self):
+        """Newcomers flying in where there's room (see the module notes)."""
+        for i, k in enumerate(self.kinds):
+            room = min(self.capacity(i) * ROOM, self.territories(i) * 3) - self.count(k.key)
+            if room <= 0:
+                continue
+            n = int(room * ARRIVE + self.rng.random())
+            if not n:
+                continue
+            habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
+            score = ((self.food * self.diet[i][:, None, None]).sum(0) * habitat).ravel()
+            if score.sum() <= 0:
+                continue
+            for c in self.rng.choice(len(score), n, p=score / score.sum()):
+                cy, cx = divmod(int(c), self.w)
+                self.add(i, (cx + self.rng.random()) * CELL, (cy + self.rng.random()) * CELL,
+                         GROWN * self.rng.uniform(0.3, 1.5), 0.6, B.wild(1, self.rng)[0])
+
+    def _settle(self, s):
+        """Put an animal on a perch near its home (how the daily schedule leaves them)."""
+        k = self.kinds[self.kind[s]]
+        trees = self.perches_near(self.hx[s], self.hy[s], 1, trees_only=True, conifer=k.roost == "conifer") \
+            or self.perches_near(self.hx[s], self.hy[s], 1, trees_only=True)
+        if not trees:
+            self.mode[s], self.perch[s], self.alt[s], self.ox[s] = GROUND, -1, 0.0, 0.0
+            return
+        p = int(trees[int(self.rng.integers(len(trees)))])
+        self._perch_on(s, p)
+        self.x[s], self.y[s], self.alt[s], self.ox[s] = self.tx[s], self.ty[s], self.talt[s], self.tox[s]
+        self.mode[s] = PERCH
+
+    def _perch_on(self, s, p):
+        """Aim at plant slot p: target = a spot in its crown."""
+        st = self.world.store
+        plant = st.objs[p]
+        size = int(st.size[p])
+        self.tx[s] = st.x[p] + size / 2
+        self.ty[s] = st.y[p] + size / 2
+        seed = (int(self.id[s]) * 7919 + p) % 1000 / 1000
+        if self.perch_spot is not None and plant is not None:
+            dx, alt = self.perch_spot(plant, seed)
+        else:
+            dx, alt = (seed - 0.5) * 8, 6.0 + 14.0 * self._tree_of[st.sp[p]]
+        self.tox[s], self.talt[s] = dx, alt
+        self.perch[s] = int(st.objs[p].id) if plant is not None else -1
+
+    # --- once a day: the whole population ---
+
+    def day_steps(self):
+        """A day for every animal not acting live (a generator, for the world's chores)."""
+        w = self.world
+        self._scan()
+        yield
+        year = int(w.time // config.DAYS_PER_YEAR)
+        phase = w.climate.phase(w.time)
+        live = self.living()
+        self.age[live] += 1
+        far = live[~self.realized[live]]
+        if len(far):
+            shares = B.think(self.brain[far], self._senses(far, daily=True))
+            self._feed_daily(far, shares)
+            self.energy[far] = np.clip(self.energy[far] - COST - COLD_COST * self._cold(far)
+                                       + REST_SAVE * shares[:, B.REST] - FLEE_COST * shares[:, B.FLEE], 0, 1)
+        yield
+        self._seasons(live, phase, year)
+        yield
+        # Deaths: starved, old, or just unlucky.
+        live = self.living()
+        risk = np.where(self.age[live] < config.DAYS_PER_YEAR, DIE_YOUNG, DIE_EACH_DAY)
+        dead = live[(self.energy[live] <= 0) | (self.age[live] > self.life[live])
+                    | (self.rng.random(len(live)) < risk)]
+        self.alive[dead] = False
+        self.died_today = len(dead)
+        self._arrivals()
+        # The young move out to find a place of their own, and the hungry move to better ground.
+        live = self.living()
+        far = live[~self.realized[live]]
+        move = far[((self.age[far] >= 25) & (self.age[far] < 26))
+                   | ((self.got[far] < 0.5) & (self.rng.random(len(far)) < 0.15))]
+        for s in move:
+            self._move_home(int(s), 4 if self.age[s] < 30 else 2)
+            self._settle(int(s))
+        # (the others stay on the perch the daily schedule last left them on, unless it's gone,
+        # or they were in the air when you sped time up)
+        gone = far[((self.perch[far] >= 0) & ~np.isin(self.perch[far], self._perch_ids)) | (self.mode[far] == FLY)]
+        for s in gone:
+            self._settle(int(s))
+
+    def _cold(self, slots):
+        w = self.world
+        tx = np.clip(self.x[slots].astype(np.int64), 0, w.width - 1)
+        ty = np.clip(self.y[slots].astype(np.int64), 0, w.height - 1)
+        t = w.terrain.temperature[ty, tx] + w._temp_offset
+        return np.clip((6 - t) / 14, 0, 1).astype(np.float32)
+
+    def _senses(self, slots, daily=False, player=None):
+        """The brain's inputs for these animals, scaled 0..1."""
+        cx = np.clip(self.x[slots].astype(np.int64) // CELL, 0, self.w - 1)
+        cy = np.clip(self.y[slots].astype(np.int64) // CELL, 0, self.h - 1)
+        food = (self.food[:, cy, cx].T * self.diet[self.kind[slots]]).sum(1)
+        x = np.zeros((len(slots), B.NI), np.float32)
+        x[:, 0] = 1 - self.energy[slots]
+        x[:, 2] = 0.0 if daily else self._dark()
+        x[:, 3] = self._cold(slots)
+        x[:, 4] = food / (food + 2.0)
+        x[:, 5] = np.minimum(1.0, self._trees_per_cell[cy, cx] / 4)
+        cells = cy * self.w + cx
+        same = np.bincount(cells * len(self.kinds) + self.kind[slots], minlength=self.h * self.w * len(self.kinds))
+        x[:, 6] = np.minimum(1.0, (same[cells * len(self.kinds) + self.kind[slots]] - 1) / 3)
+        return x
+
+    def _dark(self):
+        w = self.world
+        tod = w.time % 1.0
+        length = w.climate.day_length(w.time)
+        return float(tod < 0.5 - length / 2 or tod > 0.5 + length / 2)
+
+    def _feed_daily(self, slots, shares):
+        """Each animal forages its share of the day over its home range (RANGE patches each way
+        around home); others of its kind there share the food."""
+        want = shares[:, B.FORAGE] * NEED
+        cx = np.clip(self.hx[slots].astype(np.int64) // CELL, 0, self.w - 1)
+        cy = np.clip(self.hy[slots].astype(np.int64) // CELL, 0, self.h - 1)
+        cells = cy * self.w + cx
+        n = self.h * self.w
+        kinds = self.kind[slots]
+        got = np.zeros(len(slots), np.float32)
+        for i in range(len(self.kinds)):
+            sel = kinds == i
+            if not sel.any():
+                continue
+            diet = self.diet[i][:, None, None]
+            usable = _box((self.food * diet).sum(0), RANGE)             # food it can use, over its range
+            need = _box(np.bincount(cells[sel], want[sel], n).reshape(self.h, self.w), RANGE)
+            F = usable[cy[sel], cx[sel]]
+            D = need[cy[sel], cx[sel]]
+            g = np.minimum(want[sel] * np.minimum(1.0, F / np.maximum(D, 1e-6)), F)
+            got[sel] = g
+            # Take it off the land: each bird eats the same share of every patch in its range.
+            frac = np.bincount(cells[sel], g / np.maximum(F, 1e-6), n).reshape(self.h, self.w)
+            taken = np.minimum(1.0, _box(frac, RANGE))
+            self.food *= 1 - taken[None] * diet
+            # Berry seeds ride along, to come out somewhere near home.
+            berries = g * (usable[cy[sel], cx[sel]] > 0) * self.diet[i][BERRIES]
+            share = _box(self.food[BERRIES] * self.diet[i][BERRIES], RANGE)[cy[sel], cx[sel]] / np.maximum(F, 1e-6)
+            for j in np.flatnonzero(self.rng.random(int(sel.sum())) < SEED_CHANCE * berries * share):
+                s_ = int(slots[sel][j])
+                ox, oy = self.rng.integers(-RANGE, RANGE + 1, 2)
+                cell = int(min(self.h - 1, max(0, cy[sel][j] + oy)) * self.w + min(self.w - 1, max(0, cx[sel][j] + ox)))
+                self._drop_seed(s_, cell)
+        # Jays dig up their buried seeds when there's little else.
+        dig = np.minimum(self.stash[slots], np.maximum(0, want - got))
+        self.stash[slots] -= dig
+        got = got + dig
+        self.energy[slots] += got * MEAL
+        self.got[slots] = np.where(want > 0, got / np.maximum(want, 1e-6), 1.0)
+
+    def _drop_seed(self, s, cell):
+        """A berry seed eaten in patch `cell` comes out where the bird is (or perches)."""
+        parents = _members(self._berry, cell)
+        if not parents:
+            return
+        p = parents[int(self.rng.integers(len(parents)))]
+        w = self.world
+        if not w.store.alive[p]:
+            return
+        tx = int(np.clip(self.x[s] + self.rng.normal(0, 1.5), 0, w.width - 1))
+        ty = int(np.clip(self.y[s] + self.rng.normal(0, 1.5), 0, w.height - 1))
+        w._sprout(np.array([w.store.sp[p]]), np.array([tx]), np.array([ty]), parents=np.array([p]))
+
+    def _seasons(self, live, phase, year):
+        w = self.world
+        # Autumn: jays bury acorns and seeds near home.
+        if CACHE[0] <= phase < CACHE[1]:
+            for s in live:
+                k = self.kinds[self.kind[s]]
+                if not k.caches or self.energy[s] < 0.4 or self.stash[s] >= STASH_MAX:
+                    continue
+                cx, cy = int(self.x[s]) // CELL, int(self.y[s]) // CELL
+                for _ in range(CACHE_EACH_DAY):
+                    nx, ny = cx + int(self.rng.integers(-1, 2)), cy + int(self.rng.integers(-1, 2))
+                    if not (0 <= nx < self.w and 0 <= ny < self.h):
+                        continue
+                    if self.food[NUTS, ny, nx] + self.food[CONES, ny, nx] < 1:
+                        continue
+                    f = NUTS if self.food[NUTS, ny, nx] >= self.food[CONES, ny, nx] else CONES
+                    self.food[f, ny, nx] -= 1
+                    self.stash[s] += 1
+                    parents = _members(self._nut, ny * self.w + nx)
+                    parents = [p for p in parents if w.store.alive[p] and self._food_of[w.store.sp[p]] == f]
+                    if parents and len(self.caches) < MAX_CACHES:
+                        p = parents[int(self.rng.integers(len(parents)))]
+                        bx = int(np.clip(self.x[s] + self.rng.normal(0, 6), 0, w.width - 1))
+                        by = int(np.clip(self.y[s] + self.rng.normal(0, 6), 0, w.height - 1))
+                        self.caches.append([bx, by, int(w.store.sp[p]), p])
+        # Spring: the forgotten seeds come up.
+        if self.caches and BREED[0] <= phase < BREED[0] + 1 / config.DAYS_PER_YEAR:
+            keep = [c for c in self.caches if self.rng.random() < FORGET]
+            for bx, by, spi, p in keep:
+                par = np.array([p]) if w.store.alive[p] else None
+                w._sprout(np.array([spi]), np.array([bx]), np.array([by]), parents=par)
+            self.planted_last = len(keep)
+            self.caches = []
+        # Nesting: well-fed adults lay eggs in spring; the young fledge a few weeks later.
+        if BREED[0] <= phase < BREED[1]:
+            # Territories: only so many pairs nest in a home range; the rest wait (floaters).
+            cells = (np.clip(self.hy[live].astype(np.int64) // CELL, 0, self.h - 1) * self.w
+                     + np.clip(self.hx[live].astype(np.int64) // CELL, 0, self.w - 1))
+            nesting, reach = {}, {}
+            for i, k in enumerate(self.kinds):
+                sel = (self.kind[live] == i) & (self.bred[live] == year)
+                reach[i] = max(0, round(k.territory / CELL) - 1)
+                nesting[i] = _box(np.bincount(cells[sel], minlength=self.h * self.w).reshape(self.h, self.w).astype(np.float32), reach[i])
+            for j, s in enumerate(live):
+                if self.bred[s] == year or self.age[s] < GROWN or self.energy[s] < 0.55:
+                    continue
+                k = self.kinds[self.kind[s]]
+                cy, cx = divmod(int(cells[j]), self.w)
+                held = nesting[int(self.kind[s])]
+                if held[cy, cx] >= 1:
+                    continue                       # another pair's territory: wait for a gap
+                r = reach[int(self.kind[s])]
+                held[max(0, cy - r):cy + r + 1, max(0, cx - r):cx + r + 1] += 1
+                self.bred[s] = year
+                self.energy[s] -= 0.2
+                young = int(self.rng.integers(max(1, k.clutch - 1), k.clutch + 2))
+                self.nests.append([w.day + NEST_DAYS, int(s), int(self.id[s]), young])
+        due = [n for n in self.nests if n[0] <= w.day]
+        self.nests = [n for n in self.nests if n[0] > w.day]
+        for _, s, pid, young in due:
+            if not self.alive[s] or self.id[s] != pid:
+                continue                       # the parent died: the nest failed
+            for _ in range(young):
+                self.add(int(self.kind[s]), float(self.hx[s]), float(self.hy[s]), 0.0, 0.6,
+                         B.mutate(self.brain[s][None], self.rng)[0])
+
+    def _move_home(self, s, reach):
+        """Find a better patch nearby: food it likes, and trees to roost in."""
+        k = int(self.kind[s])
+        cx, cy = int(self.hx[s]) // CELL, int(self.hy[s]) // CELL
+        best, score = None, -1.0
+        habitat = [BIOME_NAMES.index(b) for b in self.kinds[k].habitat]
+        for _ in range(8):
+            nx = cx + int(self.rng.integers(-reach, reach + 1))
+            ny = cy + int(self.rng.integers(-reach, reach + 1))
+            if not (0 <= nx < self.w and 0 <= ny < self.h) or self._trees_per_cell[ny, nx] == 0:
+                continue
+            v = float((self.food[:, ny, nx] * self.diet[k]).sum()) * (1.0 if self._biome_cell[ny, nx] in habitat else 0.3)
+            if v > score:
+                best, score = (nx, ny), v
+        if best is not None:
+            self.hx[s] = (best[0] + self.rng.random()) * CELL
+            self.hy[s] = (best[1] + self.rng.random()) * CELL
+
+    # --- live: near you, moment to moment ---
+
+    def live(self, dt, player):
+        """Move the animals near you on by dt real seconds (only at the live speed)."""
+        w = self.world
+        self.clock += dt
+        now = self.clock
+        gdt = dt * config.SPEEDS[0]                         # game days that passed
+        live = self.living()
+        near = (np.abs(self.x[live] - player.x) < LIVE_RANGE) & (np.abs(self.y[live] - player.y) < LIVE_RANGE)
+        self.realized[live] = near
+        act = live[near]
+        self.alarms = [a for a in self.alarms if a[2] > now]
+        if not len(act):
+            return
+        senses = self._senses(act, player=player)
+        moving = abs(player.vx) + abs(player.vy) > 1
+        dx, dy = self.x[act] - player.x, self.y[act] - player.y
+        d = np.hypot(dx, dy)
+        flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else 0.55)
+        danger = np.clip(1 - (d - flight) / flight, 0, 1)
+        senses[:, 1] = danger
+        for a in self.alarms:
+            ax, ay, _, reach, _ = a
+            heard = np.clip(1 - np.hypot(self.x[act] - ax, self.y[act] - ay) / reach, 0, 1)
+            listens = np.array([k.listens for k in self.kinds], np.float32)[self.kind[act]]
+            senses[:, 7] = np.maximum(senses[:, 7], heard * listens)
+        dark = senses[0, 2] > 0.5
+        self.energy[act] = np.clip(self.energy[act] - gdt * (COST + COLD_COST * senses[:, 3]), 0, 1)
+        self.timer[act] -= dt
+        # Rethink now if the timer's up, or if something scary just turned up (a reflex).
+        urgent = ((senses[:, 1] > 0.6) | (senses[:, 7] > 0.5)) & (self.act[act] != B.FLEE)
+        think = act[(self.timer[act] <= 0) | urgent]
+        if len(think):
+            idx = np.searchsorted(act, think)
+            shares = B.think(self.brain[think], senses[idx])
+            for j, s in enumerate(think):
+                order = np.argsort(-shares[j])
+                choice = int(order[0] if self.rng.random() < 0.85 or shares[j][order[1]] < 0.15 else order[1])
+                if dark:
+                    choice = B.REST if choice != B.FLEE else choice
+                self._start(int(s), choice, player, senses[idx[j]], now)
+        for s in act:
+            self._move(int(s), dt, gdt, now)
+
+    def _start(self, s, choice, player, senses, now):
+        """Begin an activity: pick where to go."""
+        k = self.kinds[self.kind[s]]
+        prev = int(self.act[s])
+        self.act[s] = choice
+        self.timer[s] = self.rng.uniform(1.5, 4.0)
+        x, y = float(self.x[s]), float(self.y[s])
+        w = self.world
+        if choice == B.FLEE:
+            fx, fy = x - player.x, y - player.y
+            if senses[7] > senses[1]:                      # running from an alarm call, not you
+                a = min(self.alarms, key=lambda a: (a[0] - x) ** 2 + (a[1] - y) ** 2, default=None)
+                if a is not None:
+                    fx, fy = x - a[0] + self.rng.normal(0, 1), y - a[1] + self.rng.normal(0, 1)
+            n = math.hypot(fx, fy) or 1.0
+            far = self.rng.uniform(7, 12)
+            gx, gy = x + fx / n * far, y + fy / n * far
+            trees = self.perches_near(gx, gy, 1, trees_only=True)
+            if trees:
+                self._perch_on(s, int(trees[int(self.rng.integers(len(trees)))]))
+            else:
+                self._aim_ground(s, gx, gy)
+            self.timer[s] = self.rng.uniform(4, 7)
+            if now - self.alarm_at[s] > 3:
+                self.alarm_at[s] = now
+                if k.alarm > 0 and senses[1] > 0.5:
+                    self.alarms.append([x, y, now + ALARM_TIME, ALARM_REACH * k.alarm, int(self.kind[s])])
+                    w.events.emit("bird_alarm", x, y, k.key)
+                else:
+                    w.events.emit("bird_flush", x, y, k.key)
+            self._fly(s)
+            return
+        if choice == B.REST or self._dark():
+            if self.mode[s] == PERCH and prev in (B.REST, B.FORAGE) and self.rng.random() < 0.8:
+                return                                     # already sitting somewhere fine
+            trees = self.perches_near(x, y, 1, trees_only=True, conifer=k.roost == "conifer") \
+                or self.perches_near(x, y, 1, trees_only=True)
+            if trees:
+                self._perch_on(s, int(trees[int(self.rng.integers(len(trees)))]))
+                self._fly(s)
+            return
+        if choice == B.FLOCK:
+            same = self.living()
+            same = same[(self.kind[same] == self.kind[s]) & self.realized[same] & (same != s)]
+            if len(same):
+                dd = np.hypot(self.x[same] - x, self.y[same] - y)
+                close = same[dd < 12]
+                if len(close):
+                    gx = float(self.x[close].mean()) + self.rng.normal(0, 1.5)
+                    gy = float(self.y[close].mean()) + self.rng.normal(0, 1.5)
+                    self._forage_at(s, k, gx, gy)
+                    return
+            choice = B.FORAGE
+            self.act[s] = B.FORAGE
+        # Forage: somewhere near with food it likes.
+        gx, gy = self._food_spot(s, x, y)
+        self._forage_at(s, k, gx, gy)
+
+    def _food_spot(self, s, x, y):
+        k = int(self.kind[s])
+        cx, cy = int(x) // CELL, int(y) // CELL
+        best, score = (x, y), -1.0
+        for _ in range(6):
+            nx = min(self.w - 1, max(0, cx + int(self.rng.integers(-1, 2))))
+            ny = min(self.h - 1, max(0, cy + int(self.rng.integers(-1, 2))))
+            v = float((self.food[:, ny, nx] * self.diet[k]).sum()) + self.rng.random() * 0.3
+            if v > score:
+                best, score = ((nx + self.rng.random()) * CELL, (ny + self.rng.random()) * CELL), v
+        return best
+
+    def _forage_at(self, s, k, gx, gy):
+        if k.feeds in ("tree", "bush") and self.rng.random() < 0.7:
+            food = {"bush": BERRIES}.get(k.feeds)
+            spots = (self.perches_near(gx, gy, 0, food=BERRIES) if k.feeds == "bush"
+                     else self.perches_near(gx, gy, 0, trees_only=True))
+            if spots:
+                self._perch_on(s, int(spots[int(self.rng.integers(len(spots)))]))
+                self._fly(s)
+                return
+        self._aim_ground(s, gx, gy)
+        if math.hypot(self.tx[s] - self.x[s], self.ty[s] - self.y[s]) > 2.5 or self.mode[s] == PERCH:
+            self._fly(s)
+
+    def _aim_ground(self, s, gx, gy):
+        w = self.world
+        tx = int(np.clip(gx, 0, w.width - 1))
+        ty = int(np.clip(gy, 0, w.height - 1))
+        if w.terrain.is_water[ty, tx]:                      # look for dry ground close by
+            for r in range(1, 5):
+                ring = [(tx + i, ty + j) for i in range(-r, r + 1) for j in (-r, r)] +                        [(tx + i, ty + j) for i in (-r, r) for j in range(-r + 1, r)]
+                dry = [(a, b) for a, b in ring if 0 <= a < w.width and 0 <= b < w.height
+                       and not w.terrain.is_water[b, a]]
+                if dry:
+                    tx, ty = dry[int(self.rng.integers(len(dry)))]
+                    break
+            else:
+                tx, ty = int(self.x[s]), int(self.y[s])
+        self.tx[s], self.ty[s] = tx + self.rng.random(), ty + self.rng.random()
+        self.talt[s], self.tox[s] = 0.0, 0.0
+        self.perch[s] = -1
+
+    def _fly(self, s):
+        self.mode[s] = FLY
+        self.sx[s], self.sy[s], self.salt[s], self.sox[s] = self.x[s], self.y[s], self.alt[s], self.ox[s]
+        self.dist[s] = max(0.5, math.hypot(self.tx[s] - self.x[s], self.ty[s] - self.y[s]))
+        self.prog[s] = 0.0
+        self.facing[s] = 1 if (self.tx[s] - self.x[s]) - (self.ty[s] - self.y[s]) >= 0 else -1
+
+    def _move(self, s, dt, gdt, now):
+        k = self.kinds[self.kind[s]]
+        mode = self.mode[s]
+        if mode == FLY:
+            speed = k.fly_speed * (1.4 if self.act[s] == B.FLEE else 1.0)
+            self.prog[s] = min(1.0, self.prog[s] + dt * speed / self.dist[s])
+            t = float(self.prog[s])
+            e = t * t * (3 - 2 * t)
+            self.x[s] = self.sx[s] + (self.tx[s] - self.sx[s]) * e
+            self.y[s] = self.sy[s] + (self.ty[s] - self.sy[s]) * e
+            self.ox[s] = self.sox[s] + (self.tox[s] - self.sox[s]) * e
+            lift = min(14.0, 3 + self.dist[s] * 1.2)
+            self.alt[s] = self.salt[s] + (self.talt[s] - self.salt[s]) * e + lift * math.sin(math.pi * t)
+            if t >= 1:
+                self.mode[s] = PERCH if self.perch[s] >= 0 else GROUND
+                self.alt[s], self.ox[s] = self.talt[s], self.tox[s]
+            return
+        if self.act[s] in (B.FORAGE, B.FLOCK):
+            self._eat(s, k, gdt)
+        if mode == GROUND:
+            self.hop[s] -= dt
+            if self.hop[s] <= 0:                           # a hop, then a pause to look
+                step = self.rng.uniform(0.2, 0.5) * k.hop_speed
+                a = self.rng.uniform(0, 2 * math.pi)
+                nx = self.x[s] + math.cos(a) * step
+                ny = self.y[s] + math.sin(a) * step
+                if math.hypot(nx - self.tx[s], ny - self.ty[s]) < 2.0:
+                    w = self.world
+                    ix, iy = int(nx), int(ny)
+                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix]:
+                        if (nx - self.x[s]) - (ny - self.y[s]) != 0:
+                            self.facing[s] = 1 if (nx - self.x[s]) - (ny - self.y[s]) > 0 else -1
+                        self.x[s], self.y[s] = nx, ny
+                self.hop[s] = self.rng.uniform(0.3, 1.1)
+            self.alt[s] = 1.5 * max(0.0, math.sin(math.pi * min(1.0, (0.25 - min(0.25, self.hop[s])) / 0.25)))
+            self.alt[s] = 0.0 if self.hop[s] > 0.25 else self.alt[s]
+        elif mode == PERCH:
+            self.hop[s] -= dt
+            if self.hop[s] <= 0:                           # shuffle along the branch, look about
+                if self.rng.random() < 0.4:
+                    self.facing[s] = -self.facing[s]
+                self.hop[s] = self.rng.uniform(1.0, 4.0)
+            if self.act[s] == B.REST and not self._dark() and self.rng.random() < dt * 0.04:
+                phase = self.world.climate.phase(self.world.time)
+                if phase < 0.45:                           # spring and summer: singing
+                    self.world.events.emit("bird_song", float(self.x[s]), float(self.y[s]), k.key)
+        # A berry seed comes out where it sits.
+        if self.gut[s] >= 0 and self.world.time >= self.gut_at[s] and mode != FLY:
+            p = int(self.gut_parent[s])
+            w = self.world
+            tx, ty = int(self.x[s]), int(self.y[s])
+            if w.store.alive[p] and 0 <= tx < w.width and 0 <= ty < w.height:
+                w._sprout(np.array([w.store.sp[p]]), np.array([tx]), np.array([ty]), parents=np.array([p]))
+            self.gut[s] = -1
+
+    def _eat(self, s, k, gdt):
+        cx = min(self.w - 1, max(0, int(self.x[s]) // CELL))
+        cy = min(self.h - 1, max(0, int(self.y[s]) // CELL))
+        kind = int(self.kind[s])
+        here = self.food[:, cy, cx] * self.diet[kind]
+        if self.mode[s] == GROUND:
+            here = here * np.array([1, 0.3, 1, 1, 0.5], np.float32)     # fallen fruit, seeds and bugs
+        avail = float(here.sum())
+        if avail <= 0:
+            return
+        meals = min(avail, NEED * gdt * min(1.0, avail / 2))
+        mix = here / avail
+        self.food[:, cy, cx] = np.maximum(0, self.food[:, cy, cx] - meals * mix)
+        self.energy[s] = min(1.0, self.energy[s] + meals * MEAL)
+        if mix[BERRIES] > 0.2 and self.gut[s] < 0 and self.rng.random() < 0.3:
+            parents = _members(self._berry, cy * self.w + cx)
+            if parents:
+                self.gut[s] = 0
+                self.gut_parent[s] = parents[int(self.rng.integers(len(parents)))]
+                self.gut_at[s] = self.world.time + self.rng.uniform(0.02, 0.08)
+
+    # --- for the inspector ---
+
+    def doing(self, s):
+        k = self.kinds[self.kind[s]]
+        a = int(self.act[s])
+        if self._dark() and a == B.REST:
+            return "roosting for the night"
+        if self.mode[s] == FLY and a != B.FLEE:
+            return "flying"
+        return ACTIVITY_WORDS.get((a, k.feeds)) or ACTIVITY_WORDS.get(a, "")
+
+
+def _box(a, r):
+    """Sum of a over the (2r+1) x (2r+1) patches around each patch (edges: what's there)."""
+    p = np.pad(a, r)
+    c = np.cumsum(np.cumsum(p, 0), 1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    k = 2 * r + 1
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]).astype(np.float32)
+
+
+def _group(cells, slots, n):
+    """Slots grouped by patch, for looking up the plants in one patch: (sorted slots, starts)."""
+    order = np.argsort(cells, kind="stable")
+    return slots[order], np.searchsorted(cells[order], np.arange(n + 1))
+
+
+def _members(group, cell):
+    slots, start = group
+    return slots[start[cell]:start[cell + 1]].tolist()
+
+
+def _bump(phase, a, b, c, d):
+    """0 before a, rising to 1 at b, 1 until c, falling to 0 at d."""
+    if phase < a or phase > d:
+        return 0.0
+    if phase < b:
+        return (phase - a) / (b - a)
+    if phase <= c:
+        return 1.0
+    return (d - phase) / (d - c)

@@ -48,6 +48,10 @@ KINDS = {
     "variety_found": "a new local variety is recognized (detail: species key)",
     "news": "the world has news (a storm rolls in, a flood...): the message line at the top",
     "new_day": "midnight: a new day starts",
+    # the animals (sim/critters.py)
+    "bird_flush": "a bird flies off in a hurry (detail: its kind)",
+    "bird_alarm": "a bird gives its alarm call (detail: its kind)",
+    "bird_song": "a bird sings (detail: its kind)",
 }
 
 

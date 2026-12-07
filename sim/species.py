@@ -18,6 +18,7 @@ from sim.forms import FORMS
 
 FOLDER = os.path.join(os.path.dirname(__file__), "..", "data", "species")
 LEAVES = ("herb", "deciduous", "dieback", "evergreen", "fungus")
+FRUITS = ("berries", "nuts", "cones", "seeds", "none")
 BLOOMS = ("summer", "spring", "autumn")
 FIRE = ("resprout", "bark", "killed", "none")
 SPECIAL_HOSTS = ("log", "burn", "ring", "network")   # hosts that aren't species: logs, fresh burns,
@@ -88,6 +89,18 @@ class Species:
                                  # often survive), "killed", or "none" (default: from its form)
     fire_follower: bool = False  # its seeds blow in and take on fresh ash (fireweed)
     cutting: str = None          # a bank plant you can plant from a cutting: what you plant
+    fruit: str = None            # what animals eat off it (sim/critters.py): "berries", "nuts",
+                                 # "cones" or "seeds"; default from its form (grasses and flowers:
+                                 # seeds, conifers: cones), "none" for nothing
+
+    @property
+    def food(self):
+        """What animals can eat off it: "berries", "nuts", "cones", "seeds" or None."""
+        if self.fruit is not None:
+            return None if self.fruit == "none" else self.fruit
+        if self.fungus:
+            return None
+        return {"grass": "seeds", "sedge": "seeds", "flower": "seeds", "conifer": "cones"}.get(self.form)
 
     @property
     def form_info(self):
@@ -134,7 +147,7 @@ def _check(where, key, name, value, default):
         if not isinstance(value, bool):
             bad("should be true or false")
         return value
-    if name in ("key", "name", "form", "crown", "leaves", "bloom", "notes", "fire", "cutting"):
+    if name in ("key", "name", "form", "crown", "leaves", "bloom", "notes", "fire", "cutting", "fruit"):
         if not isinstance(value, str):
             bad("should be text in quotes")
         return value
@@ -177,6 +190,8 @@ def _make(where, key, table):
         bad(f'bloom "{sp.bloom}" should be one of: {", ".join(BLOOMS)}')
     if sp.fire is not None and sp.fire not in FIRE:
         bad(f'fire "{sp.fire}" should be one of: {", ".join(FIRE)}')
+    if sp.fruit is not None and sp.fruit not in FRUITS:
+        bad(f'fruit "{sp.fruit}" should be one of: {", ".join(FRUITS)}')
     if sp.size not in (1, 2):
         bad("size should be 1 (one tile) or 2 (a 2 x 2 block)")
     for name, lo, hi in (("soil", 0, 1), ("water", 0, 1), ("shade", 0, 1), ("salt", 0, 1),

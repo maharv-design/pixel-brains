@@ -113,6 +113,36 @@ volume = 0.4
 files = ["page_1.wav", "page_2.wav"]
 volume = 0.35
 
+# --- the animals ---
+
+[events.bird_flush]
+files = ["flush_1.wav", "flush_2.wav"]
+volume = 0.45
+cooldown = 0.15
+
+[events."bird_alarm:jay"]
+files = ["jay_alarm.wav"]
+volume = 0.6
+cooldown = 1.0
+limit = 1
+
+[events.bird_alarm]
+files = ["robin_alarm.wav"]
+volume = 0.45
+cooldown = 0.6
+
+[events."bird_song:robin"]
+files = ["robin_song.wav"]
+volume = 0.35
+cooldown = 2.0
+limit = 2
+
+[events.bird_song]
+files = ["jay_call.wav"]
+volume = 0.35
+cooldown = 3.0
+limit = 1
+
 # --- the world ---
 
 [events.tree_fall]

@@ -843,29 +843,80 @@ brain, which can then also learn from what the network shows.
       in pixel art (several grasses) make "fooled" common: could add finer features (leaf
       texture, seed heads).
 
-**Phase 4: critters**
-19. Herbivores that eat plants and carry seeds (see the v1 critter plan). More things to study.
-20. **Birds** (on hold for now, Dec 2026; deliberately left out of the ambient animations).
-    Birds belong with the critters, so they get real behavior instead of being decoration:
-    - *Part of the ML:* each bird species has a small brain (same idea as plant brains in
-      Phase 3) that decides where to feed, when to flock, when to flee from you, when to
-      migrate, and where to nest. Evolution can tune it per region. Birds eat berries and seeds and
-      drop them far away (berry bushes, juniper, rose, dogwood spread by birds), so they
-      shape where plants grow.
+**Phase 4: critters (the bulk of the game, Dec 2026)**
+Animals are where the world comes alive. The goal is one tangled web, in the spirit of games
+where creatures go about their own lives and deal with each other whether you watch or not
+(Rain World, Horizon): you're a visitor in a working ecosystem, not its center.
+- **Everything is linked:** a food web (plants <- plant eaters <- predators, plus scavengers),
+  seeds carried by animals (birds drop berry seeds under their perches, jays and squirrels bury
+  acorns and cones and forget some), signals heard across species (a jay's alarm call sends
+  every small bird into cover), competition for the same food, mobbing a predator, cover and
+  shelter from plants. Each kind's relations are data (what it eats, fears, flocks with).
+- **Two levels of detail:** near you every animal acts moment to moment (steering, hopping,
+  flushing, flocking). Everywhere else the same animals live on a cheaper daily schedule, so
+  the world keeps going when you're away. Every animal is a real individual, never spawned in
+  for show.
+- **Brains:** each animal has a small neural network that picks what to do (forage, rest,
+  flee, join others...) from what it senses. Like plants, a species starts with an instinct
+  (trained once by gradient descent to copy textbook behavior), and young inherit their
+  parent's brain with small changes, so evolution tunes it by region and by what hunts there.
+- **They react to you:** each kind has a flight distance (move slowly, stand still, stay in
+  cover to get closer), and alarm calls spread. No fail state.
+- **Realism:** real species, simple names, real behavior (robins on lawns after rain, jays
+  caching acorns, deer browsing saplings), with field notes saying what's settled.
+
+19. **Critter shell + first birds** (Dec 2026): the framework every animal will use (data
+    files, one store for all animals, the two levels of detail, senses, brain, alarm calls,
+    food from the plants, seed carrying) and two birds to prove it: American Robin (worms and
+    bugs on the ground, berries in autumn; spreads berry bushes) and Steller's Jay (acorns and
+    pine seeds, caches them so oaks and pines spread; loud alarm calls everyone listens to).
+    ✅ Built: `sim/critters.py`, `sim/critter_brain.py`, `data/critters/birds.toml`,
+    `render/critter_art.py`.
+    - Near you (within 28 tiles, live speed) each bird is simulated frame by frame: it hops,
+      flies arcs between perches, feeds, sings and flushes. Everywhere else it is handled
+      once a day, with its brain's choices as how the day is split.
+    - Plants say what they feed (`fruit`). Territories set nest spacing (robin 40 tiles,
+      jay 64); birds that can't nest wait as floaters.
+    - 15-year run: about 100-130 robins and 35-45 jays, level from year 6. At year 10 shrubs,
+      broadleaf trees and conifers are within about 4% of a run without birds. Cost is about 6-18 ms per game day, rising
+      with the plant count because the daily scan reads every plant.
+19b. **Birdwatching:** a bird catalog beside the plants. Birds are spotted, not sampled: get
+    close without spooking them, or hear the call first and then find them.
+    - Every species starts unknown ("small gray bird, orange breast") until you've seen it
+      well enough to name it.
+    - Common birds are easy (jays, robins). Rare ones need the right place, season, time and
+      luck: a heron at a quiet lake at dawn, an owl in old forest at night, a migrant
+      stopping for a few days in autumn.
+    - Each species has a page: picture, call, habitat, when and where you first saw it, and
+      how many sightings.
     - *Where they live comes from the world:* each species has a habitat (forest edge,
       conifer forest, wetland, alpine, dry scrub), food plants, a season (residents, summer
       visitors, migrants passing through in spring and autumn) and a time of day (dawn chorus,
       owls at night). Healthy lakes and rivers bring more water birds (ties into 11b).
-    - *A bird watching loop:* a second catalog beside the plant journal. Birds are spotted, not
-      sampled: you need to get close without spooking them (move slowly, stay off open
-      ground), or hear their call first and then find them. Common birds are easy to see
-      (jays, chickadees, robins), and rare ones need the right place, season, time and luck
-      (a heron at a quiet lake at dawn, an owl in old forest at night, a migrant stopping for
-      a few days in autumn). The catalog has a page per species: picture, call, habitat, when
-      and where you first saw it, and how many sightings. Like plants, every species starts
-      unknown ("small brown bird, flicking tail") until you've seen it well enough to name it.
     - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
       hike out at different times and seasons.
+19c. **More birds:**
+    - Black-capped Chickadee: mixed winter flocks; it listens to the alarm calls of others.
+    - Woodpeckers: they need snags, so they tie into fire.
+    - Great Blue Heron and ducks on healthy lakes.
+    - Owls at night, and hawks and falcons, the first predators of small birds.
+    - Migrants that pass through in spring and autumn.
+19d. **Ground critters:**
+    - Squirrels: they cache cones, like jays.
+    - Rabbits: they graze meadows and hide in shrubs.
+    - Deer: they browse saplings, which shapes where forest can grow back, and they wear
+      their own game trails.
+19e. **Predators:**
+    - Fox, coyote, hawk and owl, with a rare cougar or wolf.
+    - They keep plant eaters in check, so population cycles emerge on their own (the
+      predator-prey ups and downs of the Lotka-Volterra model).
+    - A "landscape of fear": plant eaters avoid open ground where they're hunted, so plants
+      recover there (trophic cascades: real, but how strong they are is debated, as with the
+      Yellowstone wolves).
+19f. **Reading animal brains:** the Brains page for animals. Compare a jay from a hawk-rich
+    valley with one from a quiet one.
+19g. **Fictional creatures** (later, Dec 2026, with the fictional plants): a few very rare
+    made-up animals to reward exploring, kept clearly separate from the real ones.
 
 **Phase 4b: polish (after the critters, Dec 2026)**
 Time set aside to bug fix, play-test every feature and refine them before the hands-on parts:

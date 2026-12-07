@@ -56,6 +56,7 @@ from sim.seedbank import SeedBank
 from sim.census import Census
 from sim.waters import Waters
 from sim.varieties import CHECK_EVERY, Varieties
+from sim.critters import Critters
 from sim.network import HELP_SAVES, WATER_SAVES, Network, soil_gain
 from sim import brain as B
 from sim import genes as G
@@ -191,6 +192,7 @@ class World:
         self._queue = self.store.living()
         self._update_shade()
         self._update_hosts()
+        self.critters = Critters(self)        # the animals (sim/critters.py)
 
     # --- setup ---
 
@@ -552,7 +554,8 @@ class World:
             chores.append(self.varieties.update_steps)
         if self.day % (config.DAYS_PER_YEAR // 2) == 0:
             chores.append(self._grow_fairy_rings)
-        chores += [self._weather_events, self._update_logs, self._shade_steps, self.network.day_steps]
+        chores += [self._weather_events, self._update_logs, self._shade_steps, self.network.day_steps,
+                   self.critters.day_steps]
         if self.day % 4 == 0:                           # these change slowly: every few days is plenty
             chores += [self._update_hosts, self._spore_rain, lambda: self.fires.seed_rain(self.rng)]
         self._chores = chores

@@ -1,0 +1,55 @@
+# The birds. One [table] per species; sim/critters.py reads every .toml in data/critters/.
+# Fields are described in data/critters/README.md.
+
+[robin]
+name = "American Robin"
+looks = "gray-brown bird with an orange breast"
+group = "bird"
+colors = { back = [104, 94, 84], belly = [214, 112, 56], head = [52, 48, 46], wing = [88, 80, 72], beak = [226, 178, 60] }
+size = 5                     # body length in art pixels
+diet = { bugs = 1.0, berries = 0.9 }
+feeds = "ground"             # hops on open ground near trees, pulling up worms
+habitat = ["Meadow", "Broadleaf forest", "Wetland", "Prairie", "Conifer forest"]
+roost = "tree"
+flight = 4.0                 # tiles: closer than this and it flies off (half that if you stand still)
+fly_speed = 7.0              # tiles a second
+hop_speed = 1.4
+alarm = 0.5                  # how far its alarm call carries (0..1: about 12 tiles at 1)
+listens = 0.8                # how much it heeds other birds' alarms
+flock = "winter"             # gathers in loose flocks in winter
+caches = []
+lifespan = [2, 6]            # years
+clutch = 3
+density = 0.9                # birds per 100 tiles that suit it, at the start
+territory = 40               # tiles: robin nests are at least this far apart
+notes = """Hops across open ground, stops, tilts its head and pulls up a worm: robins hunt by \
+sight, and come out on lawns and meadows after rain. In autumn and winter they switch to \
+berries, and the seeds come out the other end wherever they perch, so berry bushes spring up \
+under trees and along fences."""
+
+[jay]
+name = "Steller's Jay"
+looks = "dark blue bird with a black crest"
+group = "bird"
+colors = { back = [40, 74, 140], belly = [52, 98, 170], head = [30, 32, 40], wing = [34, 66, 132], beak = [30, 30, 34] }
+size = 6
+crest = true
+diet = { nuts = 1.0, cones = 0.8, bugs = 0.5, berries = 0.5 }
+feeds = "tree"               # works through the crowns for cones and acorns, and comes down for them
+habitat = ["Conifer forest", "Broadleaf forest"]
+roost = "conifer"
+flight = 6.0
+fly_speed = 6.0
+hop_speed = 1.2
+alarm = 1.0                  # loud, harsh "shack-shack-shack": the whole forest listens
+listens = 0.5
+flock = "never"              # family groups, not flocks
+caches = ["nuts", "cones"]   # buries acorns and seeds for winter, and forgets some
+lifespan = [3, 10]
+clutch = 3
+density = 0.5
+territory = 64
+notes = """A loud, bold jay of western forests. In autumn it buries thousands of acorns and pine \
+seeds one by one to dig up in winter. It finds most of them again, but the ones it forgets \
+sprout: jays plant oaks and pines, often farther and higher up than the trees could spread on \
+their own. Its harsh alarm call is a warning every small bird in the forest heeds."""
