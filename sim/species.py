@@ -81,6 +81,8 @@ class Species:
     # Salt spray near the sea: 0 = can't take it at all (most plants), up to 1 = lives right in
     # the dunes. Plants with salt >= 0.6 are seaside specialists and only grow near the sea.
     salt: float = 0.0
+    # Wetter than this and it can't take hold: its roots rot (cacti, yuccas). None: no limit.
+    water_max: float = None
 
     # --- not used by the growth rules ---
     notes: str = ""              # field-guide text, shown in the journal once it's identified
@@ -194,6 +196,8 @@ def _make(where, key, table):
         bad(f'fruit "{sp.fruit}" should be one of: {", ".join(FRUITS)}')
     if sp.size not in (1, 2):
         bad("size should be 1 (one tile) or 2 (a 2 x 2 block)")
+    if sp.water_max is not None and not sp.water < sp.water_max <= 1:
+        bad(f"water_max should be above water and at most 1 (got {sp.water_max})")
     for name, lo, hi in (("soil", 0, 1), ("water", 0, 1), ("shade", 0, 1), ("salt", 0, 1),
                          ("seed_chance", 0, 1), ("clear", -1, 1)):
         if not lo <= getattr(sp, name) <= hi:

@@ -66,6 +66,7 @@ Optional (leave them out to get the default):
 | `deep` | false | aquatic, and can stand a level deeper (bulrush) |
 | `floating` | false | rooted on a lake bottom with leaves on the water (lilies) |
 | `clear` | 0 | water plants: +1 needs clear water, -1 thrives in muddy, rich water |
+| `water_max` | none | wetter than this and it can't take hold, its roots rot (cacti, yuccas) |
 | `salt` | 0 | salt spray it can take; 0.6 and up: a seaside plant that only grows near the sea |
 | `fungus` | false | a fungus (needs `hosts`) |
 | `hosts` | none | fungi: the tree species it lives on (they share its underground network), or `"log"`, `"burn"` (fresh burns), `"ring"` (fairy rings). A plant may have `["network"]`: it lives off thick tree-fungus threads in deep shade (Indian Pipe). Plants not listed as any fungus's host (grasses, flowers, shrubs, some trees) join the arbuscular network on their own |

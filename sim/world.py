@@ -218,6 +218,7 @@ class World:
         self.SP_SEED_RANGE = col(lambda s: s.seed_range, np.int32)
         self.SP_SOIL = col(lambda s: s.soil)
         self.SP_WATER = col(lambda s: s.water)
+        self.SP_WATER_MAX = col(lambda s: np.inf if s.water_max is None else s.water_max)
         self.SP_TEMP = col(lambda s: s.temp)
         self.SP_HAS_FLOWER = col(lambda s: s.flower_color is not None).astype(bool)
         self.SP_RANGE = col(lambda s: s.temp_range)
@@ -296,6 +297,8 @@ class World:
             soil = np.maximum(0, 1 - 1.8 * np.abs(self.fertility[ty, tx] - species.soil))
             moist = self.moisture[ty, tx] + self.climate.wetness + SHADE_DAMP * shade
             water = np.maximum(0, 1 - 1.8 * np.abs(moist - species.water))
+            if species.water_max is not None:
+                water = np.where(moist > species.water_max, 0, water)    # too wet: roots rot
             temp = np.maximum(0, 1 - np.abs(self.terrain.temperature[ty, tx] - species.temp) / species.temp_range)
             light = 1 - shade * (1 - species.shade)
             lucky = rng.random(tries) < (soil * water * temp * light) ** 2
@@ -452,6 +455,8 @@ class World:
         soil = max(0.0, 1 - 1.8 * abs(self._fert[ty][tx] - species.soil))
         moist = self._moist[ty][tx] + self.climate.wetness + SHADE_DAMP * shade   # drier in a drought
         water = max(0.0, 1 - 1.8 * abs(moist - species.water))
+        if species.water_max is not None and moist > species.water_max:
+            water = 0.0                                  # too wet: its roots rot
         temp = max(0.0, 1 - abs(self._temp[ty][tx] - species.temp) / species.temp_range)
         light = 1 - shade * (1 - species.shade)
         return soil, water, temp, light
@@ -1078,6 +1083,8 @@ class World:
         warm = 1 - np.abs(temp - pref_t) / self.SP_RANGE[sp]
         light = 1 - shade * (1 - np.clip(self.SP_SHADE[sp] + traits[:, G.SHADE], 0, 1))   # sun-lovers hardly sprout under trees
         ok &= (soil > 0) & (water > 0) & (warm > 0)
+        rots = moist > self.SP_WATER_MAX[sp]             # too wet (cacti): the seed just rots
+        ok &= ~rots
         salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
         ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))
         chance = (np.maximum(0.01, soil * water * warm) * light
@@ -1104,7 +1111,7 @@ class World:
             grass = self.SP_GRASS[sp]                    # grasses still knit a thin sod on dry ground;
             ok &= ~sparse | (crowd <= np.where(dry & ~grass, 0, np.where(dry, 1, 2)))  # shrubs keep apart
             chance = np.where(dry, chance * np.where(grass, 0.6, 0.3), chance)
-        fit = (soil > 0) & (water > 0) & (warm > 0) & (wk == 0) & ~self._thing_mask[ty, tx]
+        fit = (soil > 0) & (water > 0) & (warm > 0) & (wk == 0) & ~rots & ~self._thing_mask[ty, tx]
         ok &= rng.random(len(sp)) < chance
         if banked:
             wait = fit & ~ok
