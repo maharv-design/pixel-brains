@@ -125,7 +125,7 @@ class Varieties:
         sp = st.sp[slots].astype(np.int64)
         keep = ~world.SP_FUNGUS[sp]
         slots, sp = slots[keep], sp[keep]
-        g = st.genes[slots]
+        g = st.genes[slots, :G.N]
         ch, cw = -(-world.height // CELL), -(-world.width // CELL)
         cell = (st.y[slots] // CELL).astype(np.int64) * cw + st.x[slots] // CELL
         key = sp * (ch * cw) + cell

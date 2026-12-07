@@ -31,9 +31,11 @@ class PlantStore:
         self.life = np.ones(capacity, np.int32)
         self.vigor = np.ones(capacity, np.float32)
         self.born = np.zeros(capacity, np.int32)     # the day it sprouted
-        self.genes = np.zeros((capacity, G.N), np.float32)   # offsets from the wild type (sim/genes.py)
+        self.genes = np.zeros((capacity, G.N), np.float32)       # trait genes: offsets from the wild type (sim/genes.py)
+        self.brain = np.zeros((capacity, G.TOTAL - G.N), np.float32)   # its brain's weights (sim/brain.py)
+        self.effort = np.full((capacity, 4), 0.25, np.float32)   # its brain's latest choice (sim/brain.py)
 
-    ARRAYS = ("alive", "sp", "x", "y", "size", "age", "life", "vigor", "born", "genes")
+    ARRAYS = ("alive", "sp", "x", "y", "size", "age", "life", "vigor", "born", "genes", "brain", "effort")
 
     def _grow(self):
         cap = len(self.alive) * 2
@@ -46,6 +48,7 @@ class PlantStore:
         self.objs += [None] * (cap - len(self.objs))
 
     def add(self, plant, sp_index, day, genes=None):
+        """genes: a whole row (traits, then brain), as sim/genes.py makes them."""
         if self.free:
             slot = self.free.pop()
         else:
@@ -60,7 +63,11 @@ class PlantStore:
         self.life[slot] = plant.lifespan
         self.vigor[slot] = plant.vigor
         self.born[slot] = day
-        self.genes[slot] = 0 if genes is None else genes
+        if genes is None:
+            self.genes[slot], self.brain[slot] = 0, 0
+        else:
+            self.genes[slot], self.brain[slot] = genes[:G.N], genes[G.N:]
+        self.effort[slot] = 0.25
         self.objs[slot] = plant
         return slot
 
@@ -100,6 +107,11 @@ class Plant:
     @property
     def genes(self):
         return self._store.genes[self.slot] if self.alive else np.zeros(G.N, np.float32)
+
+    @property
+    def effort(self):
+        """How its brain is splitting its effort right now: shares of grow, roots, seeds, harden."""
+        return self._store.effort[self.slot] if self.alive else np.full(4, 0.25, np.float32)
 
     @property
     def hue(self):

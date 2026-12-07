@@ -116,14 +116,14 @@ find, study or do. And the research theme ties it together: **learning how every
 connected**.
 - **Evolution** makes new varieties appear in different places: new things to find, each
   with a family tree in the journal showing where it split off (an Obsidian-style graph of nodes, 13b).
-- **The underground network** (see section 1): tree roots and fungi linked through the soil,
-  trading food and passing signals. Mapping it and working out what it does is the heart of
-  the research.
-- **The field-guide brain (core):** a small classifier that you train yourself from the samples
+- **The underground network** (see section 1, milestone 17): tree roots and fungi linked through
+  the soil, trading food and passing signals. Mapping it and working out what it does is the
+  heart of the research. Comes before the field-guide brain.
+- **The field-guide brain (core, 18):** a small classifier that you train yourself from the samples
   you've studied, so it gets better at guessing unknown plants in the field. You see why it's
   confused, and that it's wrong about things it hasn't seen enough of.
-- **Breeding in the lab:** a small garden at the lab where you cross plants and choose which
-  seeds to keep: selection by hand, next to the natural selection happening outside.
+- **Breeding in the lab (21, after the ML):** a small garden at the lab where you cross plants and
+  choose which seeds to keep: selection by hand, next to the natural selection happening outside.
 - **Plant and animal brains** you can read with the brain inspector.
 
 ---
@@ -710,12 +710,12 @@ Each ends with something you can run and look at.
     sets a variety apart, when and where it first appeared, how many now). Unidentified ones
     are "?" circles; died out (none for a whole year) fade. Drawn at half resolution with no
     smoothing and scaled 2x, so it's pixel art like the rest. Still to do from the idea below:
-    links labeled with the trait, a node's genes against its parent's, crosses from 14b,
+    links labeled with the trait, a node's genes against its parent's, crosses from the lab garden (21),
     varieties of varieties.
     The original idea: an Obsidian-style graph view in the journal or lab:
     nodes you can pan, zoom and drag, joined by links, that settle into place with a gentle
     force layout. Each node is a stage in a lineage: the real starting species, then each
-    variety that branched off it (and, for 14b, the crosses you bred). A node's size is how
+    variety that branched off it (and, with the lab garden in 21, the crosses you bred). A node's size is how
     many are alive now, its color is its flower or leaf color, and faded nodes are lines that
     died out. Links show which came from which, labeled with the main trait that changed
     ("taller", "frost-hardy", "white flowers"). Click a node to open its page: its genes
@@ -723,28 +723,46 @@ Each ends with something you can run and look at.
     sampled yet stay as "? ? ?" nodes, so the graph is also a map of what's left to find.
     Over a long game it becomes the record of what this world evolved into (see "evolving
     fiction" in section 8). Could share its drawing code with the underground network
-    view (17b), which is a graph too.
-14. **Experiments**: force a 5-year drought, raise mountains, and watch adaptation happen.
-14b. **Lab garden & breeding**: grow samples in beds by the lab, cross two plants, pick which
-    seeds to keep, and watch traits shift over a few generations (selection by hand). A
-    good variety can be planted back out in the world.
-
+    view (17), which is a graph too.
 **Phase 3: plant brains (ML part 2)**
-15. **Neural network** in `brain.py`: inputs (light, water, energy, age, season) → outputs
-    (spend on height / roots / leaves / seeds). Weights inherited + mutated.
+Order (Dec 2026): the brains first, then the tree and fungus network, then the field-guide
+brain, which can then also learn from what the network shows.
+15. ✅ **Plant brains** (Dec 2026, sim/brain.py): every plant carries a tiny neural network
+    (6 inputs, 5 hidden, 4 outputs: 59 weights) in its genes. It models what real plants do
+    with hormones (plasticity), not thinking: it reads **light, dryness, how close frost is,
+    day length, whether days are getting longer, and its age**, and splits its effort between
+    **growing** toward the light, **roots**, **seeds** and **hardening** off for cold (softmax
+    shares). Each plant rethinks every 4 days.
+    - *What the choices do:* an even split is exactly the old fixed rules; leaning one way makes
+      that response up to 60% stronger and the others weaker: less shaded out, fewer drought
+      or frost deaths, more seeds. Seeds have a real cost: leaning into seed shortens life a
+      little, holding back lengthens it. So species still behave like the real ones.
+    - *Instinct (supervised learning):* real species already have these responses, so each
+      starts from a brain trained once by backpropagation (from scratch in numpy, 0.7 s) to
+      copy textbook behavior: seedlings in shade stretch, dry ground means roots, frost and
+      short days mean hardening, long summer days mean seed once grown. Error ~2%.
+    - *Evolution (neuroevolution):* every first plant is the instinct plus variation; seeds
+      inherit their parent's weights with small mutations, and the world selects. The seed bank
+      keeps one real brain per 16x16 patch (brains can't be averaged).
+    - *Results (20-year test):* plant counts by kind stay within ~10% of the old rules. Evolution
+      reshapes the instinct: summer seeding strengthens, drought rooting weakens where
+      droughts are rare. Regional differences are still small after 20 years (seeds mix
+      widely); the brain inspector (16) is where they'll show.
+    - The inspector shows what an identified plant is putting its effort into right now.
+    - Cost: ~+35% per sim day (69 vs 51 ms at 160k plants); frame times unchanged.
 16. **Brain inspector**: study a plant in the lab, see its network and what it decides.
     Compare evolved "smart" plants against fixed-rule plants.
-17. **Field-guide brain (core)**: a classifier the player trains from studied samples
+17. **The underground network** (see section 1): mycelium per fungus species, links to host
+    trees, sugar/water/signals flowing along the graph, signals as brain inputs, clues to
+    discover it, root samples, a network overlay instrument, experiments.
+18. **Field-guide brain (core)**: a classifier the player trains from studied samples
     (what it can see: leaf shape, color, height, habitat). In the field it guesses at unknown
     plants with a confidence; you see which features it relied on and where it's wrong.
     Built from scratch in numpy, starting simple (nearest neighbor), then a small network.
-17b. **The underground network** (see section 1): mycelium per fungus species, links to host
-    trees, sugar/water/signals flowing along the graph, signals as brain inputs, clues to
-    discover it, root samples, a network overlay instrument, experiments.
 
 **Phase 4: critters**
-18. Herbivores that eat plants and carry seeds (see the v1 critter plan). More things to study.
-19. **Birds** (on hold for now, Dec 2026; deliberately left out of the ambient animations).
+19. Herbivores that eat plants and carry seeds (see the v1 critter plan). More things to study.
+20. **Birds** (on hold for now, Dec 2026; deliberately left out of the ambient animations).
     Birds belong with the critters, so they get real behavior instead of being decoration:
     - *Part of the ML:* each bird species has a small brain (same idea as plant brains in
       Phase 3) that decides where to feed, when to flock, when to flee from you, when to
@@ -766,10 +784,22 @@ Each ends with something you can run and look at.
     - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
       hike out at different times and seasons.
 
+**Phase 5: hands-on (after the ML, Dec 2026)**
+The interactive parts come last, once the machine learning (evolution, plant brains, the
+underground network, the field-guide brain and critters) is in: they then have all of it to
+work with.
+21. **Lab garden & breeding**: grow samples in beds by the lab, cross two plants, pick which
+    seeds to keep, and watch traits shift over a few generations (selection by hand). A
+    good variety can be planted back out in the world.
+22. **Experiments** (moved from Phase 2, Dec 2026): a lab tool to set up a 5-year drought or
+    raise a mountain on purpose, and watch the plants evolve to cope.
+23. **Care actions & tools**: what knowing a plant lets you do (see "What research unlocks" in
+    section 8): replanting burns, seeding meadows, and simple tools (plant seeds, water, chop).
+    Bank cuttings, stepping stones and log jams (11b) were the first of these.
+
 ### Extras for later
-Fire (and plants that need fire to sprout) · disease · pollinators · player tools
-(plant seeds, water, chop) · bigger maps · rotating camera · save/load worlds ·
-time-lapse recording.
+Fire (and plants that need fire to sprout) · disease · pollinators · bigger maps ·
+rotating camera · save/load worlds · time-lapse recording.
 
 ---
 
@@ -806,7 +836,7 @@ time-lapse recording.
   - **Care actions:** knowing a plant lets you plant and use it (bank cuttings already work this
     way; more to come: replanting burns, seeding meadows).
   - **Lab garden & seeds:** identified species can be grown and crossed in beds by the lab
-    (14b, Phase 2).
+    (21, Phase 5).
   - **Uses, food & medicine:** journal pages gain each plant's real traditional and modern
     uses (berries, teas, remedies, fibre) as you study more samples. Knowledge, not survival:
     nothing you need to eat or cure.

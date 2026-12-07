@@ -56,6 +56,7 @@ from sim.seedbank import SeedBank
 from sim.census import Census
 from sim.waters import Waters
 from sim.varieties import CHECK_EVERY, Varieties
+from sim import brain as B
 from sim import genes as G
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
 from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
@@ -887,39 +888,64 @@ class World:
             if frost.any():
                 grown = frost & (age >= mature)
                 self.seedbank.deposit(sp[grown], st.x[slots[grown]], st.y[slots[grown]], n=2,
-                                      genes=st.genes[slots[grown]])
+                                      genes=st.genes[slots[grown]], brains=st.brain[slots[grown]])
                 old_age = old_age | frost
         dies = old_age.copy()
         young = age < mature
-        shade = self.shade[st.y[slots], st.x[slots]]
-        # Shaded out: too dark for this species. Grown trees are up in the canopy, out of it.
+        px, py = st.x[slots], st.y[slots]
+        shade = self.shade[py, px]
         g = st.genes[slots]
+        # Its brain (sim/brain.py) senses the day and splits its effort; each response is then
+        # stronger or weaker than the fixed rule (eff = 1: just the rule). Each plant rethinks
+        # every few days (a hormone response takes days anyway), a share of them each day.
+        temp = self.terrain.temperature
+        think = np.flatnonzero((slots + self.day) % B.THINK_EVERY == 0)
+        if len(think):
+            ts, tg, tsp = slots[think], g[think], sp[think]
+            moist = self.moisture[py[think], px[think]] + self.climate.wetness + SHADE_DAMP * shade[think]
+            margin = temp[py[think], px[think]] + self._temp_offset - self.SP_COLD[tsp] - tg[:, G.TEMP]
+            st.effort[ts] = B.think(st.brain[ts], B.senses(
+                1 - shade[think], self.SP_WATER[tsp] + tg[:, G.WATER] - moist, margin,
+                self.climate.phase(self.time), age[think], mature[think]))
+        eff = B.effects(st.effort[slots])
+        rand = self.rng.random
+        # The cost of reproduction: putting more than usual into seeds wears a plant out (its
+        # life shortens by up to LIFE_COST days a day); holding back lets it live longer.
+        lean = eff[:, B.SEEDS] - 1
+        st.life[slots] -= (rand(len(slots)) < np.abs(lean) * B.LIFE_COST) * np.sign(lean).astype(np.int32)
+        # Shaded out: too dark for this species. Grown trees are up in the canopy, out of it.
         dark = (np.clip(shade - self.SP_SHADE[sp] - g[:, G.SHADE], 0, 1) * ~(self.SP_TREE[sp] & ~young)
                 * np.exp(-2 * g[:, G.SIZE]))                       # (a bigger plant stands above more of it)
-        dies |= self.rng.random(len(slots)) < dark * np.where(young, 0.005, 0.002)
+        i = np.flatnonzero(dark > 0)
+        if len(i):                                         # (growing up toward the light helps)
+            dies[i] |= rand(len(i)) < dark[i] * np.where(young[i], 0.005, 0.002) * eff[i, B.GROW] ** -1.5
         # A fungus whose host trees died (or whose log rotted away) starves.
         fungus = self.SP_FUNGUS[sp]
         if fungus.any():
-            lost = fungus & ~self._host[sp, st.y[slots], st.x[slots]]
-            dies |= lost & (self.rng.random(len(slots)) < 0.05)
+            lost = fungus & ~self._host[sp, py, px]
+            dies |= lost & (rand(len(slots)) < 0.05)
         # Beside a river that has run low: the water-loving bank plants (willow, dogwood, sedge)
-        # go thirsty as the water table drops; seedlings first.
-        loss = self.rivers.bank_loss[st.y[slots], st.x[slots]]
-        thirsty = (loss > 0.04) & (self.SP_WATER[sp] > 0.5) & ~dies
-        if thirsty.any():
-            dies |= thirsty & (self.rng.random(len(slots)) < loss * self.SP_WATER[sp] * np.where(young, 0.03, 0.003))
-        stressed = self._stress_today[sp] & ~dies
-        if stressed.any():
+        # go thirsty as the water table drops; seedlings first (deep roots help).
+        loss = self.rivers.bank_loss[py, px]
+        i = np.flatnonzero((loss > 0.04) & (self.SP_WATER[sp] > 0.5) & ~dies)
+        if len(i):
+            dies[i] |= rand(len(i)) < (loss[i] * self.SP_WATER[sp[i]] * np.where(young[i], 0.03, 0.003)
+                                       * eff[i, B.ROOTS] ** -1.5)
+        i = np.flatnonzero(self._stress_today[sp] & ~dies)
+        if len(i):
             wet = self.climate.wetness
+            si = sp[i]
             if wet < -0.15:                                # drought: thirsty plants suffer most,
-                frailty = np.where(age < mature * 0.25, 0.06, np.where(young, 0.015, 0.0015))
-                thirst = np.clip(self.SP_WATER[sp] + g[:, G.WATER], 0.05, 1)
-                risk = (-wet - 0.15) * thirst * frailty * (1 - 0.5 * shade)   # less in shade
-                dies |= stressed & (self.rng.random(len(slots)) < risk)
-            now = self.terrain.temperature[st.y[slots], st.x[slots]] + self._temp_offset
-            frost = stressed & (now < self.SP_COLD[sp] + g[:, G.TEMP])
-            if frost.any():
-                dies |= frost & (self.rng.random(len(slots)) < np.where(young, 0.02, 0.001))
+                frailty = np.where(age[i] < mature[i] * 0.25, 0.06, np.where(young[i], 0.015, 0.0015))
+                thirst = np.clip(self.SP_WATER[si] + g[i, G.WATER], 0.05, 1)
+                risk = (-wet - 0.15) * thirst * frailty * (1 - 0.5 * shade[i])   # less in shade
+                risk *= eff[i, B.ROOTS] ** -1.5 * eff[i, B.GROW] ** 0.5   # (roots help; tall thin growth loses water)
+                dies[i] |= rand(len(i)) < risk
+            now = temp[py[i], px[i]] + self._temp_offset
+            f = np.flatnonzero(now < self.SP_COLD[si] + g[i, G.TEMP])
+            if len(f):                                     # frost (hardened off: much less harm)
+                j = i[f]
+                dies[j] |= rand(len(j)) < np.where(young[j], 0.02, 0.001) * eff[j, B.HARDEN] ** -1.5
         for slot, natural in zip(slots[dies].tolist(), old_age[dies].tolist()):
             p = st.objs[slot]
             self.remove_plant(p)
@@ -928,6 +954,7 @@ class World:
 
         keep = ~dies
         slots, age, sp, mature = slots[keep], age[keep], sp[keep], mature[keep]
+        seed_effort = eff[keep, B.SEEDS]
         spread = (age == mature) & (self.SP_SIZE[sp] > st.size[slots])
         for slot in slots[spread]:
             if st.alive[slot]:
@@ -935,7 +962,7 @@ class World:
 
         g = st.genes[slots]
         seeding = (age >= mature) & (self.rng.random(len(slots)) < self.SP_SEED_CHANCE[sp]
-                                     * np.exp(g[:, G.SEEDS] - 0.5 * g[:, G.SIZE]))
+                                     * np.exp(g[:, G.SEEDS] - 0.5 * g[:, G.SIZE]) * seed_effort)
         parents = slots[seeding]
         parents = parents[st.alive[parents]]               # (an oak spreading may have crushed some)
         if len(parents):
@@ -977,16 +1004,29 @@ class World:
         tx = st.x[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
         ty = st.y[par] - r + (rng.random(len(sp)) * span).astype(np.int32)
         ok = (tx >= 0) & (tx < self.width) & (ty >= 0) & (ty < self.height)
-        self._sprout(sp[ok], tx[ok], ty[ok], genes=G.mutate(st.genes[par[ok]], rng))
+        self._sprout(sp[ok], tx[ok], ty[ok], parents=par[ok])
 
-    def _sprout(self, sp, tx, ty, chance_scale=1.0, banked=True, genes=None):
+    def _sprout(self, sp, tx, ty, chance_scale=1.0, banked=True, genes=None, parents=None):
         """Seeds (or spores) of species sp landing on tiles (tx, ty): which ones take. Seeds of
         seed-bank species that land on soil and don't take wait in the soil (sim/seedbank.py),
-        unless they came out of the bank (banked=False)."""
+        unless they came out of the bank (banked=False).
+        Their genes: given whole (genes), inherited from parent slots (parents), or else wild
+        (spores blowing in). Most seeds never take, so a brain is only copied and mutated for
+        the ones that do (or that wait in the soil)."""
         st, rng = self.store, self.rng
-        if genes is None:
-            genes = G.wild(len(sp), rng)               # (spores blowing in: no parent here)
-        pref_t = self.SP_TEMP[sp] + genes[:, G.TEMP]
+        if genes is not None:
+            traits = genes[:, :G.N]
+            brains = lambda m: genes[m, G.N:]
+            whole = lambda m: genes[m]
+        elif parents is not None:
+            traits = G.mutate_traits(st.genes[parents], rng)
+            brains = lambda m: st.brain[parents[m]]       # (waiting seeds: mutated when they come up)
+            whole = lambda m: np.concatenate([traits[m], B.mutate(st.brain[parents[m]], rng)], 1)
+        else:
+            traits = G.wild_traits(len(sp), rng)
+            brains = lambda m: B.wild(len(m), rng)
+            whole = lambda m: np.concatenate([traits[m], B.wild(int(m.sum()), rng)], 1)
+        pref_t = self.SP_TEMP[sp] + traits[:, G.TEMP]
         h = self.SP_HEIGHT[sp]
         wk = self._water_kind[ty, tx]
         occ = self._occ[ty, tx]
@@ -1000,9 +1040,9 @@ class World:
         shade = self.shade[ty, tx]
         soil = 1 - 1.8 * np.abs(self.fertility[ty, tx] - self.SP_SOIL[sp])
         moist = self.moisture[ty, tx] + self.climate.wetness + SHADE_DAMP * shade
-        water = 1 - 1.8 * np.abs(moist - self.SP_WATER[sp] - genes[:, G.WATER])
+        water = 1 - 1.8 * np.abs(moist - self.SP_WATER[sp] - traits[:, G.WATER])
         warm = 1 - np.abs(temp - pref_t) / self.SP_RANGE[sp]
-        light = 1 - shade * (1 - np.clip(self.SP_SHADE[sp] + genes[:, G.SHADE], 0, 1))   # sun-lovers hardly sprout under trees
+        light = 1 - shade * (1 - np.clip(self.SP_SHADE[sp] + traits[:, G.SHADE], 0, 1))   # sun-lovers hardly sprout under trees
         ok &= (soil > 0) & (water > 0) & (warm > 0)
         salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
         ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))
@@ -1035,10 +1075,11 @@ class World:
         if banked:
             wait = fit & ~ok
             if wait.any():
-                self.seedbank.deposit(sp[wait], tx[wait], ty[wait], genes=genes[wait])
+                w = np.flatnonzero(wait)
+                self.seedbank.deposit(sp[w], tx[w], ty[w], genes=traits[w], brains=lambda i: brains(w[i]))
 
         species = self.species_list
-        kept = genes[ok]
+        kept = whole(ok)
         for k, (s, x, y) in enumerate(zip(sp[ok].tolist(), tx[ok].tolist(), ty[ok].tolist())):
             sp_obj = species[s]
             if self._can_take(sp_obj, x, y):             # (an earlier seed may have just taken it)

@@ -39,9 +39,14 @@ class SeedBank:
         ch, cw = -(-h // CELL), -(-w // CELL)
         self.gsum = np.zeros((len(self.species), ch, cw, G.N), np.float64)
         self.gw = np.zeros((len(self.species), ch, cw), np.float64)
+        # Brains can't be averaged (an average of two networks is neither), so each patch keeps
+        # the brain of one seed left there, picked at random among all of them.
+        self.brains = np.zeros((len(self.species), ch, cw, G.TOTAL - G.N), np.float32)
 
-    def deposit(self, sp, tx, ty, n=1, genes=None):
-        """Seeds of species sp (arrays) waiting at tiles (tx, ty) from now on, with their genes."""
+    def deposit(self, sp, tx, ty, n=1, genes=None, brains=None):
+        """Seeds of species sp (arrays) waiting at tiles (tx, ty) from now on, with their trait
+        genes and brains: an array (a row per seed) or a function giving the rows for some of
+        them (so only the few brains that get kept are ever copied)."""
         rows = self.row_of[sp]
         keep = rows >= 0
         if not keep.any():
@@ -51,16 +56,23 @@ class SeedBank:
         self.seeds[r, y, x] = np.minimum(CAP, cur + n).astype(np.uint8)
         if genes is not None:
             cy, cx = y // CELL, x // CELL
-            np.add.at(self.gsum, (r, cy, cx), genes[keep].astype(np.float64) * n)
+            g = genes[keep]
+            np.add.at(self.gsum, (r, cy, cx), g[:, :G.N].astype(np.float64) * n)
             np.add.at(self.gw, (r, cy, cx), n)
+            if brains is not None:
+                take = np.flatnonzero(self.world.rng.random(len(r)) < n / np.maximum(self.gw[r, cy, cx], 1e-9))
+                if len(take):
+                    rows = np.flatnonzero(keep)[take]
+                    self.brains[r[take], cy[take], cx[take]] = brains(rows) if callable(brains) else brains[rows]
 
     def _genes(self, k, tx, ty, rng):
-        """Genes for seeds coming up out of the bank: the average of what was left there."""
+        """Genes for seeds coming up out of the bank: the average of what was left there (and
+        the brain of one of them)."""
         cy, cx = ty // CELL, tx // CELL
         w = self.gw[k, cy, cx]
         mean = self.gsum[k, cy, cx] / np.maximum(w, 1e-9)[:, None]
         mean[w <= 0] = 0
-        return G.mutate(mean.astype(np.float32), rng)
+        return G.mutate(np.concatenate([mean.astype(np.float32), self.brains[k, cy, cx]], 1), rng)
 
     def new_day(self, rng):
         """All of today's seed bank work at once."""

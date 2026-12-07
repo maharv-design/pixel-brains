@@ -103,6 +103,12 @@ def describe_thing(world, plant_art, thing, journal=None):
 SHADE_TOLERANCE = ("needs full sun", "likes sun", "takes some shade", "takes deep shade", "a shade lover")
 
 
+def effort_text(effort):
+    """Its brain's current split (sim/brain.py), the two biggest shares: "seeds 41%, roots 24%"."""
+    top = sorted(zip(effort.tolist(), ("growing", "roots", "seeds", "hardening")), reverse=True)[:2]
+    return ", ".join(f"{name} {share:.0%}" for share, name in top)
+
+
 def host_text(world, sp):
     """What a fungus lives on: "fallen logs", or its host trees' names."""
     names = ["fallen logs" if k == "log" else "freshly burned ground" if k == "burn" else world.species_list[world.sp_index[k]].name.lower() + " roots"
@@ -191,6 +197,7 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
                 ("Grown up at", age_text(sp.mature_age).replace(" old", "")),
                 ("Seeds reach", f"{sp.seed_range} tile{'s' if sp.seed_range != 1 else ''}"),
                 *[(f"This one: {k.lower()}", v) for k, v in genes_describe(plant.genes, sp)],
+                *([] if sp.fungus else [("Putting effort into", effort_text(plant.effort))]),
                 ("Height", height_text(art)),
                 ("Footprint", footprint),
                 ("Ground", ground_text(world, plant.x, plant.y)),

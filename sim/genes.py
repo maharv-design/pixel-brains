@@ -24,13 +24,19 @@ white-flowered one). Most sports don't last; a few find a place that suits them 
 new line.
 
 The genes are all small numbers kept in one array per plant (PlantStore.genes), so the daily
-rules can use them for thousands of plants at once.
+rules can use them for thousands of plants at once. After the trait genes (the first N columns)
+come the weights of the plant's brain (sim/brain.py, BRAIN columns): inherited and mutated the
+same way, so brains evolve too.
 """
 import numpy as np
+
+from sim import brain
 
 NAMES = ("temp", "water", "shade", "size", "seeds", "hue", "pale")
 TEMP, WATER, SHADE, SIZE, SEEDS, HUE, PALE = range(7)
 N = len(NAMES)
+BRAIN = slice(N, N + brain.P)    # the brain's weights
+TOTAL = N + brain.P              # columns per plant
 STEP = np.array([0.2, 0.01, 0.01, 0.015, 0.02, 1.5, 0.0], np.float32)    # typical change per generation
 LIMIT = np.array([4.0, 0.2, 0.2, 0.35, 0.4, 30.0, 1.0], np.float32)     # how far from the wild type
 LOW = -LIMIT.copy()
@@ -42,9 +48,10 @@ HUE_BIN = 10                    # degrees of hue drift per drawn color (keeps th
 WHITE = 100                     # the drawn color code of a white-flowered form
 
 
-def mutate(parents, rng):
-    """Children's genes from their parents' (rows): a small random change in every gene."""
-    child = parents + rng.normal(0.0, 1.0, parents.shape).astype(np.float32) * STEP
+def mutate_traits(traits, rng):
+    """Children's trait genes (the first N columns) from their parents': a small random change
+    in every gene."""
+    child = traits + rng.normal(0.0, 1.0, traits.shape).astype(np.float32) * STEP
     sport = np.flatnonzero(rng.random(len(child)) < SPORT)
     if len(sport):                                 # now and then an odd one: much bigger, a new color...
         gene = rng.integers(0, N, len(sport))
@@ -52,10 +59,19 @@ def mutate(parents, rng):
     return np.clip(child, LOW, LIMIT)
 
 
-def wild(n, rng):
-    """Genes for plants with no parent here (the starting plants, spores blowing in)."""
+def mutate(parents, rng):
+    """Children's whole genes (traits and brain) from their parents' (rows)."""
+    return np.concatenate([mutate_traits(parents[:, :N], rng), brain.mutate(parents[:, BRAIN], rng)], 1)
+
+
+def wild_traits(n, rng):
     g = rng.normal(0.0, 1.0, (n, N)).astype(np.float32) * STEP * START
     return np.clip(g, LOW, LIMIT)
+
+
+def wild(n, rng):
+    """Genes for plants with no parent here (the starting plants, spores blowing in)."""
+    return np.concatenate([wild_traits(n, rng), brain.wild(n, rng)], 1)
 
 
 def hue_bin(g):
