@@ -288,7 +288,7 @@ def all_sounds(rng):
     out.update({
         "sample_1.wav": lambda: sample_snip(rng), "sample_2.wav": lambda: sample_snip(rng),
         "water_sample.wav": lambda: water_sample(rng), "stones.wav": lambda: clacks(3, rng),
-        "jam_clear.wav": lambda: thunks(rng), "cutting.wav": lambda: dig(rng),
+        "jam_clear.wav": lambda: thunks(rng), "cutting.wav": lambda: dig(rng), "dig.wav": lambda: dig(rng),
         "marker.wav": lambda: tick(rng, 900), "nothing.wav": lambda: nothing(rng),
         "study.wav": lambda: study(rng),
         "identified.wav": lambda: chord((523.25, 659.25, 783.99)),          # C E G

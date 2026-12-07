@@ -21,7 +21,7 @@ flower_color = [206, 40, 32]
 crown = "agaric"
 leaves = "fungus"
 fungus = true
-hosts = ["pine", "spruce", "aspen"]
+hosts = ["pine", "ponderosa", "spruce", "shorepine", "aspen"]
 notes = """
 The fly agaric: red cap, white warts. The fungus lives on the roots of pine, spruce and \
 aspen, trading sugars with them, and only shows in autumn. Poisonous."""
@@ -46,10 +46,36 @@ flower_color = [240, 186, 70]
 crown = "funnel"
 leaves = "fungus"
 fungus = true
-hosts = ["oak", "maple"]
+hosts = ["oak", "spruce", "pine"]
 notes = """
 Golden, funnel-shaped mushrooms that come up in late summer and autumn. The fungus lives \
-on the roots of oak and maple."""
+on the roots of oaks, and of spruce and pine in the mountains."""
+
+# King bolete (porcini): partners with conifers and oaks alike, so its threads can join a
+# spruce grove to the oaks beside it.
+[bolete]
+name = "King Bolete"
+form = "mushroom"
+size = 1
+height = 1
+mature_age = 60
+lifespan = [1500, 4000]
+seed_chance = 0.01
+seeds = 1
+seed_range = 5
+soil = 0.5
+water = 0.6
+temp = 8
+temp_range = 9
+shade = 1.0
+leaf_color = [226, 214, 186]
+flower_color = [128, 78, 44]
+crown = "bolete"
+leaves = "fungus"
+fungus = true
+hosts = ["spruce", "pine", "ponderosa", "shorepine", "oak"]
+notes = """
+A fat, bun-capped mushroom with sponge-like pores instead of gills: the porcini of Italian cooking. Its fungus wraps the roots of spruce, pine and oak, and one fungus can partner with several kinds of tree at once."""
 
 [turkeytail]
 name = "Turkey Tail"

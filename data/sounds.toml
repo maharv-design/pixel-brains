@@ -61,6 +61,10 @@ volume = 0.5
 files = ["water_sample.wav"]
 volume = 0.5
 
+[events.dig]
+files = ["dig.wav"]
+volume = 0.6
+
 [events.stones]
 files = ["stones.wav"]
 volume = 0.6
@@ -108,14 +112,6 @@ volume = 0.4
 [events.page]
 files = ["page_1.wav", "page_2.wav"]
 volume = 0.35
-
-[events.graph_open]
-files = ["tick.wav"]
-volume = 0.3
-
-[events.graph_close]
-files = ["tick.wav"]
-volume = 0.25
 
 # --- the world ---
 

@@ -191,3 +191,30 @@ salt = 0.9
 notes = """
 A low, creeping pea of beaches and dunes, with purple flowers. Its seeds stay alive for \
 years floating in salt water, so it spreads along coasts by sea."""
+
+# Indian pipe: a ghost of a plant. No green at all, so it can't make its own food: it taps the
+# threads of a mushroom fungus under conifers and oaks and takes the sugar the trees put in.
+# Only in deep shade where those threads are thick (hosts = ["network"]). Its dust-fine seeds
+# drift far, like spores.
+[indianpipe]
+name = "Indian Pipe"
+form = "flower"
+size = 1
+height = 1
+mature_age = 40
+lifespan = [200, 600]
+seed_chance = 0.01
+seeds = 1
+seed_range = 8
+soil = 0.6
+water = 0.6
+temp = 8
+temp_range = 9
+shade = 1.0
+leaf_color = [238, 234, 226]
+flower_color = [240, 222, 222]
+crown = "pipe"
+leaves = "dieback"
+hosts = ["network"]
+notes = """
+A waxy white plant with no green at all, nodding like a little pipe, that turns black as it ages. With no green it can't make its own food: it taps the threads of the mushroom fungi under conifers and oaks, and takes the sugar the trees put into them. A cheater on the underground network, and a sign that the network is there."""

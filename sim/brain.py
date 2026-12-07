@@ -12,7 +12,8 @@ neural network, small enough to read:
       frost (how close) ├──── weights ───── ● ● ● ● ● ─────┼─ seeds
       day length        │                                  └─ harden   (cold)
       days lengthening  │
-      age              ─┘
+      age               │
+      network signal   ─┘   (a drought warning through its roots: sim/network.py)
 
 The outputs go through softmax: four shares that add up to 1, so more of one means less of
 the others (a plant has only so much to spend). Even shares (0.25 each) behave exactly like
@@ -36,13 +37,13 @@ one row of inputs per plant.
 """
 import numpy as np
 
-INPUTS = ("light", "dryness", "frost", "day length", "days lengthening", "age")
+INPUTS = ("light", "dryness", "frost", "day length", "days lengthening", "age", "network signal")
 OUTPUTS = ("grow", "roots", "seeds", "harden")
 GROW, ROOTS, SEEDS, HARDEN = range(4)
 WORDS = {"grow": "growing toward the light", "roots": "roots", "seeds": "seeds",
          "harden": "hardening off for the cold"}
 NI, NH, NO = len(INPUTS), 5, len(OUTPUTS)
-P = NI * NH + NH + NH * NO + NO          # weights per brain (59)
+P = NI * NH + NH + NH * NO + NO          # weights per brain (64)
 MIN_EFFECT, MAX_EFFECT = 0.4, 1.6        # how much weaker / stronger a response can get
 THINK_EVERY = 4                          # days between a plant's rethinks
 LIFE_COST = 0.5                          # days of life a day lost at full seed effort (gained at least)
@@ -80,13 +81,14 @@ def effects(shares):
     return np.clip(shares * NO, MIN_EFFECT, MAX_EFFECT)
 
 
-def senses(light, dryness, frost_margin, phase, age, mature):
-    """The inputs, each scaled to about -1 .. 1.
+def senses(light, dryness, frost_margin, phase, age, mature, signal=None):
+    """The inputs, each scaled to about -1 .. 1 (the signal 0 .. 1: 0 is silence).
       light         0 (deep shade) .. 1 (full sun)
       dryness       how much drier the ground is than it likes (species' 0..1 scale)
       frost_margin  degrees above the temperature that hurts it (0 = frost now)
       phase         time of year, 0 .. 1 (0 = start of spring)
-      age, mature   days"""
+      age, mature   days
+      signal        the drought signal heard through the underground network, 0 .. 1"""
     a = 2 * np.pi * phase
     return np.stack([
         2 * light - 1,
@@ -95,6 +97,7 @@ def senses(light, dryness, frost_margin, phase, age, mature):
         np.full_like(light, np.sin(a)),                 # day length: long in summer
         np.full_like(light, np.cos(a)),                 # days getting longer (spring) or shorter
         np.clip(age / np.maximum(mature, 1), 0, 2) - 1,
+        np.zeros_like(light) if signal is None else np.clip(signal, 0, 1),
     ], 1).astype(np.float32)
 
 
@@ -117,8 +120,9 @@ def teacher(x):
     """What a textbook says a plant does, as output scores (before softmax) for inputs x:
     seedlings in shade stretch for the light; dry ground means roots; frost coming, short and
     shortening days mean hardening off; long summer days mean flowering and seed, but only once
-    it's old enough to make seed."""
-    light, dry, frost, day, lengthening, age = x.T
+    it's old enough to make seed. The network signal: no textbook answer (whether trees warn each
+    other is still argued about), so the instinct ignores it and evolution gets to decide."""
+    light, dry, frost, day, lengthening, age, signal = x.T
     shade = (1 - light) / 2
     young = 1 / (1 + np.exp(age * 6))                   # 1 for a seedling, 0 once grown
     out = np.zeros((len(x), NO))
@@ -140,7 +144,8 @@ def train(steps=1500, samples=4096, rate=0.03, seed=0):
     rng = np.random.default_rng(seed)
     phase = rng.random(samples)
     x = np.stack([rng.uniform(-1, 1, samples), rng.uniform(-1, 1, samples), rng.uniform(-1, 1, samples),
-                  np.sin(2 * np.pi * phase), np.cos(2 * np.pi * phase), rng.uniform(-1, 1, samples)], 1)
+                  np.sin(2 * np.pi * phase), np.cos(2 * np.pi * phase), rng.uniform(-1, 1, samples),
+                  rng.random(samples) * (rng.random(samples) < 0.5)], 1)
     target = _softmax(teacher(x))
     params = [rng.normal(0, 0.5, (NI, NH)), np.zeros(NH), rng.normal(0, 0.5, (NH, NO)), np.zeros(NO)]
     m = [np.zeros_like(p) for p in params]

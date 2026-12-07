@@ -339,13 +339,22 @@ pixel-brains/
     plant.py           one plant: life stage, energy, growing, dying, seeding
     genome.py          traits, mutation, genetic distance
     species.py         starter presets, species tracking & naming
+    network.py         the underground fungus network (17)
+    guide.py           the field-guide brain: matching and a small network (18)
   render/
     iso.py             isometric tiles, camera, mouse→tile picking
     plant_art.py       procedural plant drawing from genes
+    looks.py           what the field guide sees: measurements from a plant's picture
     overlays.py        moisture/light/etc. heatmaps
   ui/
     inspector.py       click a tile: show the plant's genes, stage, energy
-    graph.py           population per kind over time (G)
+    journal_view.py    the journal (J), the one book: tabbed pages for plants, the field guide,
+                       waters, brains, underground, the web of plants and populations
+    guide_page.py      the field guide page (18)
+    brain_page.py      the brain inspector page (16)
+    network_page.py    the underground page (17)
+    evo_graph.py       the web of plants page (species and varieties as a graph)
+    graph.py           the populations page (per kind over time)
   ideas/               parked ideas (critter plan v1)
   saves/
   requirements.txt
@@ -750,15 +759,89 @@ brain, which can then also learn from what the network shows.
       widely); the brain inspector (16) is where they'll show.
     - The inspector shows what an identified plant is putting its effort into right now.
     - Cost: ~+35% per sim day (69 vs 51 ms at 160k plants); frame times unchanged.
-16. **Brain inspector**: study a plant in the lab, see its network and what it decides.
-    Compare evolved "smart" plants against fixed-rule plants.
-17. **The underground network** (see section 1): mycelium per fungus species, links to host
-    trees, sugar/water/signals flowing along the graph, signals as brain inputs, clues to
-    discover it, root samples, a network overlay instrument, experiments.
-18. **Field-guide brain (core)**: a classifier the player trains from studied samples
-    (what it can see: leaf shape, color, height, habitat). In the field it guesses at unknown
-    plants with a confidence; you see which features it relied on and where it's wrong.
-    Built from scratch in numpy, starting simple (nearest neighbor), then a small network.
+16. ✅ **Brain inspector** (built Dec 2026, ui/brain_page.py): the Brains page of the journal.
+    - Every plant sample studied at the lab has its brain read: the plant's own evolved weights
+      and what it was sensing when you took it. You can now sample plants you already know
+      ("the lab can read its brain"), so you can compare the same species from different places.
+    - The page draws the network (senses, 5 hidden units, effort), with each link glowing by
+      how hard it pushes right now (warm up, cool down). Sliders set the situation (light,
+      dryness, cold, time of year, age), with ready-made ones: where it grew, a shaded
+      seedling, a dry summer, an autumn chill, long summer days.
+    - Its choice is shown beside its species' instinct and the old fixed rules (an even split),
+      and in words: "In a dry summer, it puts 58% more of its effort into seeds than its
+      instinct would", plus how far its weights have drifted.
+    - **To revisit (Dec 2026):** the layout is confusing to read; rework it in the polish
+      phase (4b) so it explains itself better.
+    - Later: pin one brain to compare two side by side; run "fixed rules vs evolved" plots in
+      the lab garden (21) to see which survive; the genes bench of the lab (below) is where
+      this page will live once the lab has an inside.
+17. ✅ **The underground network** (built Dec 2026, sim/network.py, ui/network_page.py):
+    - *Mycelium:* each tree fungus (Fly Agaric, Chanterelle, and the new King Bolete, which
+      partners with conifers and oaks alike) has a density per 4x4-tile patch of soil. It starts
+      where spores land among host roots, thickens toward what the roots there can feed, and
+      creeps into neighboring patches with host roots (a few a year), so old forest is threaded
+      through and young groves aren't. It dies back without hosts; fire kills most of it.
+      Tree mushrooms only come up where it's thick.
+    - *What flows (message passing on a grid graph):* sugar spreads step by step from grown
+      trees in the sun to shaded seedlings of host trees (they get shaded out up to 70% less);
+      water from the fungus cuts drought deaths of linked trees (up to 35%); a drought signal
+      hops from patches where linked trees are drying, a few patches a day.
+    - *Brains:* the signal is a 7th brain input. The instinct is trained to ignore it (there's
+      no textbook answer), so whether trees listen is up to evolution.
+    - *Research:* clues first (mushrooms only ever near certain trees; seedlings thriving in
+      shade too deep for them). R digs a root sample; at the lab it shows fungal threads, and
+      the first ones announce the network. The journal's Underground page lists the fungi
+      you've traced and your samples, with a pixel map: dig spots at first, the whole network
+      after 3 samples with threads (and the Underground overlay, O, which shows the threads in
+      the field with the plants faded back: an x-ray). The inspector says which traced
+      fungi link a tree. Field notes say what's settled and what's argued about.
+    - *Results (20-year test):* plant counts by kind within ~7% of before; the network costs
+      ~4 ms a sim day. Networks form over the first few years (the biggest Fly Agaric network
+      links ~500 trees by year 8).
+    - *Added after reading up (Dec 2026):* an **arbuscular network** (AM), the commonest kind
+      in real life: it lives inside the roots of most grasses, wildflowers and shrubs (and maple,
+      juniper, willow), spreads fast and makes no mushroom, so a root sample is the only way to
+      find it. **Soil matters:** the network helps most on poor soil and little on rich soil
+      (help and water scaled by about 1.0 down to 0.15). **Indian Pipe**, a white wildflower with
+      no green leaves, lives only where tree-fungus threads are thick in deep shade, stealing
+      their sugar (a mycoheterotroph). New trees: **Ponderosa Pine** (dry hills, thick fire bark)
+      and the old pine renamed **Lodgepole Pine** (serotinous cones). Chanterelle no longer
+      claims maple (maples are AM). Field notes are stronger on what's debated (a 2023 review
+      found tree-to-tree transfer and warning claims often overstated).
+      20-year test with all of this: plant counts by kind within ~5% of before; Indian Pipe
+      holds on at a handful of plants; the network now costs ~17 ms a sim day (the arbuscular
+      layer covers ~100k grasses and flowers): worth speeding up in polish (4b).
+    - *Later:* experiments (cut a link, plant a seedling by a hub vs alone) with the lab tools
+      in Phase 5; insect attack signals once herbivores (19) exist; cooperation vs cheating
+      (trees that take sugar and don't give) as an evolving trait.
+18. ✅ **Field-guide brain** (built Dec 2026, sim/guide.py, render/looks.py, ui/guide_page.py):
+    the guide names plants in the field, like a plant-ID app. The lab is the ground truth; the
+    guide only knows what your studied samples taught it.
+    - *What it sees:* 18 numbers measured from the plant's picture as drawn right now (height,
+      width, fullness, overall and top color, share and color of flowers/berries/autumn
+      leaves, white) plus its spot (wet ground, shade, warmth, in water). It's told the kind of
+      plant for free (anyone can tell a fern from a grass) and picks among those species.
+    - *Learning:* every plant sample studied at the lab is one labeled example (up to 800 kept).
+      Two guides: **Matching** (3 nearest samples vote; works from the first sample) and a
+      **Small network** (18 -> 24 tanh -> softmax, Adam, weight decay; the lab trains it after
+      30 samples of 3+ species). You pick which one you carry.
+    - *Honest grading:* cross-validated accuracy (each sample hidden in turn), what it mixes up,
+      what it relies on (accuracy lost when a feature is scrambled), species to sample more of,
+      and your samples squashed to 2D (PCA) as it sees them.
+    - *How bold (A/D):* confidence is discounted by how far a plant is from everything you've
+      studied. Cautious / balanced / bold trade naming more plants against being fooled by
+      species you've never studied (precision vs recall), measured on your own samples by
+      hiding whole species.
+    - *In the field:* the inspector shows its name and how sure ("Spruce?" when unsure, "maybe X
+      or Y"), "doesn't know it" when nothing studied looks like it, and "Named at the lab" for
+      plants you sampled. Taking a sample says what the guide thinks; the lab visit marks it
+      ("your field guide had 5 of 6 right; it took X for Y").
+    - *Results:* with ~90 samples of 17 species, about 85% right; plants of a species only ever
+      sampled in summer go unrecognized in winter (sample in every season). With 800 samples
+      it's 95-97% right.
+    - *Later (polish):* a training-curve plot for the network; species that look nearly the same
+      in pixel art (several grasses) make "fooled" common: could add finer features (leaf
+      texture, seed heads).
 
 **Phase 4: critters**
 19. Herbivores that eat plants and carry seeds (see the v1 critter plan). More things to study.
@@ -784,10 +867,31 @@ brain, which can then also learn from what the network shows.
     - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
       hike out at different times and seasons.
 
+**Phase 4b: polish (after the critters, Dec 2026)**
+Time set aside to bug fix, play-test every feature and refine them before the hands-on parts:
+the brain page layout (16) first on the list.
+- Network listening (17): after 20 years trees still ignore the drought signal (a shift under
+  0.3%): few tree generations, and the warning arrives about when they feel dry ground anyway.
+  Make it arrive earlier or pay off more clearly so listening can visibly evolve.
+- Network speed (17): ~17 ms a sim day since the arbuscular layer joined (it was ~4 ms).
+- Mushroom counts: about 330 at year 20, against about 950 before the network existed. Tree
+  mushrooms come up only where threads are thick. Check that you still come across them often
+  enough while hiking.
+
 **Phase 5: hands-on (after the ML, Dec 2026)**
 The interactive parts come last, once the machine learning (evolution, plant brains, the
 underground network, the field-guide brain and critters) is in: they then have all of it to
 work with.
+20b. **Inside the lab** (ideas, Dec 2026): walk in through the door, and study at the
+    equipment instead of pressing E at the door. Three benches, one per kind of research:
+    - *Water bench*: sample jars, test strips, the readings and charts of the Lakes & Rivers page.
+    - *Plant bench*: microscope and pressing table: identifying species and varieties.
+    - *Genes bench*: reading brains and genes (the brain inspector, 16), later breeding (21).
+    Open question: all three from the start, or unlocked as you go (for example, the genes
+    bench opens after identifying 10 species, the water bench after the first jar)? Unlocks give
+    a sense of progress and teach one thing at a time; having them all keeps it calm and
+    open-ended. Leaning toward: plant bench from the start, the others opening the first time
+    you bring back something that needs them, so nothing is locked behind a grind.
 21. **Lab garden & breeding**: grow samples in beds by the lab, cross two plants, pick which
     seeds to keep, and watch traits shift over a few generations (selection by hand). A
     good variety can be planted back out in the world.
@@ -796,6 +900,16 @@ work with.
 23. **Care actions & tools**: what knowing a plant lets you do (see "What research unlocks" in
     section 8): replanting burns, seeding meadows, and simple tools (plant seeds, water, chop).
     Bank cuttings, stepping stones and log jams (11b) were the first of these.
+
+### Species to add later (Dec 2026)
+Candidates that fit the network and the biomes; the user has more of their own to add here.
+- **Douglas Fir**: the classic tree of the network studies (big hub trees linking seedlings).
+- **Western Red Cedar** and **Western Hemlock**: shade-tolerant giants of wet old forest
+  (cedar is AM, hemlock ECM: two networks side by side).
+- **Paper Birch**: a quick pioneer after fire, ECM; the birch–fir sugar-sharing studies.
+- **Coralroot** or **Pinesap**: more plants that live off the fungus, like Indian Pipe.
+- **Matsutake** or **Truffle**: tree fungi found by smell or digging, not by sight.
+- (Your picks: to be added.)
 
 ### Extras for later
 Fire (and plants that need fire to sprout) · disease · pollinators · bigger maps ·

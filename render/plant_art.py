@@ -300,6 +300,8 @@ def draw_grass(sp, stage, size, leaf, rng):
 def draw_flower(sp, stage, size, leaf, rng):
     if sp.crown == "spike":
         return _spike(sp, stage, leaf, rng)
+    if sp.crown == "pipe":
+        return _pipe(sp, stage, rng)
     H = TH + 10
     cx, cy = TW // 2, H - TH // 2
     art = Art(TW, H, (cx, cy))
@@ -328,6 +330,36 @@ def draw_flower(sp, stage, size, leaf, rng):
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 put(art.upright, x + dx, tip + dy, petal)
             put(art.upright, x, tip, (250, 220, 90) if stage == "mature" else petal)
+    return art
+
+
+def _pipe(sp, stage, rng):
+    """Indian pipe: a little clump of waxy white stems, no green anywhere, each bent over at the
+    top into a nodding bell. Old ones stand up straight and turn black."""
+    H = TH + 10
+    cx, cy = TW // 2, H - TH // 2
+    art = Art(TW, H, (cx, cy))
+    white = sp.leaf_color
+    if stage == "old":
+        white = mix(white, (40, 34, 36), 0.75)
+    if stage == "sprout":
+        put(art.upright, cx, cy, white)
+        put(art.upright, cx, cy - 1, shade(white, 0.9))
+        return art
+    for k in range({"young": 3, "mature": 5, "old": 4}[stage]):
+        x, base = cx - 2 + k + rng.randint(-1, 1), cy + rng.randint(-1, 1)
+        h = rng.randint(2, 3) if stage == "young" else rng.randint(4, 6)
+        for i in range(h):
+            put(art.upright, x, base - i, shade(white, 0.92 + 0.04 * (i % 2)))
+        top = base - h
+        if stage == "old":                                      # upright seed capsule
+            put(art.upright, x, top, shade(white, 0.8))
+            put(art.upright, x, top - 1, shade(white, 0.7))
+            continue
+        d = 1 if k % 2 else -1                                  # the bell nods to one side
+        put(art.upright, x, top, shade(white, 1.05))
+        put(art.upright, x + d, top, shade(sp.flower_color or white, 1.0))
+        put(art.upright, x + d, top + 1, shade(sp.flower_color or white, 0.85))
     return art
 
 
@@ -645,6 +677,8 @@ def draw_conifer(sp, stage, size, leaf, rng, grow=1.0):
         return _windswept(sp, stage, leaf, rng, grow)
     if sp.crown == "spire":                     # spruce: slim, tall, many drooping tiers
         trunk, cone_h, r, tiers = round(1 + 3 * grow), round(8 + 40 * grow), 2 + 5 * grow, 3 + int(7 * grow)
+    elif sp.crown == "lodgepole":               # lodgepole: a tall bare pole, a short narrow crown
+        trunk, cone_h, r, tiers = round(2 + 22 * grow ** 1.3), round(7 + 18 * grow), 2 + 3.2 * grow, 2 + int(3 * grow)
     else:                                       # pine
         trunk, cone_h, r, tiers = round(2 + 5 * grow), round(7 + 32 * grow), 2.5 + 7 * grow, 2 + int(4 * grow)
     W = int(r * 2) + 8
@@ -658,9 +692,10 @@ def draw_conifer(sp, stage, size, leaf, rng, grow=1.0):
     if grow > 0.5:
         ground_shadow(art.flat, cx, cy, int(r * 0.8), 2 + int(grow))
     tw = 1 if grow < 0.6 else 2 if grow < 1.4 else 3
+    bark = (sp.bark_color or BARK) if sp.crown == "lodgepole" else BARK
     for i in range(trunk + 1):
         for j in range(tw):
-            put(art.upright, cx + j - tw // 2, cy - i, shade(BARK, 0.75 if j == tw - 1 and tw > 1 else 1.0))
+            put(art.upright, cx + j - tw // 2, cy - i, shade(bark, 0.75 if j == tw - 1 and tw > 1 else 1.0))
     holes = 0.14 if stage == "old" else 0.0
     top = cy - trunk - cone_h
     for row in range(cone_h):
@@ -976,6 +1011,18 @@ def draw_mushroom(sp, stage, size, leaf, rng):
                 for dx in range(-w + 1, w + 1) if w else (0,):
                     pit = (dx + i) % 2 == 0
                     put(art.upright, x + dx, top - i, shade(cap, 0.7 if pit else 1.25 - 0.1 * dx))
+        elif sp.crown == "bolete":                              # bolete: a fat stalk, a brown bun
+            h = rng.randint(2, 3)
+            for i in range(h):
+                put(art.upright, x, base - i, stem)
+                put(art.upright, x + 1, base - i, shade(stem, 0.85))
+            for dx in range(-2, 4):
+                put(art.upright, x + dx, base - h, shade(cap, 1.0 - 0.07 * dx))
+            for dx in range(-1, 3):
+                put(art.upright, x + dx, base - h - 1, shade(cap, 1.18 - 0.07 * dx))
+            put(art.upright, x, base - h - 2, shade(cap, 1.25))
+            put(art.upright, x - 1, base - h + 1, shade(stem, 1.08))      # pale pores under the rim
+            put(art.upright, x + 2, base - h + 1, shade(stem, 0.95))
         else:                                                   # agaric: a stalk and a domed cap
             h = rng.randint(2, 4)
             for i in range(h):

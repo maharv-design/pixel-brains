@@ -1,4 +1,4 @@
-"""The evolution graph (V): every species and every variety the world has grown, as nodes joined
+"""The web of plants (a page of the journal): every species and every variety the world has grown, as nodes joined
 by links, in the style of a notes app's graph view (PLAN.md 13b).
 
   Hubs       - the kinds of plant (Trees, Shrubs, Grasses & sedges...), each a ring.
@@ -10,7 +10,7 @@ by links, in the style of a notes app's graph view (PLAN.md 13b).
 
 The nodes push each other apart and the links pull them together, so the graph settles into
 shape on its own. Drag a node to move it, drag the background to pan, wheel to zoom, click a
-node to read about it. V or Esc closes it.
+node to read about it.
 
 Everything is drawn at half resolution with no smoothing and scaled up 2x, so lines, circles
 and text come out as crisp pixels like the rest of the game.
@@ -26,8 +26,7 @@ from sim.journal import CATEGORIES, category
 from sim.varieties import NOTES as VARIETY_NOTES
 
 SCALE = 2
-W, H = 1040, 620                     # on screen
-CW, CH = W // SCALE, H // SCALE      # the pixel canvas
+W, H = 1040, 590                     # on screen, unless the journal gives another rect
 SIDE = 150                           # the details column, canvas pixels
 BG = (20, 22, 28)
 GRID = (30, 33, 40)
@@ -69,7 +68,7 @@ class Node:
 
 class EvolutionGraph:
     def __init__(self):
-        self.open = False
+        self.rect = pygame.Rect((config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2, W, H)
         self.nodes = {}
         self.font = pygame.font.Font(None, 16)            # drawn without smoothing at canvas size
         self.big = pygame.font.Font(None, 22)
@@ -82,8 +81,16 @@ class EvolutionGraph:
         self._heat = 1.0                                  # layout energy: high after changes
         self._auto = True                                 # keep everything in view until you pan or zoom
 
+    @property
+    def cw(self):                                      # the pixel canvas
+        return self.rect.w // SCALE
+
+    @property
+    def ch(self):
+        return self.rect.h // SCALE
+
     def show(self):
-        self.open = True
+        """Turned to this page: fit everything in view again."""
         self._auto = True
         self._heat = max(self._heat, 0.3)
 
@@ -187,15 +194,15 @@ class EvolutionGraph:
     # --- view ---
 
     def _to_canvas(self, x, y):
-        pw = CW - SIDE
-        return (pw / 2 + (x - self.cam_x) * self.zoom, CH / 2 + (y - self.cam_y) * self.zoom)
+        pw = self.cw - SIDE
+        return (pw / 2 + (x - self.cam_x) * self.zoom, self.ch / 2 + (y - self.cam_y) * self.zoom)
 
     def _from_canvas(self, cx, cy):
-        pw = CW - SIDE
-        return ((cx - pw / 2) / self.zoom + self.cam_x, (cy - CH / 2) / self.zoom + self.cam_y)
+        pw = self.cw - SIDE
+        return ((cx - pw / 2) / self.zoom + self.cam_x, (cy - self.ch / 2) / self.zoom + self.cam_y)
 
     def _origin(self):
-        return (config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2
+        return self.rect.topleft
 
     def _canvas_pos(self, pos):
         x0, y0 = self._origin()
@@ -218,7 +225,7 @@ class EvolutionGraph:
             self.zoom = max(0.3, min(3.0, self.zoom * (1.15 if ev.y > 0 else 1 / 1.15)))
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             cx, cy = self._canvas_pos(ev.pos)
-            if cx > CW - SIDE:
+            if cx > self.cw - SIDE:
                 return
             n = self._node_at(cx, cy)
             self._moved = False
@@ -231,7 +238,7 @@ class EvolutionGraph:
             self._drag = None
         elif ev.type == pygame.MOUSEMOTION:
             cx, cy = self._canvas_pos(ev.pos)
-            self.hover = self._node_at(cx, cy) if cx <= CW - SIDE else None
+            self.hover = self._node_at(cx, cy) if cx <= self.cw - SIDE else None
             if self._drag:
                 self._moved = True
                 if self._drag[0] == "node":
@@ -275,22 +282,24 @@ class EvolutionGraph:
         xs = [n.x for n in self.nodes.values()]
         ys = [n.y for n in self.nodes.values()]
         w, h = max(xs) - min(xs) + 60, max(ys) - min(ys) + 50
-        self.zoom = max(0.3, min(2.0, (CW - SIDE) / w, (CH - 30) / h))
+        self.zoom = max(0.3, min(2.0, (self.cw - SIDE) / w, (self.ch - 30) / h))
         self.cam_x, self.cam_y = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2 + 4
 
-    def draw(self, screen, world, journal, plant_art, dt=0.016):
+    def draw(self, screen, world, journal, plant_art, dt=0.016, rect=None):
+        if rect is not None:
+            self.rect = pygame.Rect(rect)
         self.build(world, journal)
         self.step(dt)
         if self._auto:
             self._fit()
-        canvas = pygame.Surface((CW, CH))
+        canvas = pygame.Surface((self.cw, self.ch))
         canvas.fill(BG)
-        pw = CW - SIDE
+        pw = self.cw - SIDE
         # dotted grid that moves with the view
         step = max(8, int(24 * self.zoom))
         gx, gy = self._to_canvas(0, 0)
         for x in range(int(gx % step), pw, step):
-            for y in range(int(gy % step), CH, step):
+            for y in range(int(gy % step), self.ch, step):
                 canvas.set_at((x, y), GRID)
         focus = self.hover or self.selected
         near = set()
@@ -309,7 +318,7 @@ class EvolutionGraph:
         zr = min(1.6, max(0.6, self.zoom))
         for n in sorted(self.nodes.values(), key=lambda n: -n.r):
             x, y = self._to_canvas(n.x, n.y)
-            if x < -20 or x > pw + 20 or y < -20 or y > CH + 20:
+            if x < -20 or x > pw + 20 or y < -20 or y > self.ch + 20:
                 continue
             x, y = round(x), round(y)
             r = max(3, round(n.r * zr))
@@ -337,7 +346,7 @@ class EvolutionGraph:
         # labels: hubs always; the rest when zoomed in, or for the node in focus and its links
         for n in self.nodes.values():
             x, y = self._to_canvas(n.x, n.y)
-            if x < 0 or x > pw or y < 0 or y > CH:
+            if x < 0 or x > pw or y < 0 or y > self.ch:
                 continue
             show = n.kind == "hub" or self.zoom >= 1.7 or n.id in near
             if show:
@@ -347,15 +356,12 @@ class EvolutionGraph:
         self._details(canvas, world, journal, pw)
         # frame and title
         pygame.draw.rect(canvas, (110, 104, 80), canvas.get_rect(), 1)
-        self._text(canvas, "Evolution", (6, 5), GOLD, self.big)
-        hint = "drag to move   wheel zoom   click a node   V close"
-        self._text(canvas, hint, (6, CH - 12), FAINT)
-        x0, y0 = self._origin()
-        screen.blit(pygame.transform.scale(canvas, (W, H)), (x0, y0))
+        self._text(canvas, "Web of plants", (6, 5), GOLD, self.big)
+        screen.blit(pygame.transform.scale(canvas, (self.cw * SCALE, self.ch * SCALE)), self._origin())
 
     def _details(self, canvas, world, journal, pw):
-        pygame.draw.rect(canvas, (26, 28, 36), (pw, 0, SIDE, CH))
-        pygame.draw.line(canvas, (70, 68, 56), (pw, 4), (pw, CH - 5))
+        pygame.draw.rect(canvas, (26, 28, 36), (pw, 0, SIDE, self.ch))
+        pygame.draw.line(canvas, (70, 68, 56), (pw, 4), (pw, self.ch - 5))
         x, y = pw + 8, 10
         n = self.selected or self.hover
         species = [nn for nn in self.nodes.values() if nn.kind == "species"]

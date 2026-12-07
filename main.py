@@ -9,9 +9,12 @@
                         or pick one back up
     E                   take a sample of the plant you point at (or the one beside you);
                         at the lab door: study the samples in your backpack
-    J                   open / close the field journal (W/S to leaf through it)
+    R                   dig a root sample from the ground you point at (or under you)
+    J                   open / close the field journal: plants, waters, brains, the underground
+                        network, the web of plants, populations and your field guide (Tab or 1-7 for pages)
     M                   sound on / off
-    O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade)
+    O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade,
+                        and the underground network once you've traced it)
     N                   generate a brand new world
     I                   show more / fewer details in the inspector
     Esc                 close the journal, or quit
@@ -30,6 +33,7 @@ import pygame
 import config
 from audio.sound import SoundBoard
 from render.iso import OVERLAYS
+from render.looks import observe
 from render.renderer import Camera, Renderer
 from sim import care
 from sim.journal import Journal, near_lab, visible
@@ -37,12 +41,16 @@ from sim.player import Player
 from sim.world import World
 from ui.hud import Hud, date_text
 from ui.inspector import Inspector, describe
-from ui.evo_graph import EvolutionGraph
-from ui.graph import PopulationGraph
-from ui.journal_view import JournalView
+from ui.journal_view import SECTIONS, JournalView
 
 SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6]
+PAGE_KEYS = SPEED_KEYS + [pygame.K_7]   # with the journal open, 1-7 turn to its pages
 OVERLAY_CYCLE = [None] + list(OVERLAYS)
+
+
+def overlays_for(journal):
+    """The overlays you can pick: the Underground one only once you've traced the network."""
+    return [o for o in OVERLAY_CYCLE if o != "Underground" or journal.can_picture]
 
 
 def loading(screen, text, progress):
@@ -95,9 +103,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     hud = Hud()
     inspector = Inspector()
     journal = Journal()            # what you know: kept when you start a new world (same species)
-    book = JournalView()
-    graph = PopulationGraph()
-    evo = EvolutionGraph()
+    journal.look = lambda w, p: observe(w, p, renderer.plant_art)     # what your field guide sees
+    book = JournalView()           # the one book: plants, waters, the web of plants, populations
     overlay_index = 0
 
     speed_index = config.START_SPEED
@@ -113,57 +120,48 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-            elif event.type == pygame.KEYDOWN and evo.open:      # looking at the evolution graph
-                if event.key in (pygame.K_ESCAPE, pygame.K_v):
-                    evo.open = False
-                    world.events.emit("graph_close")
-                elif event.key == pygame.K_SPACE:
-                    paused = not paused
-            elif evo.open and event.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN,
-                                             pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
-                evo.event(event)
             elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
+                shift = event.mod & pygame.KMOD_SHIFT
                 if event.key in (pygame.K_ESCAPE, pygame.K_j):
                     book.open = False
                     world.events.emit("journal_close")
                 elif event.key in (pygame.K_w, pygame.K_UP):
-                    book.move(-1, world, journal)
-                    world.events.emit("page")
+                    if book.move(-1, world, journal):
+                        world.events.emit("page")
                 elif event.key in (pygame.K_s, pygame.K_DOWN):
-                    book.move(1, world, journal)
-                    world.events.emit("page")
+                    if book.move(1, world, journal):
+                        world.events.emit("page")
+                elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "brains":
+                    book.brains.cycle(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1)
+                elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "guide":
+                    if book.guide.bolder(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1, journal):
+                        world.events.emit("page")
                 elif event.key == pygame.K_TAB:
-                    book.toggle()
-                    world.events.emit("page")
+                    if book.turn(-1 if shift else 1):
+                        world.events.emit("page")
+                elif event.key in PAGE_KEYS[:len(SECTIONS)]:
+                    if book.turn_to(SECTIONS[PAGE_KEYS.index(event.key)][0]):
+                        world.events.emit("page")
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
-            elif event.type == pygame.MOUSEWHEEL and book.open:
-                book.move(-event.y, world, journal)
-                world.events.emit("page")
-            elif event.type == pygame.MOUSEBUTTONDOWN and book.open and event.button == 1:
-                book.click(event.pos)
+            elif book.open and event.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN,
+                                              pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                if book.mouse(event, world, journal):
+                    world.events.emit("page")
             elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE and graph.open:
-                    graph.open = False
-                    world.events.emit("graph_close")
-                elif event.key == pygame.K_ESCAPE:
+                if event.key == pygame.K_ESCAPE:
                     running = False
                 elif event.key == pygame.K_j:
                     book.open = True
-                    graph.open = False
+                    if book.mode == "web":
+                        book.web.show()
                     world.events.emit("journal_open")
-                elif event.key == pygame.K_g:
-                    graph.open = not graph.open
-                    world.events.emit("graph_open" if graph.open else "graph_close")
-                elif event.key == pygame.K_v:
-                    evo.show()
-                    graph.open = False
-                    world.events.emit("graph_open")
                 elif event.key == pygame.K_m:
                     hud.say("Sound off" if sound.toggle_mute() else "Sound on")
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and journal.backpack:
-                        names, hours, waters = journal.study(date_text(world), world.species_list, world.seed,
+                        pictured = journal.can_picture
+                        names, hours, waters, brains, roots = journal.study(date_text(world), world.species_list, world.seed,
                                                              world.varieties)
                         world.advance(hours / 24)                    # time at the microscope
                         took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
@@ -172,6 +170,25 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                             found.append(f"identified {', '.join(names)}")
                         if waters:
                             found.append(f"tested water from {', '.join(waters)}")
+                        right, marked, misses = journal.last_check
+                        if marked:
+                            mark = f"your field guide had {right} of {marked} right"
+                            if misses:
+                                was, said = misses[0]
+                                mark += f" (it took {was} for {said})"
+                            found.append(mark)
+                        if brains:
+                            found.append(f"read {brains} brain{'s' if brains != 1 else ''} (journal, Brains)")
+                        if "first" in roots:
+                            found.append("fine fungal threads wrap the roots, joining tree to tree: "
+                                         "the trees are linked underground! (journal, Underground)")
+                        elif roots:
+                            n = roots.count("threads")
+                            found.append(f"{n} of {len(roots)} root sample{'s' if len(roots) != 1 else ''} had fungal threads"
+                                         if n else f"no threads in the root sample{'s' if len(roots) != 1 else ''}")
+                        if journal.can_picture and not pictured:
+                            pictured = True
+                            found.append("you've traced enough to picture the network: press O")
                         hud.say(f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time")
                         world.events.emit("identified" if names else "study")
                     else:
@@ -202,8 +219,16 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     else:
                         hud.say(f"Marker {result.number} ({result.color_name} ribbon) placed")
                         world.events.emit("marker_place", tx, ty)
+                elif event.key == pygame.K_r:
+                    tx, ty = pointed_tile if pointed_tile and care.tile_reach(player, *pointed_tile) else player.tile
+                    msg = journal.take_roots(world, tx, ty, date_text(world))
+                    hud.say(msg)
+                    world.events.emit("dig" if msg.startswith("You dig") else "nothing", tx, ty)
                 elif event.key == pygame.K_o:
-                    overlay_index = (overlay_index + 1) % len(OVERLAY_CYCLE)
+                    choices = overlays_for(journal)
+                    now = OVERLAY_CYCLE[overlay_index]
+                    nxt = choices[(choices.index(now) + 1) % len(choices)] if now in choices else None
+                    overlay_index = OVERLAY_CYCLE.index(nxt)
                 elif event.key == pygame.K_i:
                     inspector.expanded = not inspector.expanded
                 elif event.key == pygame.K_n:
@@ -227,11 +252,11 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         keys = pygame.key.get_pressed()
         ix = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
-        if book.open or evo.open:
+        if book.open:
             ix = iy = 0                     # reading, not walking
         player.update(dt, ix, iy, world)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
-        sound.update(dt, world, player, renderer, quiet=book.open or evo.open or graph.open)
+        sound.update(dt, world, player, renderer, quiet=book.open)
 
         # --- what's under the mouse ---
         mouse = fake_mouse or pygame.mouse.get_pos()
@@ -245,16 +270,13 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         # --- draw ---
         renderer.fades = paused or config.SPEEDS[speed_index] <= config.FADE_MAX_SPEED
         renderer.overlay = OVERLAY_CYCLE[overlay_index]
+        world.network.shown = set(journal.traced)
         renderer.speed = config.SPEEDS[speed_index]
         renderer.draw(cam, player, hover_tiles)
         hud.draw_status(screen, world, config.SPEEDS[speed_index], paused, actual_speed, clock.get_fps(),
                         renderer.overlay, player, journal)
         if book.open:
-            book.draw(screen, journal, world, renderer.plant_art)
-        elif evo.open:
-            evo.draw(screen, world, journal, renderer.plant_art, dt)
-        elif graph.open:
-            graph.draw(screen, world)
+            book.draw(screen, journal, world, renderer.plant_art, dt)
         else:
             inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
         pygame.display.flip()

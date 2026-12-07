@@ -27,6 +27,7 @@ KINDS = {
     "step": "a footstep (detail: the ground: grass, trail, sand, snow, water, stone, leaves)",
     "sample": "you took a plant sample (detail: the plant's form)",
     "water_sample": "you filled a water jar",
+    "dig": "you dug a root sample",
     "stones": "you laid stepping stones at a ford",
     "jam_clear": "you cleared a log jam",
     "cutting": "you planted a cutting on a bank",
@@ -39,8 +40,6 @@ KINDS = {
     "journal_open": "the journal opens",
     "journal_close": "the journal closes",
     "page": "a page turns in the journal",
-    "graph_open": "a graph opens (population or evolution)",
-    "graph_close": "a graph closes",
     # the world
     "tree_fall": "a tree falls (detail: species key)",
     "fire_start": "a wildfire starts",

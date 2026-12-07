@@ -5,13 +5,17 @@ Inspector.draw() lays that out. The panel is compact: picture, name, stage and b
 Press I to also show the rows (the details). To show more about plants later, just add
 rows or bars in describe(); the panel sizes itself.
 """
+import numpy as np
+
 import pygame
 
 from sim.genes import describe as genes_describe
 from sim.varieties import NOTES as VARIETY_NOTES
 
 import config
+from sim.guide import UNSURE
 from sim.journal import REACH, distance, unknown_name
+from sim.network import CELL as NET_CELL, THREADS as NET_THREADS
 from sim.trails import CONDITION_NAMES, FAINT, KEPT, ROUGH
 
 TRAIL_NOTES = {KEPT: "Clear and easy walking", ROUGH: "Overgrown here and there",
@@ -42,13 +46,19 @@ def ground_text(world, tx, ty):
     return CONDITION_NAMES[cond] if cond else world.terrain.kind_name(tx, ty)
 
 
+def tree_known(world, thing, journal=None):
+    """Have you identified the species this dead tree (log, snag, log jam) came from?"""
+    name = getattr(thing, "tree_name", None)
+    if not name or journal is None:
+        return bool(name)
+    key = next((s.key for s in world.species_list if s.name == name), None)
+    return key is None or journal.known(key)
+
+
 def thing_name(world, thing, journal=None):
     """A fallen or burned tree is only named by its species once you've identified it."""
-    name = getattr(thing, "tree_name", None)
-    if name and journal is not None and thing.kind in ("log", "snag"):
-        key = next((s.key for s in world.species_list if s.name == name), None)
-        if key is not None and not journal.known(key):
-            return "Fallen tree" if thing.kind == "log" else "Burned tree (dead, standing)"
+    if thing.kind in ("log", "snag") and not tree_known(world, thing, journal):
+        return "Fallen tree" if thing.kind == "log" else "Burned tree (dead, standing)"
     return thing.name
 
 
@@ -82,7 +92,8 @@ def describe_thing(world, plant_art, thing, journal=None):
         info["subtitle"] = "You laid them across the ford"
         info["lines"] = ["The crossing stirs up far less mud,", "and you keep your feet dry.", f"Laid {thing.placed}."]
     elif thing.kind == "jam":
-        info["subtitle"] = f"A fallen {thing.tree_name.lower()} wedged by a flood"
+        tree = thing.tree_name.lower() if tree_known(world, thing, journal) else "tree"
+        info["subtitle"] = f"A fallen {tree} wedged by a flood"
         info["lines"] = ["It catches mud, and the pool behind", "it is deep, cool water fish love.",
                          "Leave it, or clear it (E): up to you."]
     elif thing.kind == "signpost":
@@ -116,19 +127,54 @@ def host_text(world, sp):
     return ", ".join(names)
 
 
+def underground_text(world, plant, journal):
+    """For a tree once you've found the network: which traced fungi's threads wrap its roots."""
+    net = world.network
+    i = world.sp_index[plant.species.key]
+    if journal is None or not journal.network_found or not net.is_host[i]:
+        return None
+    cy, cx = plant.y // NET_CELL, plant.x // NET_CELL
+    names = [net.name(key, journal).replace("Unknown fungus", "an unknown fungus").replace("Arbuscular", "arbuscular")
+             for k, key in enumerate(net.keys)
+             if net.host[i, k] and key in journal.traced and net.myc[k, cy, cx] > NET_THREADS]
+    if not names:
+        return "no threads you've traced"
+    names = list(dict.fromkeys(names))
+    text = "linked by threads of " + " and ".join(names)
+    if plant.stage in ("sprout", "young") and net.help[:, cy, cx].max() > 0.2:
+        text += ", sugar coming in"
+    return text
+
+
 LOOKS = {"sprout": "A seedling", "young": "Young", "mature": "Grown", "old": "Old, past its best"}
 
 
+def guide_lines(world, conf, tops, sure):
+    """The field guide's verdict, for the panel."""
+    if sure:
+        return ["Named at the lab: you sampled this one."]
+    names = {s.key: s.name for s in world.species_list}
+    if conf >= UNSURE:
+        return [f"Your field guide: {conf:.0%} sure."]
+    others = " or ".join(names[k] for k, _ in tops[1:3])
+    return [f"Your field guide isn't sure ({conf:.0%}):", f"maybe {others}." if others else "sample it to check."]
+
+
 def describe_unknown(world, plant_art, plant, journal, player):
-    """A plant you haven't identified: only what you can see for yourself, and how to find out more."""
+    """A plant your field guide can't name: only what you can see for yourself, and how to find out more."""
     art = plant_art.get(plant)
     tx, ty = plant.x, plant.y
-    if journal is not None and journal.carrying(plant.species.key):
+    if journal is not None and any(getattr(s, "plant_id", None) == plant.id for s in journal.backpack):
         lines = ["You have a sample in your backpack:", "study it at the lab."]
     elif player is not None and distance(player, plant) > REACH:
         lines = ["Walk up to it and press E", "to take a sample."]
     else:
         lines = ["Press E to take a sample,", "then study it at the lab."]
+    if journal is not None and journal.guide.n and plant.stage == "sprout":
+        lines = ["Too small for your field guide", "to tell what it is."]
+    elif journal is not None and journal.guide.n:
+        lines = ["Your field guide doesn't know it: new", "to you, or unlike the samples you've",
+                 "studied (another season, or age)."] + lines
     return {
         "title": unknown_name(plant.species),
         "subtitle": LOOKS[plant.stage],
@@ -149,10 +195,15 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
     show only what you can see."""
     if plant is not None and plant.species is None:
         return describe_thing(world, plant_art, plant, journal)
-    if plant is not None and journal is not None and not journal.known(plant.species.key):
-        return describe_unknown(world, plant_art, plant, journal, player)
+    guide = None
+    if plant is not None and journal is not None:
+        key, conf, tops, sure = journal.field_name(world, plant)
+        if key is None:
+            return describe_unknown(world, plant_art, plant, journal, player)
+        guide = (key, conf, sure, guide_lines(world, conf, tops, sure))
     if plant is not None:
-        sp = plant.species
+        true_sp = plant.species
+        sp = true_sp if guide is None else world.species_list[world.sp_index[guide[0]]]     # as named
         fert = world.fertility[plant.y, plant.x]
         moist = world.moisture[plant.y, plant.x]
         t = world.terrain
@@ -164,7 +215,9 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
         else:
             footprint = "1 tile"
         title, lines = sp.name, []
-        var = world.varieties.of(plant)
+        if guide is not None and not guide[2] and guide[1] < UNSURE:
+            title += "?"
+        var = world.varieties.of(plant) if sp is true_sp else None
         if var is not None and journal is not None:
             if journal.knows_variety(var.key):
                 title = var.name
@@ -173,6 +226,13 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
             else:
                 title = f"Unusual {sp.name}"
                 lines = ["Something about this one isn't like the", "others. Sample it (E) to find out."]
+        under = underground_text(world, plant, journal)
+        if not lines and plant.stage in ("sprout", "young") and sp is true_sp:
+            helped = float(world.network.helped(np.array([world.sp_index[sp.key]]), np.array([plant.x]), np.array([plant.y]))[0])
+            if helped > 0.3 and world.shade[plant.y, plant.x] > sp.shade + 0.15:
+                lines = ["Thriving in deeper shade than it", "should stand. How?"]
+        if guide is not None:
+            lines = guide[3] + lines
         return {
             "title": title,
             "subtitle": f"{plant.stage.capitalize()}, {age_text(plant.age)}",
@@ -189,15 +249,16 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
                 ("Biome", t.biome_name(plant.x, plant.y)),
                 ("Favorite soil", f"{sp.soil:.0%}"),
                 ("Favorite moisture", f"{sp.water:.0%}"),
-                ("Shade", "needs no light" if sp.fungus else SHADE_TOLERANCE[min(4, int(sp.shade * 5))]),
+                ("Shade", "needs no light" if sp.fungus or "network" in sp.hosts else SHADE_TOLERANCE[min(4, int(sp.shade * 5))]),
                 *([("Lives on", host_text(world, sp))] if sp.fungus else []),
                 ("Favorite temp", f"{sp.temp:.0f} °C (+/- {sp.temp_range:.0f})"),
                 ("Temp here", f"{t.temperature[plant.y, plant.x]:.0f} °C avg, "
                               f"{world.temperature_now(plant.x, plant.y):.0f} now"),
                 ("Grown up at", age_text(sp.mature_age).replace(" old", "")),
                 ("Seeds reach", f"{sp.seed_range} tile{'s' if sp.seed_range != 1 else ''}"),
-                *[(f"This one: {k.lower()}", v) for k, v in genes_describe(plant.genes, sp)],
-                *([] if sp.fungus else [("Putting effort into", effort_text(plant.effort))]),
+                *[(f"This one: {k.lower()}", v) for k, v in genes_describe(plant.genes, true_sp)],
+                *([] if true_sp.fungus else [("Putting effort into", effort_text(plant.effort))]),
+                *([("Underground", under)] if under else []),
                 ("Height", height_text(art)),
                 ("Footprint", footprint),
                 ("Ground", ground_text(world, plant.x, plant.y)),

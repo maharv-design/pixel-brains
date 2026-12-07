@@ -1,4 +1,4 @@
-"""The population graph (G): how many grasses, flowers, trees... over the years, one line per kind.
+"""The population graph (a page of the journal): how many grasses, flowers, trees... over the years, one line per kind.
 
 A log scale, so the mushrooms (hundreds) and the grasses (tens of thousands) both show their ups
 and downs. Winters are shaded, so you can see which kinds die back each year and which hold on."""
@@ -20,22 +20,30 @@ WINTER = (60, 76, 104, 70)
 
 class PopulationGraph:
     def __init__(self):
-        self.open = False
         self.font = pygame.font.Font(None, 20)
         self.big = pygame.font.Font(None, 28)
 
-    def draw(self, screen, world):
-        panel = pygame.Surface((W, H), pygame.SRCALPHA)
-        panel.fill(BG)
-        pygame.draw.rect(panel, (120, 126, 120), panel.get_rect(), 1)
+    def draw(self, screen, world, rect=None):
+        """Draws into rect (the journal's page), or a panel in the middle of the screen."""
+        if rect is None:
+            rect = pygame.Rect((config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2, W, H)
+            panel = pygame.Surface(rect.size, pygame.SRCALPHA)
+            panel.fill(BG)
+            pygame.draw.rect(panel, (120, 126, 120), panel.get_rect(), 1)
+        else:
+            rect = pygame.Rect(rect)
+            panel = pygame.Surface(rect.size, pygame.SRCALPHA)     # on the journal's paper
+        self._draw(panel, world, *rect.size)
+        screen.blit(panel, rect.topleft)
+
+    def _draw(self, panel, world, W, H):
         panel.blit(self.big.render("Plant populations", True, TEXT), (16, 12))
-        panel.blit(self.font.render("by kind, every day (log scale)      G to close", True, DIM), (210, 18))
+        panel.blit(self.font.render("by kind, every day (log scale)", True, DIM), (210, 18))
 
         days, counts = world.census.table()
         px, py, pw, ph = 64, 48, W - 64 - 220, H - 48 - 40       # the plot area
         if len(days) < 2:
             panel.blit(self.font.render("Give it a day or two...", True, DIM), (px, py + 20))
-            screen.blit(panel, ((config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2))
             return
 
         d0, d1 = days[0], max(days[-1], days[0] + 30)
@@ -99,5 +107,3 @@ class PopulationGraph:
             panel.blit(self.font.render(f"{now:,}{trend}", True, DIM), (px + pw + 38, ly + 15))
             ly += 40
         panel.blit(self.font.render("% = change since a year ago", True, DIM), (px + pw + 18, py + ph - 10))
-
-        screen.blit(panel, ((config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2))

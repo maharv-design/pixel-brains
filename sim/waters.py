@@ -242,7 +242,7 @@ class Waters:
             world.jams.append(jam)
             world.water.set_jams([self.river_index(j.x, j.y) for j in world.jams])
             if note:
-                world.climate.note(f"The flood wedged a fallen {tree.species.name.lower()} across a creek")
+                world.climate.note("The flood wedged a fallen tree across a creek")
             return jam
         return None
 

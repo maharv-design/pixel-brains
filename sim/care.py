@@ -16,7 +16,7 @@ HOURS_JAM = 2
 HOURS_CUTTING = 1
 
 
-def _tile_reach(player, tx, ty):
+def tile_reach(player, tx, ty):
     return math.hypot(player.x - (tx + 0.5), player.y - (ty + 0.5)) <= REACH + 0.5
 
 
@@ -70,7 +70,7 @@ def _use(world, journal, player, pointed, tile, date):
         target, why = forage_target(world, player, pointed)
         return (journal.take(world, target, date) if target else why), 0, None
     if pointed is not None and getattr(pointed, "kind", "") == "jam":
-        if not _tile_reach(player, pointed.x, pointed.y):
+        if not tile_reach(player, pointed.x, pointed.y):
             return "Too far away: walk closer to the log jam", 0, ("nothing",)
         world.waters.clear_jam(pointed)
         return (f"{HOURS_JAM} hours of hauling: the jam's gone and the creek runs free "
@@ -80,7 +80,7 @@ def _use(world, journal, player, pointed, tile, date):
     if tile is None:
         return "Point at a plant to sample it, or at water to fill a sample jar", 0, ("nothing",)
     tx, ty = tile
-    if not _tile_reach(player, tx, ty):
+    if not tile_reach(player, tx, ty):
         return "Too far away: walk closer", 0, ("nothing",)
     t = world.terrain
     if world.waters.is_ford(tx, ty) and world.things[ty][tx] is None:

@@ -62,6 +62,7 @@ from render.sprites import PLAYER_ANCHOR, PlayerSprites
 
 W, H = config.WINDOW_W, config.WINDOW_H
 SEE_THROUGH = 110       # opacity (of 255) of bushes and trees standing in front of the character
+XRAY_ALPHA = 150         # opacity of the upright layer under the Underground overlay (an x-ray)
 BLOCK = 128             # the layers are repainted in blocks this many art pixels square
 BAKE_BUDGET = 0.004     # seconds per frame spent repainting changed blocks
 LOAD_BUDGET = 0.005     # seconds per frame spent painting the blocks just beyond the screen
@@ -930,9 +931,18 @@ class Renderer:
             canvas.fblits([(self.iso.overlay_page(self.overlay, self.world, b), pos[b]) for b in blocks])
         if hover_tiles:
             self._draw_outline(canvas, ix, iy, hover_tiles)
+        xray = self.overlay == "Underground"          # looking below ground: the plants fade back
+        ups = [(self.upright[b], pos[b]) for b in blocks if b in self.upright]
+        if xray:
+            faded = {id(surf): surf for surf, _ in (sway_uprights or []) + ups}.values()
+            for surf in faded:
+                surf.set_alpha(XRAY_ALPHA)
         if sway_uprights:
             canvas.fblits(sway_uprights)              # (under the other upright things: they're low)
-        canvas.fblits([(self.upright[b], pos[b]) for b in blocks if b in self.upright])
+        canvas.fblits(ups)
+        if xray:
+            for surf in faded:
+                surf.set_alpha(255)
         scaled = pygame.transform.scale(canvas, (round(size[0] * z), round(size[1] * z)))
         self.screen.blit(scaled, (round((ix - left) * z), round((iy - top) * z)))
 

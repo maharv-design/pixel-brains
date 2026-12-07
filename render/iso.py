@@ -123,6 +123,8 @@ OVERLAYS = {
     "Temperature": (lambda t, w: (t.temperature + 2) / 26,
                     [(70, 90, 230), (120, 200, 220), (240, 220, 90), (225, 70, 40)], False, False),
     "Shade": (lambda t, w: w.shade, [(250, 230, 130), (130, 150, 90), (25, 45, 50)], False, True),
+    # the fungi you've traced, as threads (RGBA: see-through where there are none; sim/network.py)
+    "Underground": (lambda t, w: w.network.overlay(t, w), None, False, True),
 }
 
 
@@ -634,9 +636,14 @@ class IsoMap:
             if daily:
                 for k in [k for k in self._overlay_values if isinstance(k, tuple) and k[0] == name]:
                     del self._overlay_values[k]
-            values = self.terrain.upsample(value(self.terrain, world), SUB)
+            raw = value(self.terrain, world)
+            if stops is None and raw.shape[-1] == 4:     # its own see-through: crisp tiles, no blending
+                values = np.repeat(np.repeat(raw, SUB, 0), SUB, 1)
+            else:
+                values = self.terrain.upsample(raw, SUB)
             rgb = values if stops is None else gradient_np(stops, values)
-            self._overlay_values[vkey] = np.clip(rgb, 0, 255).astype(np.uint8).reshape(-1, 3)
+            depth = rgb.shape[-1] if stops is None else 3            # (4: it gives its own see-through)
+            self._overlay_values[vkey] = np.clip(rgb, 0, 255).astype(np.uint8).reshape(-1, depth)
         rgb = self._overlay_values[vkey]
         pg = self.page(key)
         hit = pg.overlay.get(vkey)
@@ -645,10 +652,10 @@ class IsoMap:
             has = pg.index >= 0
             safe = np.maximum(pg.index, 0)
             rgba = np.zeros((PAGE, PAGE, 4), np.uint8)
-            rgba[..., :3] = rgb[safe]
+            rgba[..., :3] = rgb[safe][..., :3]
             show = has
             if not on_water:
                 show = has & ~(self.is_lake | self.is_river).ravel()[safe]
-            rgba[..., 3] = np.where(show, 160, 0)
+            rgba[..., 3] = np.where(show, rgb[safe][..., 3] if rgb.shape[1] == 4 else 160, 0)
             hit = pg.overlay[vkey] = pygame.image.frombytes(rgba.tobytes(), (PAGE, PAGE), "RGBA")
         return hit

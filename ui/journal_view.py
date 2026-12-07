@@ -1,23 +1,44 @@
-"""The field journal (J): every species, grouped by kind. The ones you've identified get a page
-with a picture, field notes and what you've learned; the rest are blank lines to fill.
+"""The field journal (J): the one book you open. Its pages, each with a bookmark tab along the top:
 
-W/S or the arrow keys (or the mouse wheel, or a click) move through the list; Tab switches
-between the plants and the waters (the lakes and rivers you've tested); J or Esc closes it.
+  Plants          every species, grouped by kind. The ones you've identified get a page with a
+                  picture, field notes and what you've learned; the rest are blank lines to fill.
+  Field guide     the classifier you've trained from your samples (ui/guide_page.py).
+  Lakes & Rivers  the waters you've tested, with every reading.
+  Brains          the brain inspector: plant brains read at the lab (ui/brain_page.py).
+  Underground     the fungus network under the trees: clues, root samples, a map (ui/network_page.py).
+  Web of plants   every species and variety as a graph (ui/evo_graph.py).
+  Populations     how many of each kind of plant, year by year (ui/graph.py).
+
+Tab / Shift+Tab, the number keys 1-7 or a click on a bookmark turn to a page; W/S or the arrow
+keys (or the mouse wheel, or a click) move through a list; A/D change the situation on the
+Brains page; J or Esc closes the book.
 """
 import pygame
 
 import config
-from sim.journal import CAPACITY, CATEGORIES, WaterSample, category, unknown_name
+from sim.journal import CAPACITY, CATEGORIES, RootSample, WaterSample, category, unknown_name
 from sim.waters import verdict, words
+from ui.brain_page import BrainPage
+from ui.evo_graph import EvolutionGraph
+from ui.guide_page import GuidePage
+from ui.network_page import NetworkPage
+from ui.graph import PopulationGraph
 
 TEXT = (235, 235, 220)
 DIM = (150, 150, 138)
 FAINT = (95, 95, 88)
 GOLD = (255, 236, 160)
 PAPER = (24, 26, 34, 255)
-W, H = 780, 580
-LIST_W = 240
-PICTURE = 150
+TAB_OFF = (16, 17, 23, 255)
+EDGE = (255, 240, 150, 90)
+TAB = 30                     # the bookmark strip above the page
+W, H = 1040, 630             # a page (the whole book is TAB taller)
+FOOT = 40                    # the backpack line at the bottom of every page
+LIST_W = 260
+PICTURE = 180
+SECTIONS = [("plants", "Plants"), ("guide", "Field guide"), ("waters", "Lakes & Rivers"), ("brains", "Brains"), ("underground", "Underground"),
+            ("web", "Web of plants"),
+            ("populations", "Populations")]
 
 
 class _Specimen:
@@ -45,6 +66,8 @@ def habitat_text(sp):
 def light_text(sp):
     if sp.fungus:
         return "needs no light"
+    if "network" in sp.hosts:
+        return "needs no light: it has no green leaves, and lives off the fungus threads"
     return ("needs full sun", "likes sun", "takes some shade", "takes deep shade", "a shade lover")[min(4, int(sp.shade * 5))]
 
 
@@ -74,7 +97,7 @@ def wrap(font, text, width):
 class JournalView:
     def __init__(self):
         self.open = False
-        self.mode = "plants"         # or "waters"
+        self.mode = "plants"         # which page: a key of SECTIONS
         self.water_sel = 0
         self.selected = 0
         self.scroll = 0
@@ -84,21 +107,78 @@ class JournalView:
         self.title = pygame.font.Font(None, 34)
         self._pictures = {}
         self._rows = []              # (screen rect, species index) of the list, for clicks
+        self._tabs = []              # (screen rect, section key) of the bookmarks
+        self.web = EvolutionGraph()
+        self.populations = PopulationGraph()
+        self.brains = BrainPage(self.font, self.small, self.head, self.title)
+        self.underground = NetworkPage(self.font, self.small, self.head, self.title)
+        self.guide = GuidePage(self.font, self.small, self.head, self.title)
 
     def order(self, world):
         """Species in journal order: by category, then as listed in species.py."""
         return [sp for c in CATEGORIES for sp in world.species_list if category(sp) == c]
 
     def move(self, step, world, journal=None):
+        """Up or down a list. False if this page has no list (nothing moved)."""
+        if self.mode in ("web", "populations"):
+            return False
+        if self.mode == "brains":
+            return self.brains.move(step, journal)
+        if self.mode == "underground":
+            return self.underground.move(step, journal)
+        if self.mode == "guide":
+            return self.guide.move(step, journal)
         if self.mode == "waters":
             n = len(journal.world_waters(world)) if journal else 0
             self.water_sel = (self.water_sel + step) % n if n else 0
-            return
+            return bool(n)
         n = len(world.species_list)
         self.selected = (self.selected + step) % n
+        return True
 
-    def toggle(self):
-        self.mode = "waters" if self.mode == "plants" else "plants"
+    def turn_to(self, mode):
+        """Open to a page. True if that's a different page from the one showing."""
+        if mode == self.mode:
+            return False
+        self.mode = mode
+        self._rows = []
+        if mode == "web":
+            self.web.show()
+        return True
+
+    def turn(self, step):
+        keys = [k for k, _ in SECTIONS]
+        return self.turn_to(keys[(keys.index(self.mode) + step) % len(keys)])
+
+    def mouse(self, ev, world, journal):
+        """A mouse event while the book is open. True if a page turned or the selection moved."""
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            for rect, key in self._tabs:
+                if rect.collidepoint(ev.pos):
+                    return self.turn_to(key)
+        if self.mode == "web":
+            if ev.type != pygame.MOUSEBUTTONDOWN or self.web.rect.collidepoint(ev.pos):
+                self.web.event(ev)
+            return False
+        if self.mode == "underground":
+            if ev.type == pygame.MOUSEWHEEL:
+                return self.underground.move(-ev.y, journal)
+            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                return self.underground.click(ev.pos)
+            return False
+        if self.mode == "guide":
+            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                return self.guide.click(ev.pos, journal)
+            return False
+        if self.mode == "brains":
+            if ev.type == pygame.MOUSEWHEEL:
+                return self.brains.move(-ev.y, journal)
+            return self.brains.event(ev)
+        if ev.type == pygame.MOUSEWHEEL:
+            return self.move(-ev.y, world, journal)
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            return self.click(ev.pos)
+        return False
 
     def click(self, pos):
         for rect, i in self._rows:
@@ -127,27 +207,68 @@ class JournalView:
     def _text(self, screen, text, pos, color=TEXT, font=None):
         screen.blit((font or self.font).render(text, True, color), pos)
 
-    def draw(self, screen, journal, world, plant_art):
-        x0, y0 = (config.WINDOW_W - W) // 2, (config.WINDOW_H - H) // 2
+    def draw(self, screen, journal, world, plant_art, dt=0.016):
+        x0 = (config.WINDOW_W - W) // 2
+        y0 = (config.WINDOW_H - H - TAB) // 2 + TAB            # the page's top; the tabs sit above
         panel = pygame.Surface((W, H), pygame.SRCALPHA)
         panel.fill(PAPER)
-        pygame.draw.rect(panel, (255, 240, 150, 90), panel.get_rect(), 1)
-        pygame.draw.line(panel, (255, 240, 150, 50), (LIST_W, 12), (LIST_W, H - 40))
+        pygame.draw.rect(panel, EDGE, panel.get_rect(), 1)
+        if self.mode in ("plants", "guide", "waters", "brains", "underground"):
+            pygame.draw.line(panel, (255, 240, 150, 50), (LIST_W, 12), (LIST_W, H - FOOT))
+        pygame.draw.line(panel, (255, 240, 150, 40), (12, H - FOOT + 2), (W - 12, H - FOOT + 2))
         screen.blit(panel, (x0, y0))
+        self._draw_tabs(screen, x0, y0)
+        page = pygame.Rect(x0 + 1, y0 + 1, W - 2, H - FOOT)
         if self.mode == "waters":
             self._draw_waters(screen, journal, world, x0, y0)
+        elif self.mode == "web":
+            self.web.draw(screen, world, journal, plant_art, dt, page)
+        elif self.mode == "populations":
+            self.populations.draw(screen, world, page)
+        elif self.mode == "brains":
+            self.brains.draw(screen, page, journal, world, LIST_W)
+        elif self.mode == "underground":
+            self.underground.draw(screen, page, journal, world, LIST_W)
+        elif self.mode == "guide":
+            self.guide.draw(screen, page, journal, world, LIST_W)
         else:
             self._draw_plants(screen, journal, world, plant_art, x0, y0)
         self._footer(screen, journal, world, x0, y0)
 
+    def _draw_tabs(self, screen, x0, y0):
+        """Bookmarks along the top edge; the open page's tab joins the paper below it."""
+        self._tabs = []
+        x = x0 + 14
+        for n, (key, label) in enumerate(SECTIONS):
+            text = f"{n + 1}  {label}"
+            w = self.head.size(text)[0] + 28
+            on = key == self.mode
+            rect = pygame.Rect(x, y0 - TAB + (0 if on else 5), w, TAB - (0 if on else 5) + (1 if on else 0))
+            tab = pygame.Surface(rect.size, pygame.SRCALPHA)
+            tab.fill(PAPER if on else TAB_OFF)
+            pygame.draw.rect(tab, EDGE, (0, 0, rect.w, rect.h + (2 if on else 0)), 1)
+            screen.blit(tab, rect)
+            if on:
+                pygame.draw.line(screen, PAPER[:3], (rect.x + 1, y0), (rect.right - 2, y0))
+                pygame.draw.line(screen, GOLD, (rect.x + 1, rect.y), (rect.right - 2, rect.y))
+            color = GOLD if on else DIM
+            self._text(screen, text, (rect.x + 14, rect.y + (8 if on else 5)), color, self.head)
+            self._tabs.append((rect, key))
+            x += w + 6
+
     def _footer(self, screen, journal, world, x0, y0):
         names = [f"water ({s.name if journal.water_page(world, s.body) else 'unnamed'})"
-                 if isinstance(s, WaterSample) else unknown_name(world.species_list[world.sp_index[s.key]])
+                 if isinstance(s, WaterSample) else "roots" if isinstance(s, RootSample)
+                 else world.species_list[world.sp_index[s.key]].name if journal.known(s.key)
+                 else unknown_name(world.species_list[world.sp_index[s.key]])
                  for s in journal.backpack]
         bag = f"Backpack {len(journal.backpack)}/{CAPACITY}" + (":  " + ", ".join(names) if names else ":  empty")
-        self._text(screen, bag if self.font.size(bag)[0] < W - 200 else bag[:80] + "...", (x0 + 14, y0 + H - 30), DIM)
-        hint = "W/S move   Tab plants/waters   J close"
-        self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 28), FAINT, self.small)
+        self._text(screen, bag if self.font.size(bag)[0] < W - 300 else bag[:100] + "...", (x0 + 14, y0 + H - 27), DIM)
+        hint = ("drag to move   wheel zoom   click a node   Tab pages   J close" if self.mode == "web" else
+                "Tab pages   J close" if self.mode == "populations" else
+                "W/S move   A/D situation   drag sliders   Tab pages   J close" if self.mode == "brains" else
+                "W/S move   Tab pages   J close")
+        self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 25), FAINT, self.small)
 
     def _draw_waters(self, screen, journal, world, x0, y0):
         waters = journal.world_waters(world)
@@ -206,7 +327,11 @@ class JournalView:
         plants = sorted(f["plants"].items(), key=lambda kv: -kv[1])
         known = [world.species_list[world.sp_index[k]].name for k, _ in plants if journal.known(k)]
         unknown = sum(1 for k, _ in plants if not journal.known(k))
-        grows = ", ".join(known[:6]) + (f", and {unknown} you don't know yet" if unknown else "")
+        names = known[:6] + ([f"{len(known) - 6} more"] if len(known) > 6 else [])
+        if unknown:
+            kinds = f"{unknown} kind{'s' if unknown != 1 else ''}"
+            names.append(f"{kinds} you don't know yet" if names else f"{kinds}, none you know yet")
+        grows = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1] if names else ""
         clues = []
         if f["fords"]:
             clues.append(f"{f['fords']} trail ford{'s' if f['fords'] != 1 else ''}"
@@ -255,7 +380,7 @@ class JournalView:
     def _draw_plants(self, screen, journal, world, plant_art, x0, y0):
         species = self.order(world)
         found = sum(journal.known(sp.key) for sp in species)
-        self._text(screen, "Field Journal", (x0 + 14, y0 + 12), GOLD, self.head)
+        self._text(screen, "Plants", (x0 + 14, y0 + 12), GOLD, self.head)
         self._text(screen, f"{found} of {len(species)} species identified", (x0 + 14, y0 + 32), DIM, self.small)
 
         # --- the list, with category headers; scrolls to keep the selection in view ---
@@ -314,7 +439,9 @@ class JournalView:
                 y += lh
             y = max(y + 12, py + PICTURE + 16)
             facts = [("Grows in", habitat_text(sp)), ("Light", light_text(sp)), ("Through the year", year_text(sp))]
-            if sp.fungus:
+            if "network" in sp.hosts:
+                facts.append(("Lives on", "sugar stolen from the fungus threads under the trees"))
+            elif sp.fungus:
                 hosts = ["fallen logs" if k == "log" else "freshly burned ground" if k == "burn" else world.species_list[world.sp_index[k]].name for k in sp.hosts]
                 facts.append(("Lives on", ", ".join(hosts)))
             facts += [("First sampled", f"{e.first_date}, {e.first_biome.lower()}"),

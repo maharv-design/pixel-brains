@@ -109,6 +109,11 @@ class Plant:
         return self._store.genes[self.slot] if self.alive else np.zeros(G.N, np.float32)
 
     @property
+    def brain(self):
+        """Its brain's weights (sim/brain.py): one row of brain.P numbers."""
+        return self._store.brain[self.slot] if self.alive else None
+
+    @property
     def effort(self):
         """How its brain is splitting its effort right now: shares of grow, roots, seeds, harden."""
         return self._store.effort[self.slot] if self.alive else np.full(4, 0.25, np.float32)

@@ -55,7 +55,7 @@ Optional (leave them out to get the default):
 | field | default | what it is |
 |---|---|---|
 | `flower_color` | none | flowers, or berries for shrubs |
-| `crown` | `"round"` | the shape, per form: tree `round` `cloud` `oval` `narrow` `weeping` `gnarled`; conifer `round` `ponderosa` `spire` `windswept`; bush `round` `spreading` `arching` `stems`; grass `round` `short` `bunch` `tall` `turkeyfoot` `plume`; flower `round` `spike`; emergent `heart` `arrow` `rush`; cactus `pads`; mushroom `agaric` `funnel` `bracket` `morel` |
+| `crown` | `"round"` | the shape, per form: tree `round` `cloud` `oval` `narrow` `weeping` `gnarled`; conifer `round` `ponderosa` `spire` `windswept` `lodgepole`; bush `round` `spreading` `arching` `stems`; grass `round` `short` `bunch` `tall` `turkeyfoot` `plume`; flower `round` `spike` `pipe` (Indian Pipe); emergent `heart` `arrow` `rush`; cactus `pads`; mushroom `agaric` `funnel` `bracket` `morel` `bolete` |
 | `leaves` | `"herb"` | through the year: `herb` (straw-colored in winter), `deciduous` (autumn colors, bare in winter), `dieback` (gone in winter), `evergreen`, `fungus` |
 | `fall_color` | none | deciduous: autumn leaf color |
 | `bark_color` | brown | trees and shrubs: trunk or stem color |
@@ -68,7 +68,7 @@ Optional (leave them out to get the default):
 | `clear` | 0 | water plants: +1 needs clear water, -1 thrives in muddy, rich water |
 | `salt` | 0 | salt spray it can take; 0.6 and up: a seaside plant that only grows near the sea |
 | `fungus` | false | a fungus (needs `hosts`) |
-| `hosts` | none | fungi: the tree species it lives on, or `"log"`, `"burn"` (fresh burns), `"ring"` (fairy rings) |
+| `hosts` | none | fungi: the tree species it lives on (they share its underground network), or `"log"`, `"burn"` (fresh burns), `"ring"` (fairy rings). A plant may have `["network"]`: it lives off thick tree-fungus threads in deep shade (Indian Pipe). Plants not listed as any fungus's host (grasses, flowers, shrubs, some trees) join the arbuscular network on their own |
 | `notes` | none | the field-guide text |
 | `fuel` | its form's | how easily it catches fire (0.1 cactus .. 1.3 sagebrush) |
 | `fire` | from its form | what fire does: `resprout` (back from the roots), `bark` (grown ones often survive), `killed`, `none` |

@@ -54,8 +54,10 @@ notes = """
 A fast-growing, short-lived tree with white bark and a slim crown. Groves spread from \
 root suckers, and the leaves turn gold in autumn. Fly agarics grow at its feet."""
 
+# Lodgepole pine: tall, straight and slim, in dense stands on cold slopes. Thin bark, so fire
+# kills it, but the heat opens its sealed cones and a new stand comes up (sim/fire.py).
 [pine]
-name = "Pine Tree"
+name = "Lodgepole Pine"
 form = "conifer"
 size = 1
 height = 5
@@ -69,14 +71,43 @@ water = 0.45
 temp = 4
 temp_range = 7
 shade = 0.3
-leaf_color = [48, 92, 64]
-bark_color = [150, 94, 58]
+leaf_color = [52, 96, 60]
+bark_color = [128, 98, 70]
+crown = "lodgepole"
+leaves = "evergreen"
+fire = "killed"
+notes = """
+A tall, straight, slim pine of cold slopes, growing in dense stands. Its thin bark can't \
+stand a fire, but the heat opens its sealed cones, and a new stand springs up in the ashes. \
+Over the decades it gives way to spruce growing up in its shade."""
+
+# Ponderosa pine: the big pine of warm, dry, open slopes. Thick orange bark, like jigsaw plates,
+# shrugs off the small ground fires that keep its woods open.
+[ponderosa]
+name = "Ponderosa Pine"
+form = "conifer"
+size = 1
+height = 5
+mature_age = 400
+lifespan = [3000, 6500]
+seed_chance = 0.012
+seeds = 1
+seed_range = 4
+soil = 0.3
+water = 0.3
+temp = 9
+temp_range = 7
+shade = 0.15
+leaf_color = [64, 104, 58]
+bark_color = [178, 104, 58]
 crown = "ponderosa"
 leaves = "evergreen"
 fire = "bark"
 notes = """
-An evergreen of cold slopes. It grows well in the open and gives way, over the decades, \
-to spruce growing up in its shade."""
+The big pine of warm, dry, open slopes, with long needles in tufts and thick orange bark \
+that peels in jigsaw plates and smells of vanilla on a warm day. The bark shrugs off the \
+small ground fires that keep its woods open and grassy. It needs sun: seedlings won't grow \
+in its own shade."""
 
 [spruce]
 name = "Engelmann Spruce"
@@ -126,7 +157,7 @@ fuel = 0.45
 fire = "killed"
 notes = """
 A broadleaf tree that grows in the shade of others, so old broadleaf forests slowly turn \
-to maple. Brilliant red in autumn. Chanterelles live on its roots."""
+to maple. Brilliant red in autumn."""
 
 # Willow: fast, short-lived, sun-hungry, along lakes and rivers. Its fluffy seeds fly far
 # but only take on wet bare ground.

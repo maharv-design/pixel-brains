@@ -20,7 +20,8 @@ FOLDER = os.path.join(os.path.dirname(__file__), "..", "data", "species")
 LEAVES = ("herb", "deciduous", "dieback", "evergreen", "fungus")
 BLOOMS = ("summer", "spring", "autumn")
 FIRE = ("resprout", "bark", "killed", "none")
-SPECIAL_HOSTS = ("log", "burn", "ring")     # fungus hosts that aren't species: logs, fresh burns, fairy rings
+SPECIAL_HOSTS = ("log", "burn", "ring", "network")   # hosts that aren't species: logs, fresh burns,
+                                                     # fairy rings, and (for a plant) the fungus network
 
 @dataclass(frozen=True)
 class Species:
@@ -186,6 +187,8 @@ def _make(where, key, table):
         bad("temp_range should be more than 0")
     if sp.fungus and not sp.hosts:
         bad('a fungus needs hosts: tree species keys, or "log", "burn" or "ring"')
+    if sp.hosts and not sp.fungus and tuple(sp.hosts) != ("network",):
+        bad('a plant (not a fungus) can only have hosts = ["network"]: it lives off the fungus network')
     if sp.leaves == "fungus" and not sp.fungus:
         bad('leaves = "fungus" is only for fungi (fungus = true)')
     return sp

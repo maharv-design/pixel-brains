@@ -56,6 +56,7 @@ from sim.seedbank import SeedBank
 from sim.census import Census
 from sim.waters import Waters
 from sim.varieties import CHECK_EVERY, Varieties
+from sim.network import HELP_SAVES, WATER_SAVES, Network, soil_gain
 from sim import brain as B
 from sim import genes as G
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
@@ -115,6 +116,7 @@ class World:
         self.counts = {key: 0 for key in SPECIES}             # living plants per species
         self.store = PlantStore()                             # the plants' numbers, as arrays
         self._species_tables()
+        self.network = Network(self)          # fungi linking tree roots underground (sim/network.py)
         # Per tile, for checking many seeds at once: the tallest plant allowed by the trail there,
         # what kind of water it is (0 land, 1 shallow lake: reeds, 2 a level deeper:
         # lilies only, 3 river or deep: nothing),
@@ -228,6 +230,10 @@ class World:
         self.SP_FUNGUS = col(lambda s: s.fungus, bool)
         self.SP_ON_LOG = col(lambda s: "log" in s.hosts, bool)
         self.fungi = [i for i, s in enumerate(self.species_list) if s.fungus]
+        # Species that can only live where something else is: fungi (their trees, logs, burns)
+        # and plants living off the underground network (Indian pipe).
+        self.SP_HOSTED = col(lambda s: s.fungus or "network" in s.hosts, bool)
+        self.hosted = [i for i in range(len(self.species_list)) if self.SP_HOSTED[i]]
         self.SP_TREE = col(lambda s: s.form_info.tree, bool)
         self.SP_COLD = self.SP_TEMP - self.SP_RANGE - 6              # far colder than it can stand
         self.SP_SHADE = col(lambda s: s.shade)
@@ -280,7 +286,7 @@ class World:
         tries = int(4000 * area)
         rng = np.random.default_rng(self.seed * 7 + 3)
         for species in SPECIES.values():
-            if species.fungus:
+            if self.SP_HOSTED[self.sp_index[species.key]]:
                 self._update_hosts()                     # fungi start beside their trees
             tx = rng.integers(0, self.width, tries)
             ty = rng.integers(0, self.height, tries)
@@ -420,7 +426,7 @@ class World:
         thing = self.things[ty][tx]
         if thing is not None and not (thing.kind == "log" and "log" in species.hosts):
             return False
-        if species.fungus and not self._host[self.sp_index[species.key], ty, tx]:
+        if self.SP_HOSTED[self.sp_index[species.key]] and not self._host[self.sp_index[species.key], ty, tx]:
             return False
         salt = self._salt[ty][tx]
         if salt > species.salt + 0.25 or (species.salt >= 0.6 and salt <= 0.1):
@@ -546,7 +552,7 @@ class World:
             chores.append(self.varieties.update_steps)
         if self.day % (config.DAYS_PER_YEAR // 2) == 0:
             chores.append(self._grow_fairy_rings)
-        chores += [self._weather_events, self._update_logs, self._shade_steps]
+        chores += [self._weather_events, self._update_logs, self._shade_steps, self.network.day_steps]
         if self.day % 4 == 0:                           # these change slowly: every few days is plenty
             chores += [self._update_hosts, self._spore_rain, lambda: self.fires.seed_rain(self.rng)]
         self._chores = chores
@@ -716,8 +722,11 @@ class World:
         slots = st.living()
         sp, age = st.sp[slots], st.age[slots]
         h, w = self.height, self.width
-        for f in self.fungi:
+        for f in self.hosted:
             hosts = self.species_list[f].hosts
+            if "network" in hosts:               # lives off a mushroom fungus: deep shade, thick threads
+                self._host[f] = self.network.thick_mask() & (self.shade > 0.55)
+                continue
             if "log" in hosts:
                 self._host[f] = self._log_mask
                 continue
@@ -739,6 +748,8 @@ class World:
             near[st.y[slots[grown]] + 2, st.x[slots[grown]] + 2] = True
             rows = near[:, 0:w] | near[:, 1:w + 1] | near[:, 2:w + 2] | near[:, 3:w + 3] | near[:, 4:w + 4]
             self._host[f] = rows[0:h] | rows[1:h + 1] | rows[2:h + 2] | rows[3:h + 3] | rows[4:h + 4]
+            if f in self.network.index:          # a tree fungus fruits only where its mycelium is thick
+                self._host[f] &= self.network.fruit_mask(f)
 
     # --- fairy rings ---
 
@@ -799,7 +810,7 @@ class World:
     def _spore_rain(self):
         """Fungus spores drift in on the wind from far away, so a new log or a young grove gets
         its fungi in time even if none grow nearby: a few random tries per fungus each day."""
-        for f in self.fungi:
+        for f in self.hosted:
             n = 6
             tx = (self.rng.random(n) * self.width).astype(np.int32)
             ty = (self.rng.random(n) * self.height).astype(np.int32)
@@ -807,7 +818,9 @@ class World:
                 for k in range(3):
                     log = self.logs[int(self.rng.random() * len(self.logs))]
                     tx[k], ty[k] = log.x, log.y
-            if "burn" in self.species_list[f].hosts:            # morels: only in fresh burns
+            if set(self.species_list[f].hosts) & {"burn", "network"} or f in self.network.index:
+                # morels: only in fresh burns; tree fungi: where their mycelium is thick (the
+                # spores that matter come from the fungus itself, already in the soil)
                 bys, bxs = np.nonzero(self._host[f])
                 if not len(bxs):
                     continue
@@ -858,6 +871,18 @@ class World:
 
     # --- the rules: a batch of plants, one day each ---
 
+    def senses_of(self, plant):
+        """What one plant's brain senses right now: its inputs, as in _update_batch."""
+        i = self.sp_index[plant.species.key]
+        x, y, g = plant.x, plant.y, plant.genes
+        shade = float(self.shade[y, x])
+        moist = self.moisture[y, x] + self.climate.wetness + SHADE_DAMP * shade
+        margin = self.terrain.temperature[y, x] + self._temp_offset - self.SP_COLD[i] - g[G.TEMP]
+        one = lambda v: np.array([v], np.float32)
+        heard = self.network.heard(np.array([i]), np.array([x]), np.array([y]))
+        return B.senses(one(1 - shade), one(self.SP_WATER[i] + g[G.WATER] - moist), one(margin),
+                        self.climate.phase(self.time), one(plant.age), one(self.SP_MATURE[i]), heard)[0]
+
     def _update_batch(self, slots):
         """Today's update for a batch of plants (slots in the store), all at once:
           1. everyone gets a day older; those past their lifespan die,
@@ -906,7 +931,8 @@ class World:
             margin = temp[py[think], px[think]] + self._temp_offset - self.SP_COLD[tsp] - tg[:, G.TEMP]
             st.effort[ts] = B.think(st.brain[ts], B.senses(
                 1 - shade[think], self.SP_WATER[tsp] + tg[:, G.WATER] - moist, margin,
-                self.climate.phase(self.time), age[think], mature[think]))
+                self.climate.phase(self.time), age[think], mature[think],
+                self.network.heard(tsp, px[think], py[think])))
         eff = B.effects(st.effort[slots])
         rand = self.rng.random
         # The cost of reproduction: putting more than usual into seeds wears a plant out (its
@@ -917,10 +943,13 @@ class World:
         dark = (np.clip(shade - self.SP_SHADE[sp] - g[:, G.SHADE], 0, 1) * ~(self.SP_TREE[sp] & ~young)
                 * np.exp(-2 * g[:, G.SIZE]))                       # (a bigger plant stands above more of it)
         i = np.flatnonzero(dark > 0)
-        if len(i):                                         # (growing up toward the light helps)
-            dies[i] |= rand(len(i)) < dark[i] * np.where(young[i], 0.005, 0.002) * eff[i, B.GROW] ** -1.5
-        # A fungus whose host trees died (or whose log rotted away) starves.
-        fungus = self.SP_FUNGUS[sp]
+        if len(i):                                         # (growing up toward the light helps, and sugar
+                                                           #  from the network, most on poor soil)
+            fed = 1 - HELP_SAVES * self.network.helped(sp[i], px[i], py[i]) * soil_gain(self.fertility[py[i], px[i]])
+            dies[i] |= rand(len(i)) < dark[i] * np.where(young[i], 0.005, 0.002) * eff[i, B.GROW] ** -1.5 * fed
+        # A fungus whose host trees died (or whose log rotted away) starves; so does a plant
+        # living off the network once the threads under it are gone.
+        fungus = self.SP_HOSTED[sp]
         if fungus.any():
             lost = fungus & ~self._host[sp, py, px]
             dies |= lost & (rand(len(slots)) < 0.05)
@@ -940,6 +969,8 @@ class World:
                 thirst = np.clip(self.SP_WATER[si] + g[i, G.WATER], 0.05, 1)
                 risk = (-wet - 0.15) * thirst * frailty * (1 - 0.5 * shade[i])   # less in shade
                 risk *= eff[i, B.ROOTS] ** -1.5 * eff[i, B.GROW] ** 0.5   # (roots help; tall thin growth loses water)
+                risk *= 1 - WATER_SAVES * (self.network.watered(si, px[i], py[i])   # (and water from the fungus,
+                                           * soil_gain(self.fertility[py[i], px[i]]))   # worth most on poor soil)
                 dies[i] |= rand(len(i)) < risk
             now = temp[py[i], px[i]] + self._temp_offset
             f = np.flatnonzero(now < self.SP_COLD[si] + g[i, G.TEMP])
