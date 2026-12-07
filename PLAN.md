@@ -928,6 +928,70 @@ the brain page layout (16) first on the list.
 - Mushroom counts: about 330 at year 20, against about 950 before the network existed. Tree
   mushrooms come up only where threads are thick. Check that you still come across them often
   enough while hiking.
+- Journal, Plants and Web of plants (13b) feel too alike to be two sections: both go through
+  the same species, by kind. Choose one of these:
+  - Drop the web, and list a species' varieties (local varieties, white forms) as entries
+    under it on its Plants page.
+  - Merge them into one section, for example the Plants list with a graph view of the same
+    species and varieties.
+  Whichever is chosen, keep what the web adds: varieties, ones you haven't identified, ones
+  that have died out, and how many of each are alive now.
+- River & lake health (11b): rework the hands-on parts: stepping stones at fords, bank
+  cuttings, and clearing log jams. Keep water sampling and the Lakes & Rivers page as they
+  are. The simulation underneath (mud, warmth, nutrients, algae) can stay too. What should
+  change is still to be decided: play-test them first and note what feels off.
+- Game text (low priority): read through all the text in the game and simplify the language
+  so it all sounds the way it should. That covers the inspector, HUD messages, journal pages
+  and field notes, species `notes` and the loading screens.
+- Sound bugs (noticed Dec 2026, low priority):
+  - Making a new world (N) keeps playing the old world's sounds over the loading screen.
+    Stop or fade every channel before building the new world.
+  - Bird chirps sometimes seem to play with no birds in sight (not confirmed). Check whether
+    it's a background birdsong sound that ignores the birds themselves, or songs from birds
+    hidden behind trees or just off screen. Then tie bird sounds to birds you could see or
+    plausibly hear.
+
+**Phase 4c: many more species (after the polish, Dec 2026)**
+A big push of new real species, plants and animals, so every walk turns up something new.
+- *Bulk:* fill out each biome with common real species. More trees, shrubs, wildflowers,
+  grasses, ferns, mushrooms and water plants per region, coast to plains. Then the animals
+  planned in 19c-19e that aren't in yet.
+- *Real but rare plants:* species that spawn rarely and only in the right place, for example:
+  - orchids in old forest (calypso, lady's slipper)
+  - rare alpine cushion plants
+  - a bog plant at one wet spot
+  - a plant that only comes up after a fire
+  This builds on 6g, rare finds.
+- *Real but rare animals:* the same idea for animals:
+  - a wolverine or lynx high in the mountains
+  - a pika in the rock fields
+  - a rare migrant bird passing through for a few days
+  - a cougar seen once in a long while
+  Each has its own habitat, season and time of day, so finding one takes knowing where and
+  when to look.
+- *How rare spawning works:* a handful per world, not one per screen. Rarer the farther from
+  the lab and the harsher the place. Some appear only after an event (fire, flood, a wet
+  spring). They still follow the same rules as everything else (niche, seasons, food), so
+  nothing just pops up.
+- Every new species gets real field notes, simple names and the same data-file setup
+  (data/species/, data/critters/).
+
+**Phase 4d: the story (after the new species, Dec 2026)**
+Why is this person out here researching? Give the game a reason, told lightly so it stays calm
+and open-ended (no fail state, no deadlines).
+- One idea: the player isn't a human scientist but an alien learning about Earth. This fits
+  what's already built:
+  - Every plant starts unknown and gets named only once you've studied it.
+  - The field guide is a brain that learns from your samples.
+  - The lab could be the alien's outpost.
+  - Simple names and plain descriptions ("small gray bird, orange breast") read naturally as
+    an outsider's notes.
+- Questions to settle:
+  - Who is the player, and why are they here?
+  - Who are the notes for?
+  - Is there an arc (arriving, learning, a report sent home), or only the setting?
+  - How is it told: journal entries, lab notes, the occasional message?
+- Fictional plants and creatures (later in the plan) may fit the story too.
 
 **Phase 5: hands-on (after the ML, Dec 2026)**
 The interactive parts come last, once the machine learning (evolution, plant brains, the
