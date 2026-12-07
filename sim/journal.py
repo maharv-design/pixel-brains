@@ -184,6 +184,12 @@ class Journal:
         self.last_check = None       # the guide's marks on the last trip: (right, total, [(was, guessed)])
         self._names = {}             # plant id -> (guide version, day, answer): field_name cache
 
+    def __setstate__(self, state):
+        """Loading a saved journal (sim/save.py): anything added to the journal since it was
+        saved starts out empty, as in a new one."""
+        self.__init__()
+        self.__dict__.update(state)
+
     def known(self, key):
         return key in self.entries
 

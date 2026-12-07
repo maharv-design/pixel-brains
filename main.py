@@ -15,7 +15,9 @@
     M                   sound on / off
     O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade,
                         and the underground network once you've traced it)
-    N                   generate a brand new world
+    N                   generate a brand new world (your journal carries over)
+    F5                  save now (it also saves every few minutes, and when you quit;
+                        the next start carries on where you left off: sim/save.py)
     I                   show more / fewer details in the inspector
     Esc                 close the journal, or quit
 
@@ -36,6 +38,7 @@ from render.iso import OVERLAYS
 from render.looks import observe
 from render.renderer import Camera, Renderer
 from sim import care
+from sim import save as saving
 from sim.journal import Journal, near_lab, visible
 from sim.player import Player
 from sim.world import World
@@ -80,13 +83,32 @@ def new_game(screen, seed, warmup_days=None):
                     0.05 + 0.85 * day / max(1, warmup_days))
     world.place_windfall()
     world.advance(config.START_HOUR / 24)
-    loading(screen, "Drawing the map...", 0.92)
-    renderer = Renderer(screen, world)
     tx, ty = world.trails.door
     player = Player(tx + 0.5, ty + 0.5, world.terrain.surface_height(tx + 0.5, ty + 0.5))
+    return set_up(screen, world, player)
+
+
+def set_up(screen, world, player):
+    """A renderer and camera for a world (a new one, or one loaded from a save)."""
+    loading(screen, "Drawing the map...", 0.92)
+    renderer = Renderer(screen, world)
     cam = Camera(*renderer.iso.world_to_pixel(player.x, player.y, player.z))
     world.events.drain()                      # (nobody heard the years of growing in)
     return world, renderer, player, cam
+
+
+def continue_game(screen):
+    """The saved game, if there is one: (journal, (world, renderer, player, cam), settings,
+    message). Anything that couldn't be read comes back None (and the message says so)."""
+    if not saving.exists():
+        return None, None, None, None
+    loading(screen, "Opening your journal...", 0.3)
+    journal, world, player, settings, problem = saving.load()
+    if journal is None:
+        return None, None, None, f"Starting fresh: {problem}"
+    if world is None:
+        return journal, None, None, f"Your journal is safe, but {problem}: a fresh world for it"
+    return journal, set_up(screen, world, player), settings, f"Welcome back: {date_text(world)}"
 
 
 def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=None):
@@ -98,18 +120,35 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     pygame.display.set_caption(config.TITLE)
     clock = pygame.time.Clock()
 
-    world, renderer, player, cam = new_game(screen, config.SEED, warmup_days)
+    testing = max_frames is not None   # (automated runs neither load nor save the game)
+    journal, game, settings, welcome = continue_game(screen) if not testing else (None, None, None, None)
+    if game is None:
+        game = new_game(screen, config.SEED, warmup_days)
+    world, renderer, player, cam = game
+    settings = settings or {}
     sound = SoundBoard()
     hud = Hud()
     inspector = Inspector()
-    journal = Journal()            # what you know: kept when you start a new world (same species)
+    if journal is None:
+        journal = Journal()        # what you know: kept when you start a new world (same species)
     journal.look = lambda w, p: observe(w, p, renderer.plant_art)     # what your field guide sees
     book = JournalView()           # the one book: plants, waters, the web of plants, populations
-    overlay_index = 0
+    overlay_index = settings.get("overlay", 0) if settings.get("overlay", 0) < len(OVERLAY_CYCLE) else 0
+    cam.zoom = cam.zoom_target = settings.get("zoom", cam.zoom)
 
-    speed_index = config.START_SPEED
-    paused = False
+    speed_index = settings.get("speed", config.START_SPEED)
+    paused = settings.get("paused", False)
     actual_speed = float(config.SPEEDS[speed_index])   # measured days per second
+    if welcome:
+        hud.say(welcome)
+
+    def save_game():
+        """Save to disk (not in automated runs). Returns seconds taken, or None."""
+        if testing:
+            return None
+        return saving.save(world, journal, player, {"speed": speed_index, "paused": paused,
+                                                    "overlay": overlay_index, "zoom": cam.zoom_target})
+    autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
 
     frame = 0
     running = True
@@ -233,6 +272,10 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     inspector.expanded = not inspector.expanded
                 elif event.key == pygame.K_n:
                     world, renderer, player, cam = new_game(screen, random.randrange(1_000_000))
+                elif event.key == pygame.K_F5:
+                    took = save_game()
+                    hud.say("Game saved" if took is not None else "(Not saving: this is a test run)")
+                    autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
                 elif event.key == pygame.K_PERIOD and paused:
                     world.tick()            # jump to the start of the next day
             elif event.type == pygame.MOUSEWHEEL:
@@ -293,7 +336,13 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             if screenshot_path:
                 pygame.image.save(screen, screenshot_path)
             running = False
+        if time.perf_counter() > autosave_at:
+            save_game()
+            autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
 
+    if not testing:
+        loading(screen, "Saving...", 1.0)
+    save_game()                                  # (quitting: carry on from here next time)
     pygame.quit()
 
 

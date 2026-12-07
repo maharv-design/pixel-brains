@@ -550,7 +550,7 @@ Each ends with something you can run and look at.
    page for each identified one: picture, field notes, habitat, light, its year, what a fungus
    lives on, where and when you first sampled it, and how many live in this world now.
    What you've learned carries over to a new world (same species).
-   Ideas for later: saving the journal to disk, sketches/photos, rarer finds (old giants,
+   ✅ Saved to disk with the world (sim/save.py, Dec 2026). Ideas for later: sketches/photos, rarer finds (old giants,
    mushrooms only in wet autumns), a "seen but not sampled" list, field notes you write yourself.
 9. ✅ **Light & shade** (Dec 2026):
    - *Simulated shade.* Every day, trees (and, more weakly, bushes) shade the tiles around them,
@@ -964,7 +964,7 @@ Candidates that fit the network and the biomes; the user has more of their own t
 
 ### Extras for later
 Fire (and plants that need fire to sprout) · disease · pollinators · bigger maps ·
-rotating camera · save/load worlds · time-lapse recording.
+rotating camera · time-lapse recording. (Save/load: done, sim/save.py; more than one save slot later.)
 
 ---
 

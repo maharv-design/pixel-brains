@@ -1,4 +1,6 @@
 """Every tunable number lives here, so you can experiment without hunting through code."""
+import os
+
 
 # --- Window ---
 WINDOW_W = 1280
@@ -18,7 +20,9 @@ ZOOM_SMOOTHING = 12     # higher = zoom settles faster
 # --- World ---
 MAP_W = 512             # tiles: a few minutes' walk across, longer by the winding trails
 MAP_H = 512
-SEED = 42               # change for a different-looking world
+SEED = 42               # change for a different-looking world (a new game: the save is kept from then on)
+SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saves", "game.sav")
+AUTOSAVE_MINUTES = 5    # real minutes between automatic saves (it also saves when you quit, and on F5)
 
 # --- Terrain generation ---
 TERRAIN_LEVELS = 20     # highest ground level (each level is BLOCK_H art pixels tall)
