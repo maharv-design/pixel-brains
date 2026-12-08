@@ -23,6 +23,7 @@ lifespan = [2, 6]            # years
 clutch = 3
 density = 0.9                # birds per 100 tiles that suit it, at the start
 territory = 40               # tiles: robin nests are at least this far apart
+calls = { song = "a cheery whistled song, rising and falling", alarm = "a sharp tut-tut-tut" }
 notes = """Hops across open ground, stops, tilts its head and pulls up a worm: robins hunt by \
 sight, and come out on lawns and meadows after rain. In autumn and winter they switch to \
 berries, and the seeds come out the other end wherever they perch, so berry bushes spring up \
@@ -50,6 +51,7 @@ lifespan = [3, 10]
 clutch = 3
 density = 0.5
 territory = 64
+calls = { song = "a soft, gurgling warble", alarm = "a loud, harsh shack-shack-shack" }
 notes = """A loud, bold jay of western forests. In autumn it buries thousands of acorns and pine \
 seeds one by one to dig up in winter. It finds most of them again, but the ones it forgets \
 sprout: jays plant oaks and pines, often farther and higher up than the trees could spread on \
@@ -79,6 +81,7 @@ lifespan = [1, 5]
 clutch = 6
 density = 1.2
 territory = 32
+calls = { song = "a clear, whistled fee-bee", alarm = "a scolding chick-a-dee-dee-dee" }
 notes = """A tiny, tame bird that hangs upside down from twigs to pick off insect eggs. In winter \
 chickadee bands roam the woods and other small birds travel with them, because chickadees are \
 quick to spot danger: their "chick-a-dee" call is an alarm, and the more "dee"s, the worse the \
@@ -110,6 +113,7 @@ clutch = 4
 nest_days = 24
 density = 0.25
 territory = 70
+calls = { alarm = "a sharp peek!", drum = "a fast drumroll on dead wood" }
 notes = """It props itself on its stiff tail and chisels into bark for the grubs of wood-boring \
 beetles. Dead trees are its larder: a forest after a fire, full of standing snags, can feed many \
 times more woodpeckers than a green one. In spring it drums on dead wood to claim its \
@@ -140,6 +144,7 @@ clutch = 8
 nest_days = 26
 density = 0.6
 territory = 30
+calls = { song = "a run of loud, falling quacks", alarm = "a loud quack as it takes off" }
 notes = """The most common duck. It feeds by tipping up, tail in the air, to graze water plants and \
 pick seeds and insects just under the surface, so it needs shallow lakes and slow rivers where \
 pondweed and lilies grow. Muddy or algae-choked water grows fewer of those, and fewer ducks \
@@ -169,6 +174,7 @@ clutch = 3
 nest_days = 30
 density = 0.3
 territory = 50
+calls = { song = "a deep, rough croak", alarm = "a harsh squawk" }
 notes = """A tall, patient hunter. It stands still in the shallows for minutes at a time, then \
 stabs a fish with its long bill. It needs clear water to see its prey, and plenty of fish, so a \
 heron fishing a lake is a sign the water is healthy. It also hunts along the sea shore and in wet \
@@ -201,6 +207,7 @@ clutch = 2
 nest_days = 30
 density = 0.05
 territory = 120
+calls = { song = "a hoarse, falling scream: kee-eeee-arr", alarm = "a hoarse scream" }
 notes = """The big hawk of open country, often seen perched on a lone tree at the edge of a meadow, \
 or circling high on a warm day. It watches the grass below and drops onto rabbits, squirrels and \
 voles. Its rusty red tail shows when it banks. Small birds mob it, and rabbits freeze at its \
@@ -231,6 +238,7 @@ clutch = 4
 nest_days = 30
 density = 0.05
 territory = 100
+calls = { song = "a rapid kek-kek-kek", alarm = "a rapid, harsh kek-kek-kek" }
 notes = """A forest hawk built for speed among trees: short rounded wings and a long tail to steer. \
 It hunts small birds by surprise, slipping low between trunks and bursting out on a flock. Small \
 birds know it: one alarm call, and every chickadee and robin dives for cover or freezes."""
@@ -262,6 +270,7 @@ clutch = 2
 nest_days = 30
 density = 0.05
 territory = 110
+calls = { song = "a deep, soft hoo-h'HOO-hoo-hoo", alarm = "a bill-snap and a hiss" }
 notes = """A big owl that hunts at night. Soft-edged feathers make its flight silent, and its ears \
 can find a rabbit in the dark by sound alone. You hear it more than see it: a deep "hoo, hoo-hoo, \
 hoo, hoo" at dusk, in winter most of all, when owls nest. By day it roosts close against a trunk, \

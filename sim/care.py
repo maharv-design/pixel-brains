@@ -66,7 +66,12 @@ def use(world, journal, player, pointed, tile, date):
 def _use(world, journal, player, pointed, tile, date):
     """(message, hours, event): event is (kind, x, y) for sound, or None after a sample attempt."""
     if getattr(pointed, "critter", False):
-        return f"You can't take a sample of an animal: watch the {pointed.kind.looks} instead", 0, ("nothing",)
+        return (f"You can't take a sample of an animal: hold Q to watch the {world.critters.looks(pointed.slot)}, "
+                "or C to record a call you hear"), 0, ("nothing",)
+    if getattr(pointed, "sign", False):
+        from sim.fieldwork import take_sign
+        msg, event = take_sign(world, journal, player, pointed, date)
+        return msg, 0, (event, pointed.x, pointed.y) if event != "nothing" else ("nothing",)
     # A plant (or a fungus in season) under the mouse: take a sample, as before.
     if pointed is not None and getattr(pointed, "species", None) is not None:
         target, why = forage_target(world, player, pointed)

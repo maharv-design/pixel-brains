@@ -5,6 +5,8 @@ Inspector.draw() lays that out. The panel is compact: picture, name, stage and b
 Press I to also show the rows (the details). To show more about plants later, just add
 rows or bars in describe(); the panel sizes itself.
 """
+import math
+
 import numpy as np
 
 import pygame
@@ -175,8 +177,9 @@ class _Picture:
 _critter_art = None
 
 
-def describe_critter(world, c):
-    """An animal: what it looks like (you can't name birds yet) and what it's up to."""
+def describe_critter(world, c, journal=None, player=None):
+    """An animal: what it looks like, what your animal field guide calls it (once you've taught
+    it), and what it's up to."""
     global _critter_art
     from render.critter_art import CritterArt
     if _critter_art is None:
@@ -190,14 +193,57 @@ def describe_critter(world, c):
     age = float(crit.age[s])
     energy = float(crit.energy[s])
     looks = "plump and well fed" if energy > 0.65 else "busy feeding" if energy > 0.35 else "thin and hungry"
+    title = crit.looks(s)[0].upper() + crit.looks(s)[1:]
+    lines = ["A young one, this year's." if age < GROWN_DAYS else f"Looks {looks}."]
+    if journal is not None:
+        from sim.fieldwork import WATCH_REACH, animal_look
+        key, conf, tops, sure = journal.field_animal(world, c, animal_look(world, s, np.random.default_rng(c.id)))
+        if key is not None:
+            name = crit.kinds[crit.kind_index[key]].name
+            title = name + ("" if sure or conf >= UNSURE else "?")
+            if sure:
+                lines.insert(0, "Named at the lab: you watched this one.")
+            elif conf >= UNSURE:
+                lines.insert(0, f"Your animal guide: {conf:.0%} sure.")
+            else:
+                others = " or ".join(crit.kinds[crit.kind_index[k]].name for k, _ in tops[1:3])
+                lines[:0] = [f"Your animal guide isn't sure ({conf:.0%}):",
+                             f"maybe {others}." if others else "watch it to check."]
+        if journal.notes_on(c.id) is not None:
+            lines.append("In your notebook: study it at the lab.")
+        elif player is not None and math.hypot(float(crit.x[s]) - player.x, float(crit.y[s]) - player.y) > WATCH_REACH:
+            lines.append("Too far off to watch: creep closer.")
+        else:
+            lines.append("Hold Q to watch it (stand still).")
     return {
-        "title": crit.looks(s)[0].upper() + crit.looks(s)[1:],
+        "title": title,
         "subtitle": crit.doing(s).capitalize(),
         "art": _Picture(img, anchor),
-        "lines": ["A young one, this year's." if age < GROWN_DAYS else f"Looks {looks}."],
+        "lines": lines,
         "rows": [("Sex", crit.sex_text(s) or "can't tell by looking"),
                  ("Biome", world.terrain.biome_name(int(crit.x[s]), int(crit.y[s]))),
                  ("Tile", f"{int(crit.x[s])}, {int(crit.y[s])}")],
+    }
+
+
+def describe_sign(world, sign, journal=None, player=None):
+    """An animal sign (sim/signs.py): what you can see of it, and how to find out more."""
+    from sim.signs import describe as sign_words
+    kinds = {k.key: k for k in world.critters.kinds}
+    lines = sign_words(sign, kinds)
+    if journal is not None and journal.knows_animal(sign.who) and sign.who in journal.animals             and sign.type in journal.animals[sign.who].signs:
+        lines.append(f"Like the {kinds[sign.who].name}'s you've studied.")
+    if journal is not None and any(r.how == "sign" and r.tile == (sign.x, sign.y) for r in journal.notebook):
+        lines.append("In your notebook: study it at the lab.")
+    elif player is not None and math.hypot(sign.x + 0.5 - player.x, sign.y + 0.5 - player.y) > REACH + 0.5:
+        lines.append("Walk up to it and press E.")
+    else:
+        lines.append("Press E to take it for the lab.")
+    return {
+        "title": sign.name(),
+        "subtitle": sign.age_text(world.time),
+        "lines": lines,
+        "rows": [("Biome", world.terrain.biome_name(sign.x, sign.y)), ("Tile", f"{sign.x}, {sign.y}")],
     }
 
 
@@ -235,7 +281,9 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
     """What the panel should show, as a dict. With a journal, plants you haven't identified
     show only what you can see."""
     if plant is not None and getattr(plant, "critter", False):
-        return describe_critter(world, plant)
+        return describe_critter(world, plant, journal, player)
+    if plant is not None and getattr(plant, "sign", False):
+        return describe_sign(world, plant, journal, player)
     if plant is not None and plant.species is None:
         return describe_thing(world, plant_art, plant, journal)
     guide = None

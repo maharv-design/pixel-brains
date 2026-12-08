@@ -21,13 +21,21 @@ Water works the same way: point at a lake or river and press E to fill a sample 
 it at the lab names that water and adds the reading to its page, so you build up a record of
 how each lake and river is doing over the years.
 
+Animals (PLAN.md 19b) can't be sampled, so you learn them another way (sim/fieldwork.py):
+watch one (hold Q), record a call you hear (C), or take a sign they've left (E on tracks,
+droppings, feathers...). Each goes in your field notebook; study the notebook at the lab like
+the backpack. A few records of one kind (NAME_AFTER) and the lab names it and opens its page in
+the Animals part of the journal: what it eats, where and when you've found it, its calls and
+signs, and a checklist of its behaviors to see for yourself. Every animal you watched also
+teaches the animal field guide, which names animals out in the field like the plant one.
+
 The journal belongs to you, not the world: a new world (N) has the same species, so what
 you've learned carries over.
 """
 import math
 from dataclasses import dataclass, field
 
-from sim.guide import UNSURE, Guide
+from sim.guide import ANIMAL_FEATURES, ANIMAL_GROUPS, UNSURE, Guide
 
 CAPACITY = 8                 # samples the backpack holds
 BRAINS_KEPT = 60             # brain readings the journal keeps (the oldest go first)
@@ -37,6 +45,9 @@ THREADS = 0.15               # (sim/network.py) thick enough to see in a sample
 REACH = 2.2                  # tiles: how far you can reach to take a sample
 LAB_REACH = 2.5              # tiles from the lab door to study samples
 HOURS_PER_SAMPLE = 1         # time at the microscope
+NOTEBOOK = 20                # records the field notebook holds
+NAME_AFTER = 2               # records of one kind of animal before the lab can name it
+SIGHTINGS_KEPT = 300         # places you've found each animal (for its page's map)
 
 CATEGORIES = ["Trees", "Shrubs", "Cacti & succulents", "Grasses & sedges", "Wildflowers & ferns",
               "Wetland & water", "Mushrooms"]
@@ -160,6 +171,57 @@ class WaterPage:
 
 
 @dataclass
+class AnimalRecord:
+    """A page of the field notebook: an animal you watched, a call you recorded or a sign you
+    took. `key` is the truth (what it really was): you only find out at the lab."""
+    how: str                 # "watch", "call" or "sign"
+    key: str
+    date: str
+    biome: str
+    tile: tuple
+    season: str
+    what: str                # what you noted: how it looked, the call, the sign
+    behaviors: list = field(default_factory=list)   # what you saw it doing (sim/critters.py behaviors)
+    look: object = None      # watched: what the animal guide sees (sim/fieldwork.py animal_look)
+    guess: str = None        # what the animal guide said it was
+    critter_id: int = None
+    sign: str = None         # a sign's type (sim/signs.py)
+    ate: list = None         # a sign: what it ate (foods, or the animal kinds it caught)
+    time: str = ""           # "day", "dusk" or "night"
+
+    def about(self):
+        """What this record is of, before the lab names it: "the gray-brown bird with an orange
+        breast", "the animal behind a sharp tut-tut-tut", "whoever left the droppings"."""
+        if self.how == "watch":
+            return f"the {self.what}"
+        if self.how == "call":
+            return f"the animal behind {self.what}"
+        return "whoever left " + (self.what if self.what.startswith("a ") else f"the {self.what}")
+
+    def line(self):
+        """For the journal: "watched a ...", "heard ...", "found ..."."""
+        if self.how == "watch":
+            return f"watched a {self.what}"
+        return ("heard " if self.how == "call" else "found ") + self.what
+
+
+@dataclass
+class AnimalEntry:
+    key: str
+    first_date: str
+    identified: str
+    records: int = 0
+    watched: int = 0
+    sightings: list = field(default_factory=list)    # [(tile, date)]
+    biomes: list = field(default_factory=list)
+    seasons: list = field(default_factory=list)
+    times: list = field(default_factory=list)        # day, dusk, night
+    behaviors: dict = field(default_factory=dict)    # what you've seen it do -> when you first did
+    signs: dict = field(default_factory=dict)        # sign type -> how many you've taken
+    ate: list = field(default_factory=list)          # foods and prey, from signs
+
+
+@dataclass
 class Entry:
     key: str
     first_date: str      # when you first took a sample of it
@@ -183,6 +245,14 @@ class Journal:
         self.look = None             # what the guide sees of a plant: set by main.py (render/looks.py)
         self.last_check = None       # the guide's marks on the last trip: (right, total, [(was, guessed)])
         self._names = {}             # plant id -> (guide version, day, answer): field_name cache
+        # Animals (see the module notes)
+        self.notebook = []           # AnimalRecord: waiting to be studied at the lab
+        self.animals = {}            # kind key -> AnimalEntry, for named animals
+        self.pending = {}            # kind key -> [AnimalRecord] studied, not yet enough to name it
+        self.animal_guide = Guide(ANIMAL_FEATURES, ANIMAL_GROUPS)
+        self.animal_check = None     # the animal guide's marks on the last trip
+        self.animal_confirmed = set()  # (world seed, animal id): animals the lab has named for certain
+        self.just_named = []         # names given on the last trip to the lab
 
     def __setstate__(self, state):
         """Loading a saved journal (sim/save.py): anything added to the journal since it was
@@ -212,6 +282,87 @@ class Journal:
             self._names.clear()
         self._names[plant.id] = ((self.guide.version, self.guide.kind, self.guide.boldness, day, plant.stage), answer)
         return answer
+
+    # --- animals ---
+
+    def knows_animal(self, key):
+        return key in self.animals
+
+    def field_animal(self, world, critter, look):
+        """What your animal field guide calls it: (kind key or None, how sure, top three, confirmed)."""
+        if (world.seed, critter.id) in self.animal_confirmed and self.knows_animal(critter.kind.key):
+            return critter.kind.key, 1.0, [(critter.kind.key, 1.0)], True
+        key, conf, tops = self.animal_guide.guess(look, critter.kind.group)
+        return key, conf, tops, False
+
+    def note(self, record):
+        """Add a record to the notebook. Returns a reason if it won't go in, else None."""
+        if len(self.notebook) >= NOTEBOOK:
+            return f"Your notebook is full ({NOTEBOOK} pages): study it at the lab"
+        self.notebook.append(record)
+        return None
+
+    def notes_on(self, critter_id):
+        return next((r for r in self.notebook if r.critter_id == critter_id), None)
+
+    def _file(self, e, r):
+        """Fold one studied record into an animal's page. Returns how many new behaviors."""
+        e.records += 1
+        e.watched += r.how == "watch"
+        e.sightings = (e.sightings + [(r.tile, r.date)])[-SIGHTINGS_KEPT:]
+        for lst, v in ((e.biomes, r.biome), (e.seasons, r.season), (e.times, r.time)):
+            if v and v not in lst:
+                lst.append(v)
+        new = 0
+        for b in r.behaviors:
+            if b not in e.behaviors:
+                e.behaviors[b] = r.date
+                new += 1
+        if r.sign:
+            e.signs[r.sign] = e.signs.get(r.sign, 0) + 1
+        for a in r.ate or []:
+            if a not in e.ate:
+                e.ate.append(a)
+        return new
+
+    def study_notes(self, date, kinds, seed=None):
+        """Study the notebook at the lab. Returns (names newly given, [(what it looked like,
+        records so far)] for kinds not yet named, new behaviors filled in, hours)."""
+        named, behaviors, touched = [], 0, []
+        right, marked, misses = 0, 0, []
+        for r in self.notebook:
+            k = kinds[r.key]
+            if r.look is not None:
+                self.animal_guide.add(r.look, r.key, k.group)      # the lab's answer teaches it
+                if r.critter_id is not None:
+                    self.animal_confirmed.add((seed, r.critter_id))
+            if r.guess is not None:
+                marked += 1
+                if r.guess == r.key:
+                    right += 1
+                else:
+                    misses.append((k.name, kinds[r.guess].name))
+            e = self.animals.get(r.key)
+            if e is not None:
+                behaviors += self._file(e, r)
+                continue
+            touched.append(r.key)
+            waiting = self.pending.setdefault(r.key, [])
+            waiting.append(r)
+            if len(waiting) >= NAME_AFTER:
+                e = self.animals[r.key] = AnimalEntry(r.key, waiting[0].date, date)
+                for w in waiting:
+                    behaviors += self._file(e, w)
+                del self.pending[r.key]
+                named.append(k.name)
+        if marked:
+            self.animal_check = (right, marked, misses)
+        hours = (len(self.notebook) + 1) // 2
+        self.notebook.clear()
+        self.animal_guide.fit()
+        still = [(self.pending[key][-1].about(), len(self.pending[key])) for key in dict.fromkeys(touched)
+                 if key in self.pending]
+        return named, still, behaviors, hours
 
     def knows_variety(self, vkey):
         e = self.entries.get(vkey[0])

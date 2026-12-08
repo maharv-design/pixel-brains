@@ -74,12 +74,27 @@ EPOCHS = 300
 LEARN = 0.03
 DECAY = 1e-3            # weight decay: keeps the network from memorizing
 FOLDS = 5
+# The animal guide (PLAN.md 19b) learns from your watched animals instead: what you could see
+# of it (render/looks.py animal_look): size, colors, where it was and when.
+ANIMAL_FEATURES = (
+    ("size", 1.5),         # body length, art pixels
+    ("back red", 30.0), ("back green", 30.0), ("back blue", 30.0),
+    ("belly red", 30.0), ("belly green", 30.0), ("belly blue", 30.0),
+    ("head red", 30.0), ("head green", 30.0), ("head blue", 30.0),   # mammals: the tail
+    ("up high", 0.5),      # in a tree, or clinging to a trunk
+    ("on water", 0.5),
+    ("in the air", 0.5),
+    ("dark", 0.4),         # how dark it was
+    ("shade", 0.3),        # under trees, or out in the open
+    ("wet ground", 0.3),
+)
+ANIMAL_GROUPS = (("Size", ("size",)), ("Back color", ("back red", "back green", "back blue")),
+                 ("Belly color", ("belly red", "belly green", "belly blue")),
+                 ("Head or tail color", ("head red", "head green", "head blue")),
+                 ("Up high, on water, flying", ("up high", "on water", "in the air")), ("Time of day", ("dark",)),
+                 ("Place", ("shade", "wet ground")))
 KINDS = ("match", "net")
 KIND_NAMES = {"match": "Matching", "net": "Small network"}
-
-
-def _z(x):
-    return np.asarray(x, np.float32) / SCALE
 
 
 class Net:
@@ -148,8 +163,9 @@ def _match_probs(zq, zx, y, n_cls, skip_self=False, same=None):
 
 
 class Guide:
-    def __init__(self):
-        self.x = np.zeros((0, D), np.float32)      # what each studied sample looked like
+    def __init__(self, features=FEATURES, groups=GROUPS):
+        self.features, self.groups = features, groups   # what it sees (plants, or animals)
+        self.x = np.zeros((0, len(features)), np.float32)   # what each studied sample looked like
         self.keys = []                             # what the lab said it was
         self.forms = []                            # what kind of plant it was (anyone can see that)
         self.kind = "match"                        # which guide you carry
@@ -159,6 +175,22 @@ class Guide:
         self.report = {}                           # kind -> scores (see _score)
         self.bold_report = {}                      # boldness -> {"named", "fooled"} (see _bold_score)
         self.species = []                          # the species it knows, in output order
+
+    def __setstate__(self, state):
+        """(Guides saved before the animal guide existed are plant guides.)"""
+        self.features, self.groups = FEATURES, GROUPS
+        self.__dict__.update(state)
+
+    @property
+    def d(self):
+        return len(self.features)
+
+    @property
+    def names(self):
+        return tuple(n for n, _ in self.features)
+
+    def _z(self, x):
+        return np.asarray(x, np.float32) / np.array([s for _, s in self.features], np.float32)
 
     # --- learning ---
 
@@ -188,7 +220,7 @@ class Guide:
         z, y = self._data()
         self.net = None
         if self.net_ready():
-            self.net = Net(D, len(self.species), np.random.default_rng(self.n))
+            self.net = Net(self.d, len(self.species), np.random.default_rng(self.n))
             self.net.train(z, y)
         elif self.kind == "net":
             self.kind = "match"
@@ -220,7 +252,7 @@ class Guide:
 
     def _data(self):
         index = {k: i for i, k in enumerate(self.species)}
-        return _z(self.x), np.array([index[k] for k in self.keys], np.int64)
+        return self._z(self.x), np.array([index[k] for k in self.keys], np.int64)
 
     def _same(self, forms):
         """[query, example] same kind of plant, and [query, species] allowed."""
@@ -245,7 +277,7 @@ class Guide:
         fold = np.arange(len(z)) % FOLDS
         for f in range(FOLDS):
             test, train = fold == f, fold != f
-            net = Net(D, C, np.random.default_rng(f))
+            net = Net(self.d, C, np.random.default_rng(f))
             net.train(z[train], y[train], EPOCHS // 2)
             guess[test] = self._masked(net.predict(z[test]), allowed[test]).argmax(1)
         return guess
@@ -267,8 +299,8 @@ class Guide:
         rely = {}
         rng = np.random.default_rng(7)
         base = self._fit_accuracy(kind, z, y, z)
-        for label, names in GROUPS:
-            cols = [NAMES.index(n) for n in names]
+        for label, names in self.groups:
+            cols = [self.names.index(n) for n in names]
             zs = z.copy()
             zs[:, cols] = zs[rng.permutation(len(z))][:, cols]
             rely[label] = max(0.0, base - self._fit_accuracy(kind, z, y, zs))
@@ -293,7 +325,7 @@ class Guide:
             return None, 0.0, []
         if self.species != sorted(set(self.keys)):
             self.fit()
-        zq = _z(look)[None]
+        zq = self._z(look)[None]
         z, y = self._data()
         same, allowed = self._same([form])
         p, nearest = _match_probs(zq, z, y, len(self.species), same=same)
@@ -313,7 +345,7 @@ class Guide:
         what the guide sees: (points (n, 2), keys)."""
         if self.n < 3:
             return np.zeros((self.n, 2), np.float32), list(self.keys)
-        z = _z(self.x)
+        z = self._z(self.x)
         z = (z - z.mean(0)) / (z.std(0) + 0.3)            # so no one measurement swamps the rest
         _, _, vt = np.linalg.svd(z, full_matrices=False)
         return z @ vt[:2].T, list(self.keys)

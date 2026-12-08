@@ -52,6 +52,7 @@ import numpy as np
 
 import config
 from sim import critter_brain as B
+from sim import signs as SG
 from sim.terrain import BIOME_NAMES
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "critters")
@@ -71,6 +72,8 @@ GROUND, PERCH, FLY = range(3)  # where an animal is: on the ground, up in a plan
                                # for a climber, running and climbing)
 SIT, RUN, CLIMB, GRAZE = range(4)   # (the pose of an animal that doesn't fly, for drawing)
 SHAPES = ("bird", "squirrel", "rabbit", "deer", "woodpecker", "duck", "heron", "raptor", "owl", "canid", "cat")   # which sprite it's drawn with
+CALLS = {"song": ("bird_song",), "alarm": ("bird_alarm", "mammal_alarm"), "call": ("mammal_call",),
+         "drum": ("drum",)}            # a kind's calls, and the events (sim/events.py) that sound them
 SNAG_PERCH = -10               # perch values at or below this: on a snag (SNAG_PERCH - its id), not a plant
 CLIMB_SPEED = 14.0             # art pixels a second up or down a trunk
 CANOPY = 4.0                   # tiles: tree to tree closer than this, a climber goes through the crowns
@@ -181,6 +184,7 @@ class Kind:
     female_looks: str = None   # ...and how she looks before you know what she is
     antlers: bool = False      # the males grow antlers in summer and drop them in late winter (deer)
     prey: dict = None          # predators: kinds it hunts -> how much it goes for each (0..1)
+    calls: dict = None         # what its calls sound like: song, alarm, call (a squirrel's rattle), drum
 
 
 def load(folder=FOLDER):
@@ -229,6 +233,9 @@ def load(folder=FOLDER):
             for c in (k.winter_colors or {}):
                 if c not in GROUPS[k.group]:
                     bad(f'winter_colors: "{c}" is not one of its colors')
+            for c in (k.calls or {}):
+                if c not in CALLS:
+                    bad(f'calls: "{c}" should be one of {", ".join(CALLS)}')
             for c in (k.female_colors or {}):
                 if c not in k.colors:
                     bad(f'female_colors: "{c}" is not one of its colors')
@@ -326,6 +333,8 @@ class Critters:
         self.alarms = []           # [x, y, until (seconds), reach (tiles), kind index]: calls ringing out
         self.perch_spot = None     # set by the renderer: (plant, seed) -> (dx, alt) art pixels
         self.clock = 0.0           # live seconds
+        self.signs = {}            # (x, y) -> signs.Sign: tracks, droppings, feathers... (sim/signs.py)
+        self._next_sign = 1
         self._kind_tables()
         self._scan()
         self.food = self.make * STOCK * 0.5           # the land starts with some food about
@@ -354,6 +363,8 @@ class Critters:
             if not hasattr(self, name):
                 setattr(self, name, np.zeros(len(self.alive), np.int8))
         self.__dict__.pop("_food_of", None)          # (the plants' foods: worked out again)
+        if "signs" not in state:
+            self.signs, self._next_sign = {}, 1
 
     def _kind_tables(self):
         k = self.kinds
@@ -763,6 +774,7 @@ class Critters:
             self.energy[far] = np.clip(self.energy[far] - (COST + COLD_COST * self._cold(far)) * self.cost[self.kind[far]]
                                        + REST_SAVE * shares[:, B.REST] - FLEE_COST * shares[:, B.FLEE], 0, 1)
         self._browse_saplings()
+        self._leave_signs(live, phase)
         yield
         self._seasons(live, phase, year)
         yield
@@ -789,6 +801,103 @@ class Critters:
                    | ((self.perch[far] <= SNAG_PERCH) & ~np.isin(self.perch[far], snag_ids)) | (self.mode[far] == FLY)]
         for s in gone:
             self._settle(int(s))
+
+    # --- signs (sim/signs.py) ---
+
+    def _leave_signs(self, live, phase):
+        """Old signs weather away; every animal has a small chance a day of leaving a new one
+        near where it is: tracks (mammals, on snow or mud), droppings, molted feathers, owl
+        pellets under the roost, and a red squirrel's midden by home."""
+        today = self.world.time
+        old = [t for t, sg in self.signs.items() if today - sg.day > sg.lasts]
+        for t in old:
+            del self.signs[t]
+        if not len(live):
+            return
+        molt = 3.0 if SG.MOLT[0] <= phase < SG.MOLT[1] else 1.0
+        kinds = self.kind[live]
+        mammal = np.array([k.group == "mammal" for k in self.kinds])[kinds]
+        owl = np.array([k.shape == "owl" for k in self.kinds])[kinds]
+        p_tracks = np.where(mammal, SG.TRACKS_A_DAY, 0.0)
+        p_scat = np.where(mammal, SG.SCAT_A_DAY, 0.0)
+        p_other = np.where(owl, SG.PELLETS_A_DAY, np.where(mammal, 0.0, SG.FEATHERS_A_DAY * molt))
+        r = self.rng.random(len(live))
+        for i in np.flatnonzero(r < p_tracks + p_scat + p_other):
+            s = int(live[i])
+            k = self.kinds[self.kind[s]]
+            x, y = float(self.x[s]), float(self.y[s])
+            if r[i] < p_tracks[i]:
+                self.leave_sign(x, y, "tracks", k.key)
+            elif r[i] < p_tracks[i] + p_scat[i]:
+                self.leave_sign(x, y, "scat", k.key, prey=self._a_prey(k))
+            elif owl[i]:
+                self.leave_sign(x, y, "pellet", k.key, prey=self._a_prey(k), spread=1)
+            else:
+                self.leave_sign(x, y, "feathers", k.key)
+        midden = np.array([k.cache_spread < 3 and "cones" in k.caches for k in self.kinds], bool)
+        for s in live[midden[kinds]]:
+            t = (int(self.hx[s]), int(self.hy[s]))
+            here = self.signs.get(t)
+            if here is not None and here.type == "midden":
+                here.day = today
+            else:
+                self.leave_sign(t[0] + 0.5, t[1] + 0.5, "midden", self.kinds[self.kind[s]].key, spread=0)
+        if len(self.signs) > SG.MAX_SIGNS:
+            for t, _ in sorted(self.signs.items(), key=lambda kv: kv[1].day)[:len(self.signs) - SG.MAX_SIGNS]:
+                del self.signs[t]
+
+    def _a_prey(self, k):
+        """What a hunter's droppings or pellet are full of: one of its prey that lives here."""
+        if not k.prey:
+            return None
+        keys = [p for p in k.prey if self.count(p)]
+        if not keys:
+            return None
+        w = np.array([k.prey[p] for p in keys], np.float64)
+        return keys[int(self.rng.choice(len(keys), p=w / w.sum()))]
+
+    def print_ground(self, tx, ty):
+        """Does the ground here take a footprint? "snow", "mud" or ""."""
+        w = self.world
+        c = w.climate
+        if w.terrain.temperature[ty, tx] + w._temp_offset + c.snow_bias(w.time) < 0.5:
+            return "snow"
+        if w.moisture[ty, tx] > 0.75:
+            return "mud"
+        return ""
+
+    def leave_sign(self, x, y, type_, who, prey=None, spread=SG.SPREAD):
+        """Put a sign down on a free tile near (x, y). Returns it, or None if there was no room
+        (or, for tracks, the ground there doesn't take a print)."""
+        w = self.world
+        t = w.terrain
+        k = KINDS.get(who)
+        for _ in range(4):
+            tx = int(x) + (int(self.rng.integers(-spread, spread + 1)) if spread else 0)
+            ty = int(y) + (int(self.rng.integers(-spread, spread + 1)) if spread else 0)
+            if not (0 <= tx < w.width and 0 <= ty < w.height) or t.is_water[ty, tx] or w.things[ty][tx] is not None:
+                continue
+            here = self.signs.get((tx, ty))
+            if here is not None and type_ != "midden" and (here.type == "midden" or type_ == "tracks"):
+                continue
+            ground = ""
+            if type_ == "tracks":
+                ground = self.print_ground(tx, ty)
+                if not ground:
+                    return None
+            color = (120, 110, 100)
+            if type_ == "feathers" and k is not None:
+                color = k.colors.get("wing", k.colors["back"])
+            elif type_ == "remains" and prey in KINDS:
+                color = KINDS[prey].colors["back"]
+            sign = SG.Sign(tx, ty, type_, who, float(w.time), self._next_sign, prey, ground, tuple(color))
+            self._next_sign += 1
+            self.signs[(tx, ty)] = sign
+            return sign
+        return None
+
+    def sign_at(self, tx, ty):
+        return self.signs.get((tx, ty))
 
     def _fear_map(self):
         """Per kind and patch: how many hunters of it range over there (weighted by how much
@@ -866,6 +975,8 @@ class Critters:
                 self.stash[s] = min(k.stash, self.stash[s] + meals - eat)    # the rest cached for later
                 key = self.kinds[self.kind[q]].key
                 self.caught_today[key] = self.caught_today.get(key, 0) + 1
+                if self.rng.random() < SG.REMAINS_DAILY:
+                    self.leave_sign(float(self.x[q]), float(self.y[q]), "remains", k.key, prey=key, spread=1)
                 got += meals
                 self.got[s] = max(float(self.got[s]), min(1.0, got * 2))
                 if self.energy[s] > 0.85 and self.stash[s] >= k.stash or total <= 0:
@@ -1317,6 +1428,7 @@ class Critters:
         self.timer[s] = self.rng.uniform(*EAT_TIME)
         self.mode[s], self.alt[s], self.pose[s] = GROUND, 0.0, SIT
         self.world.events.emit("catch", float(self.x[s]), float(self.y[s]), k.key)
+        self.leave_sign(float(self.x[q]), float(self.y[q]), "remains", k.key, prey=self.kinds[self.kind[q]].key, spread=0)
 
     def _food_spot(self, s, x, y):
         k = int(self.kind[s])
@@ -1807,3 +1919,60 @@ def _bump(phase, a, b, c, d):
     if phase <= c:
         return 1.0
     return (d - phase) / (d - c)
+
+
+# --- what you can see each kind do (PLAN.md 19b: behaviors to witness) ---
+
+EVENT_CALL = {e: c for c, evs in CALLS.items() for e in evs}
+
+
+def call_behavior(k, call):
+    """The behavior for hearing one of its calls: "heard: a cheery song"."""
+    return f"heard: {k.calls[call]}" if k.calls and call in k.calls else None
+
+
+def event_behavior(k, event):
+    """The behavior an event (sim/events.py) shows, for this kind, or None."""
+    if event in EVENT_CALL:
+        return call_behavior(k, EVENT_CALL[event])
+    if event == "strike":
+        return "stabbing at a fish"
+    if event == "catch":
+        return "making a kill"
+    return None
+
+
+def behaviors(k):
+    """Everything this kind can be seen (or heard) doing, as Critters.doing() and its calls
+    put it: the checklist on its journal page."""
+    out = []
+    if k.feeds == "hunt":
+        out += ["swooping at something"] if k.moves == "fly" else ["stalking, low and slow", "chasing something"]
+        out += ["making a kill", "eating its catch"]
+    if k.active == "night":
+        out.append("roosting through the day, eyes half shut")
+    if k.moves == "run":
+        out.append("lying up for the day" if k.active == "dusk" else "bedded down for the night")
+        out.append("frozen still, watching you" if k.shape == "rabbit" else "standing still, watching you")
+        out.append("walking")
+        words = GROUND_WORDS
+    else:
+        words = MAMMAL_WORDS if k.group == "mammal" else ACTIVITY_WORDS
+        if k.roost == "water":
+            out.append("asleep on the water, head tucked under a wing")
+        elif k.active != "night":
+            out.append("curled up in its nest for the night" if k.group == "mammal" else "roosting for the night")
+        if k.feeds == "swim":
+            out.append("floating quietly")
+        out += ["climbing", "bounding along"] if k.moves == "climb" else ["flying"]
+    for a in (B.FORAGE, B.REST, B.FLEE, B.FLOCK):
+        if a == B.FLOCK and k.flock == "never" and not k.mixes:
+            continue
+        phrase = words.get((a, k.feeds)) or words.get(a)
+        if phrase and phrase not in out:
+            out.append(phrase)
+    if k.feeds == "wade":
+        out.append("stabbing at a fish")
+    for c in (k.calls or {}):
+        out.append(call_behavior(k, c))
+    return out

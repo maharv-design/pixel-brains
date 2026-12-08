@@ -123,6 +123,8 @@ class Renderer:
         self.plant_art = PlantArt()
         self.critter_art = CritterArt()
         self.critter_hits = []                     # (screen rect, slot) of the animals drawn this frame
+        self._sign_spots = {}                      # sign id -> (art x, art y): where it lies
+        self._sign_art = {}
         world.critters.perch_spot = self._perch_spot
         self.player_sprites = PlayerSprites()
         self.now = time.perf_counter()
@@ -931,6 +933,7 @@ class Renderer:
             canvas.fblits(sway_flats)
         self._draw_scorch(canvas, blocks, pos)
         self._draw_snow(canvas, blocks, pos, dt)
+        self._draw_signs(canvas, ix, iy)
         self._draw_flood(canvas, blocks, pos)
         self.life.draw_water(canvas, src, self.now, self._snow_offset or 0.0)
         self.shadows.draw(canvas, src, self.atmosphere.shadow_strength(self.world), self.now)
@@ -1029,6 +1032,82 @@ class Renderer:
             pg = self._overlay_page(self._snow_pages, b, key, lambda b, surf: iso.snow_page(b, surf, key))
             if pg[2]:
                 canvas.blit(pg[0], pos[b])
+
+    def _draw_signs(self, canvas, ix, iy):
+        """Animal signs on the ground (sim/signs.py): tracks, droppings, feathers, a pellet,
+        the remains of a kill, a squirrel's midden. Tiny, like the real ones: you have to look."""
+        signs = self.world.critters.signs
+        if not signs:
+            return
+        cw, ch = canvas.get_size()
+        spots = self._sign_spots
+        if len(spots) > 3 * len(signs) + 500:
+            spots.clear()
+        h = self.world.terrain.ground_height
+        draws = []
+        for sg in signs.values():
+            p = spots.get(sg.id)
+            if p is None:
+                p = spots[sg.id] = self.iso.world_to_pixel(sg.x + 0.5, sg.y + 0.5, h(sg.x + 0.5, sg.y + 0.5))
+            x, y = p[0] - ix, p[1] - iy
+            if -8 < x < cw + 8 and -8 < y < ch + 8:
+                art = self._sign_picture(sg)
+                draws.append((art, (round(x) - art.get_width() // 2, round(y) - art.get_height() // 2)))
+        if draws:
+            canvas.fblits(draws)
+
+    def _sign_picture(self, sg):
+        key = (sg.type, sg.ground, sg.color, sg.who if sg.type == "tracks" else None)
+        img = self._sign_art.get(key)
+        if img is not None:
+            return img
+        img = pygame.Surface((9, 5), pygame.SRCALPHA)
+        dot = img.set_at
+        if sg.type == "tracks":
+            snow = sg.ground == "snow"
+            c = (120, 132, 168) if snow else (40, 30, 20)
+            rim = (248, 250, 255) if snow else (150, 124, 92)
+            big = sg.who in ("muledeer", "whitetail", "cougar", "coyote")
+            for n in range(4):                         # a line of prints across the tile
+                x, y = 1 + 2 * n, 3 - n
+                dot((x, y), c)
+                if big:
+                    dot((x, y + 1) if y < 4 else (x + 1, y), c)
+                if y > 0:
+                    dot((x, y - 1), rim)               # (the pressed-up edge catches the light)
+        elif sg.type == "scat":
+            for p in ((3, 2), (4, 2), (5, 3), (4, 3), (6, 3)):
+                dot(p, (36, 26, 16))
+            dot((4, 1), (150, 128, 96))
+            dot((5, 2), (96, 78, 56))
+        elif sg.type == "feathers":
+            c = sg.color
+            light = tuple(min(255, v + 60) for v in c)
+            for p in ((2, 1), (3, 2), (4, 3)):
+                dot(p, c)
+            dot((5, 1), light)
+            dot((6, 2), c)
+        elif sg.type == "pellet":
+            for p in ((3, 2), (4, 2), (5, 2)):
+                dot(p, (150, 144, 132))
+            dot((4, 3), (98, 92, 84))
+            dot((4, 1), (205, 200, 188))
+        elif sg.type == "remains":
+            c = sg.color
+            light = tuple(min(255, v + 70) for v in c)
+            for p in ((1, 2), (3, 1), (4, 3), (6, 2), (7, 4), (2, 4)):
+                dot(p, light)
+            dot((5, 1), c)
+            dot((3, 3), c)
+        elif sg.type == "midden":
+            for x in range(1, 8):
+                dot((x, 3), (62, 42, 26))
+            for x in range(2, 7):
+                dot((x, 2), (176, 134, 86))
+            for p in ((3, 1), (5, 1), (2, 4), (6, 4), (4, 3)):
+                dot(p, (206, 166, 112))
+        self._sign_art[key] = img
+        return img
 
     def _draw_scorch(self, canvas, blocks, pos):
         """Burn scars: black ash where a fire just went through, fading to brown and then gone
@@ -1243,4 +1322,5 @@ class Renderer:
         tile = self.iso.pixel_to_tile(ax, ay)
         if tile is None:
             return None, None
-        return self.world.thing_at(*tile) or self.world.plant_at(*tile), tile
+        return (self.world.thing_at(*tile) or self.world.critters.sign_at(*tile)
+                or self.world.plant_at(*tile)), tile

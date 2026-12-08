@@ -29,6 +29,7 @@ clutch = 4                   # young per litter
 nest_days = 24               # five weeks to birth and five more in the nest (a game year is 120 days)
 density = 0.8
 territory = 36               # tiles: each defends its own patch of forest and its midden
+calls = { alarm = "an angry, rattling chatter", call = "a long rattle from a branch" }
 notes = """A small, noisy squirrel of conifer forests. All summer and autumn it cuts green cones \
 and piles them by the thousand in a midden by its home, a heap of cone scales that can grow for \
 generations. It eats mushrooms too, and hangs them in the branches to dry. Get too close and it \
@@ -130,6 +131,7 @@ clutch = 2                   # fawns: often twins
 nest_days = 15               # fawns born at the start of summer
 density = 0.25
 territory = 56
+calls = { alarm = "a loud snort" }
 notes = """The deer of open, broken country in the West, named for its big mule-like ears. \
 Startled, it bounds away on all four legs at once, a stiff-legged bouncing gait called \
 stotting that carries it uphill over brush faster than a predator can follow. It browses \
@@ -163,6 +165,7 @@ clutch = 2
 nest_days = 15
 density = 0.25
 territory = 52
+calls = { alarm = "a loud snort and a stamp" }
 notes = """The deer of river bottoms and forest edges. Its coat is red-brown in summer and gray \
 in winter. Alarmed, it snorts, stamps a forefoot and bounds away with its tail held high, \
 flashing white, a signal to other deer to follow. It browses shrubs and young trees, and \
@@ -197,6 +200,7 @@ clutch = 3                   # kits
 nest_days = 20
 density = 0.06
 territory = 150
+calls = { alarm = "a sharp, hoarse bark" }
 notes = """A fox hunts like a cat more than a dog: it stands still with its head cocked, listening \
 for a mouse under the grass, then leaps high and comes down on it with its front paws. It eats \
 rabbits, squirrels, birds' eggs, insects and plenty of berries, and buries what it can't finish. \
@@ -229,6 +233,7 @@ clutch = 4                   # pups
 nest_days = 22
 density = 0.04
 territory = 200
+calls = { alarm = "yips, then a rising howl" }
 notes = """A clever, wary wild dog of open country. It hunts rabbits and ground squirrels, takes \
 deer fawns in early summer, and eats fruit, insects and carrion. At dusk family groups yip and \
 howl together. Where coyotes hunt, rabbits stay closer to cover."""

@@ -880,52 +880,65 @@ where creatures go about their own lives and deal with each other whether you wa
     - 15-year run: about 100-130 robins and 35-45 jays, level from year 6. At year 10 shrubs,
       broadleaf trees and conifers are within about 4% of a run without birds. Cost is about 6-18 ms per game day, rising
       with the plant count because the daily scan reads every plant.
-19b. **Animal research** (planned Dec 2026; replaces the birdwatching sketch): how you
-    learn the animals. You can't take a sample of an animal, so the research works a
-    different way, but it ends in the same journal and the same field guide.
-    - *Watching:* point at an animal and hold a key to watch it. You have to be close enough
-      without spooking it: stand still, come slowly, stay out in the open less. The longer
-      you watch, the better the observation: what it looks like, what it's doing, where and
-      when. Binoculars (found or made at the lab) let you watch from farther off.
-    - *Signs:* animals leave traces where they really go and what they really do, made by
-      the simulation:
-      - a squirrel's midden of cone scales, chewed cones under a pine
-      - tracks in snow and mud, scat on the trail, feathers and molted hair
-      - beaver-chewed stumps, a deer's browse line, a bear's clawed tree, a nest or a den
-      Take a sample of a sign (E) like a plant sample, and the lab tells you who left it,
-      and what it ate. This is how you research the shy, rare and nocturnal animals (lynx,
-      bear, owls) that you hardly ever see.
-    - *Calls:* the calls you hear are real animals nearby. Record one (a key, while it
-      plays) and the lab names it. Often you hear an animal long before you see it.
-    - *At the lab:* observations, signs and recordings are studied together. Enough of them
-      names the species and opens its journal page: picture, call, field notes, where and
-      when you've seen it (a range map from your sightings), what it eats, how many records.
-    - *Behaviors to witness:* each species' page lists real behaviors to see for yourself,
-      for example:
-      - red squirrel: storing cones, scolding you, eating mushrooms
-      - robin: pulling up a worm, eating berries, singing at dawn
-      - jay: burying an acorn
-      Each one you witness is filled in. This gives clear goals without a fail state.
-    - *Field guide for animals (ML):* the field guide learns animals from your observations,
-      the same way it learns plants from samples: features such as size, colors, where,
-      when, what it was doing, and its call. Out in the field it names animals with how sure
-      it is, and its mistakes show where its training is thin.
-    - *Reading animal brains (with 19f, ML):* animals aren't sampled, so their brains are
-      inferred. The lab fits a model of an animal's choices to what you've watched it do:
-      how close it let you come, whether it heeded an alarm, what it ate when. The more you
-      watch, the closer the fitted brain gets to the real one; the game can show both once
-      you've watched enough. Compare animals from different places.
-    - *Counts:* walk a route and count what you see and hear (a survey). Repeat it over
-      the seasons and years for a population chart of your own, to set beside the
-      Populations page.
-    - *Later, hands-on (Phase 5):* trail cameras set by a game trail or a den, to catch the
-      night animals and the rare ones passing.
-    - *Rarity:* common animals are easy (jays, robins, squirrels). Rare ones need the right
-      place, season, time and luck: a heron at a quiet lake at dawn, an owl in old forest at
-      night, a migrant stopping for a few days in autumn, a lynx's tracks in deep snow. Some
-      kinds aren't in every world (see Phase 4c).
-    - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
-      hike out at different times and seasons.
+19b. **Animal research** ✅ first part built (Dec 2026): how you learn the animals. You
+    can't take a sample of an animal, so the research works a different way, but it ends in
+    the same journal and the same kind of field guide. Built: `sim/fieldwork.py`,
+    `sim/signs.py`, `ui/animal_page.py`, the animal guide in `sim/guide.py`.
+    - *Field notebook:* watched animals, recorded calls and signs go in a notebook (20 pages),
+      studied at the lab with E like the backpack (half an hour a page). Two records of one
+      kind (`NAME_AFTER`) and the lab names it.
+    - *Watching (hold Q, pointing at an animal):*
+      - Only at the live speed. Closer is quicker (about 4 seconds at 5 tiles, out to 14).
+        Walking while you watch is slow going, and so is the dark.
+      - Come within its flight distance and it flees: "saw you and fled".
+      - Once your notes are in, keep watching: each new thing it does is added to them
+        ("Noted: flying off").
+      - A bar above the controls line shows how far along you are.
+    - *Calls (C):* press C within a few seconds of a call within 18 tiles to record it. Each
+      kind's calls are data (`calls`: song, alarm, call, drum).
+    - *Signs (E):* made by the simulation where the animals really are:
+      - tracks on snow or mud
+      - droppings (a hunter's full of what it ate)
+      - molted feathers (three times as many in late summer)
+      - owl pellets under the roost
+      - a red squirrel's midden by home
+      - fur or plucked feathers where a hunter made a kill, live or away from you
+      They weather away (tracks in 3 days, a pellet in 40); at most 2,500 lie about. Tracks
+      and middens are sketched and stay; the rest you bag. The lab says who left it and
+      what it ate.
+    - *Animals page (journal, 2):* birds and mammals.
+      - The unnamed ones show the records the lab has so far.
+      - A named one gets a picture, field notes, where it lives, when it's active, what it
+        eats (learned from its signs), the calls you've recorded, the signs you've found,
+        where, when and at what time of day you've found it, and how many live here now.
+      - *Behaviors to witness:* a checklist made from everything the simulation can show it
+        doing (`behaviors()` in `sim/critters.py`): "stalking, low and slow", "making a
+        kill", "asleep on the water, head tucked under a wing", its calls...
+    - *Animal field guide (ML):* a second copy of the field guide that learns from the
+      animals you watched. What it sees (16 features): size (young ones smaller), back,
+      belly and head (or tail) colors (the hen mallard, the white winter hare), whether it
+      was up high, on the water or flying, how dark it was, and shade and wet ground. It's
+      told bird or mammal for free. It names animals in the inspector, with how sure it is,
+      and the lab marks it ("your animal guide had 5 of 6 right"). G on the Field guide page
+      switches to it: the same scores, mix-ups (mule and white-tailed deer) and picture.
+      In a test with 120 watched animals it was right 96% of the time (the network 98%).
+    - Still to do:
+      - Binoculars (found or made at the lab) to watch from farther off.
+      - A range map from your sightings on the animal's page (the sightings are kept).
+      - *Counts:* walk a route and count what you see and hear (a survey). Repeat it over
+        the seasons and years for a population chart of your own, to set beside the
+        Populations page.
+      - More signs: a deer's browse line, woodpecker holes in snags, chewed cones under a
+        pine, nests and dens. Tracks laid live as animals walk past you in snow.
+      - *Reading animal brains (with 19f, ML):* animals aren't sampled, so their brains are
+        inferred. The lab fits a model of an animal's choices to what you've watched it do:
+        how close it let you come, whether it heeded an alarm, what it ate when. The more
+        you watch, the closer the fitted brain gets to the real one.
+      - *Later, hands-on (Phase 5):* trail cameras set by a game trail or a den, to catch
+        the night animals and the rare ones passing.
+      - *Rarity:* rare ones need the right place, season, time and luck (a heron at a quiet
+        lake at dawn, an owl at night, a migrant passing through in autumn). Some kinds
+        aren't in every world (see Phase 4c).
 19c. **More birds:**
     - Black-capped Chickadee: mixed winter flocks; it listens to the alarm calls of others.
       ✅ Added (Dec 2026). It heeds every alarm, gives a loud one of its own, hides seeds in

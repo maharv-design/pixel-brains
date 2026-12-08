@@ -42,8 +42,16 @@ or biome that doesn't exist) stops the game with a message saying where.
 | `nest_days` | `22` | days from nesting (or mating) until the young leave the nest |
 | `density` | `0.9` | how many per 100 tiles that suit it, at the start |
 | `territory` | `40` | tiles: nests of its kind are at least this far apart (the rest wait for a gap: floaters) |
+| `calls` | `{ song = "a cheery whistled song", alarm = "a sharp tut-tut-tut" }` | what its calls sound like, in words: `song` (a bird's song, a duck's quacking, an owl's hoot), `alarm`, `call` (a squirrel's rattle) and `drum` (a woodpecker). You can record them (C); they also go on its checklist of behaviors |
 | `notes` | `"""..."""` | field notes |
 
 What plants give animals to eat is set on the plants (`fruit` in `data/species/`): grasses and
 flowers give seeds, conifers cones, and berry bushes and oaks need `fruit = "berries"` /
 `"nuts"`. Bugs come from grass and flowers in the warm months.
+
+## Signs
+
+Animals leave signs (`sim/signs.py`) where they really are: tracks (mammals, on snow or mud),
+droppings, molted feathers, owl pellets under the roost, a red squirrel's midden of cone scales
+by home (`cache_spread` under 3 and `cones` in `caches`), and fur or plucked feathers where a
+hunter made a kill. How tracks and droppings look comes from the animal's `shape`.

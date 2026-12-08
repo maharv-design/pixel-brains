@@ -7,11 +7,14 @@
     .                   finish the current day (while paused)
     F                   leave a marker (a ribbon on a stick) pointing back the way you came,
                         or pick one back up
-    E                   take a sample of the plant you point at (or the one beside you);
-                        at the lab door: study the samples in your backpack
+    E                   take a sample of the plant you point at (or the one beside you), or
+                        an animal sign (tracks, droppings, feathers...);
+                        at the lab door: study the samples in your backpack and your notebook
+    Q (hold)            watch the animal you point at (sim/fieldwork.py)
+    C                   record the call you just heard
     R                   dig a root sample from the ground you point at (or under you)
     J                   open / close the field journal: plants, waters, brains, the underground
-                        network, the web of plants, populations and your field guide (Tab or 1-7 for pages)
+                        network, the web of plants, populations and your field guide (Tab or 1-8 for pages)
     M                   sound on / off
     O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade,
                         and the underground network once you've traced it)
@@ -40,8 +43,10 @@ from render.iso import OVERLAYS
 from render.looks import observe
 from render.renderer import Camera, Renderer
 from sim import care
+from sim.fieldwork import Fieldwork
 from sim import save as saving
-from sim.journal import Journal, near_lab, visible
+from sim.critters import KINDS
+from sim.journal import NAME_AFTER, Journal, near_lab, visible
 from sim.player import Player
 from sim.world import World
 from ui.hud import Hud, date_text
@@ -50,7 +55,7 @@ from ui.journal_view import SECTIONS, JournalView
 
 FRESH_START_SECONDS = 5        # F9 twice within this long deletes the save
 SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6]
-PAGE_KEYS = SPEED_KEYS + [pygame.K_7]   # with the journal open, 1-7 turn to its pages
+PAGE_KEYS = SPEED_KEYS + [pygame.K_7, pygame.K_8]   # with the journal open, 1-8 turn to its pages
 OVERLAY_CYCLE = [None] + list(OVERLAYS)
 
 
@@ -120,6 +125,60 @@ def continue_game(screen):
     return journal, game, settings, f"Welcome back: {date_text(world)}"
 
 
+def study_at_lab(world, journal):
+    """E at the lab door: study the backpack's samples and the notebook's records. Returns the
+    message to show (and advances the clock by the hours it took)."""
+    pictured = journal.can_picture
+    date = date_text(world)
+    hours, found, journal.just_named = 0, [], []
+    if journal.backpack:
+        names, hours, waters, brains, roots = journal.study(date, world.species_list, world.seed, world.varieties)
+        journal.just_named += names
+        if names:
+            found.append(f"identified {', '.join(names)}")
+        if waters:
+            found.append(f"tested water from {', '.join(waters)}")
+        right, marked, misses = journal.last_check
+        if marked:
+            mark = f"your field guide had {right} of {marked} right"
+            if misses:
+                was, said = misses[0]
+                mark += f" (it took {was} for {said})"
+            found.append(mark)
+        if brains:
+            found.append(f"read {brains} brain{'s' if brains != 1 else ''} (journal, Brains)")
+        if "first" in roots:
+            found.append("fine fungal threads wrap the roots, joining tree to tree: "
+                         "the trees are linked underground! (journal, Underground)")
+        elif roots:
+            n = roots.count("threads")
+            found.append(f"{n} of {len(roots)} root sample{'s' if len(roots) != 1 else ''} had fungal threads"
+                         if n else f"no threads in the root sample{'s' if len(roots) != 1 else ''}")
+        if journal.can_picture and not pictured:
+            found.append("you've traced enough to picture the network: press O")
+    if journal.notebook:
+        check_before = journal.animal_check
+        named, still, new_b, note_hours = journal.study_notes(date, KINDS, world.seed)
+        hours += note_hours
+        journal.just_named += named
+        if named:
+            found.append(f"named the {', '.join(named)} (journal, Animals)")
+        for what, n in still[:2]:
+            left = NAME_AFTER - n
+            found.append(f"{left} more record{'s' if left != 1 else ''} of {what} and the lab can name it")
+        if new_b:
+            found.append(f"{new_b} new behavior{'s' if new_b != 1 else ''} on the animal pages")
+        if journal.animal_check is not check_before:
+            right, marked, misses = journal.animal_check
+            mark = f"your animal guide had {right} of {marked} right"
+            if misses:
+                mark += f" (it took the {misses[0][0]} for the {misses[0][1]})"
+            found.append(mark)
+    world.advance(hours / 24)                    # time at the microscope
+    took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
+    return f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time"
+
+
 def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=None):
     """The extra arguments are for automated testing: run a few frames, pre-grow the world,
     pretend the mouse is somewhere, and save a screenshot."""
@@ -158,6 +217,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         return saving.save(world, journal, player, {"speed": speed_index, "paused": paused,
                                                     "overlay": overlay_index, "zoom": cam.zoom_target})
     autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
+    fieldwork = Fieldwork()                # watching animals, recording calls
+    pointed = None
     fresh_start_until = 0.0                # F9 was pressed once: a second press before this starts over
 
     frame = 0
@@ -185,6 +246,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                 elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "guide":
                     if book.guide.bolder(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1, journal):
                         world.events.emit("page")
+                elif event.key == pygame.K_g and book.mode == "guide":
+                    book.guide.switch()
+                    world.events.emit("page")
                 elif event.key == pygame.K_TAB:
                     if book.turn(-1 if shift else 1):
                         world.events.emit("page")
@@ -207,39 +271,16 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     world.events.emit("journal_open")
                 elif event.key == pygame.K_m:
                     hud.say("Sound off" if sound.toggle_mute() else "Sound on")
+                elif event.key == pygame.K_q:
+                    msg = fieldwork.start(world, player, journal, pointed, speed_index == 0 and not paused)
+                    if msg:
+                        hud.say(msg)
+                elif event.key == pygame.K_c:
+                    hud.say(fieldwork.record_call(world, player, journal, date_text(world), time.perf_counter()))
                 elif event.key == pygame.K_e:
-                    if near_lab(world, player) and journal.backpack:
-                        pictured = journal.can_picture
-                        names, hours, waters, brains, roots = journal.study(date_text(world), world.species_list, world.seed,
-                                                             world.varieties)
-                        world.advance(hours / 24)                    # time at the microscope
-                        took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
-                        found = []
-                        if names:
-                            found.append(f"identified {', '.join(names)}")
-                        if waters:
-                            found.append(f"tested water from {', '.join(waters)}")
-                        right, marked, misses = journal.last_check
-                        if marked:
-                            mark = f"your field guide had {right} of {marked} right"
-                            if misses:
-                                was, said = misses[0]
-                                mark += f" (it took {was} for {said})"
-                            found.append(mark)
-                        if brains:
-                            found.append(f"read {brains} brain{'s' if brains != 1 else ''} (journal, Brains)")
-                        if "first" in roots:
-                            found.append("fine fungal threads wrap the roots, joining tree to tree: "
-                                         "the trees are linked underground! (journal, Underground)")
-                        elif roots:
-                            n = roots.count("threads")
-                            found.append(f"{n} of {len(roots)} root sample{'s' if len(roots) != 1 else ''} had fungal threads"
-                                         if n else f"no threads in the root sample{'s' if len(roots) != 1 else ''}")
-                        if journal.can_picture and not pictured:
-                            pictured = True
-                            found.append("you've traced enough to picture the network: press O")
-                        hud.say(f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time")
-                        world.events.emit("identified" if names else "study")
+                    if near_lab(world, player) and (journal.backpack or journal.notebook):
+                        hud.say(study_at_lab(world, journal))
+                        world.events.emit("identified" if journal.just_named else "study")
                     else:
                         msg, hours = care.use(world, journal, player, pointed, pointed_tile, date_text(world))
                         if hours:
@@ -282,6 +323,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     inspector.expanded = not inspector.expanded
                 elif event.key == pygame.K_n:
                     world, renderer, player, cam = new_game(screen, random.randrange(1_000_000))
+                    fieldwork = Fieldwork()
                 elif event.key == pygame.K_F9:
                     if time.perf_counter() > fresh_start_until:
                         fresh_start_until = time.perf_counter() + FRESH_START_SECONDS
@@ -294,6 +336,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         journal = Journal()
                         journal.look = lambda w, p: observe(w, p, renderer.plant_art)
                         book = JournalView()
+                        fieldwork = Fieldwork()
                         overlay_index = 0
                         hud.say("Save deleted: a fresh start")
                         autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
@@ -303,6 +346,10 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
                 elif event.key == pygame.K_PERIOD and paused:
                     world.tick()            # jump to the start of the next day
+            elif event.type == pygame.KEYUP and event.key == pygame.K_q:
+                msg = fieldwork.stop()
+                if msg:
+                    hud.say(msg)
             elif event.type == pygame.MOUSEWHEEL:
                 cam.zoom_by(event.y)
 
@@ -328,6 +375,14 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         else:
             world.critters.realized[:] = False       # (faster: they all live on the daily schedule)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
+        fieldwork.hear(world, list(world.events.queue), time.perf_counter())   # (before the sound board empties it)
+        if fieldwork.watching:
+            if book.open or not keys[pygame.K_q]:
+                fieldwork.stop()
+            else:
+                msg = fieldwork.update(dt, world, player, journal, date_text(world), speed_index == 0 and not paused)
+                if msg:
+                    hud.say(msg)
         sound.update(dt, world, player, renderer, quiet=book.open)
 
         # --- what's under the mouse ---
@@ -354,6 +409,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             book.draw(screen, journal, world, renderer.plant_art, dt)
         else:
             inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
+            hud.draw_watch(screen, fieldwork.status(world))
         pygame.display.flip()
 
         frame += 1

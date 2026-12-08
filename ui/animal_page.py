@@ -1,0 +1,210 @@
+"""The journal's Animals page (PLAN.md 19b): every kind of animal, birds then mammals.
+
+The ones the lab has named (from your notebook: animals watched, calls recorded, signs taken)
+get a page: picture, field notes, where and when you've found it, what it eats (from its signs),
+its calls and signs, and its behaviors to witness, filled in as you see them. The rest are
+blank lines, with the records the lab has so far.
+"""
+import pygame
+
+from sim.critters import FOODS, KINDS, behaviors
+from sim.journal import NAME_AFTER
+from sim.signs import TYPES
+
+TEXT = (235, 235, 220)
+DIM = (150, 150, 138)
+FAINT = (95, 95, 88)
+GOLD = (255, 236, 160)
+GREEN = (150, 210, 140)
+PICTURE = 150
+GROUPS = (("bird", "Birds"), ("mammal", "Mammals"))
+ACTIVE_WORDS = {"day": "by day", "dusk": "at dawn, dusk and through the night", "night": "at night"}
+FOOD_WORDS = {"bugs": "bugs and worms", "berries": "berries", "seeds": "seeds", "nuts": "acorns", "cones": "conifer cones",
+              "fungi": "mushrooms", "grass": "grass and flowers", "browse": "twigs and buds", "grubs": "beetle grubs",
+              "fish": "fish", "weed": "water plants"}
+BLANK = ("Not named yet. Watch animals (point and hold Q), record the calls you hear (C), or take "
+         f"the signs they leave (E on tracks, droppings, feathers). Study your notebook at the lab: "
+         f"{NAME_AFTER} records of one kind and the lab can name it.")
+
+
+def _wrap(font, text, width):
+    words, lines, line = text.split(), [], ""
+    for w in words:
+        trial = f"{line} {w}".strip()
+        if font.size(trial)[0] > width and line:
+            lines.append(line)
+            line = w
+        else:
+            line = trial
+    if line:
+        lines.append(line)
+    return lines
+
+
+def _join(items):
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+class AnimalPage:
+    def __init__(self, font, small, head, title):
+        self.font, self.small, self.head, self.title = font, small, head, title
+        self.selected = 0
+        self.scroll = 0
+        self._rows = []
+        self._pictures = {}
+        self._art = None
+
+    def order(self):
+        return [k for g, _ in GROUPS for k in KINDS.values() if k.group == g]
+
+    def move(self, step, journal):
+        self.selected = (self.selected + step) % len(self.order())
+        return True
+
+    def click(self, pos):
+        for rect, i in self._rows:
+            if rect.collidepoint(pos):
+                self.selected = i
+                return True
+        return False
+
+    def _text(self, screen, text, pos, color=TEXT, font=None):
+        screen.blit((font or self.font).render(text, True, color), pos)
+
+    def _para(self, screen, text, x, y, width, color=TEXT, font=None):
+        font = font or self.font
+        for line in _wrap(font, text, width):
+            self._text(screen, line, (x, y), color, font)
+            y += font.get_linesize()
+        return y
+
+    def _picture(self, k):
+        hit = self._pictures.get(k.key)
+        if hit is None:
+            if self._art is None:
+                from render.critter_art import CritterArt
+                self._art = CritterArt()
+            img, _ = self._art.get(k, "sit", 1)
+            rect = img.get_bounding_rect()
+            img = img.subsurface(rect).copy() if rect.w and rect.h else img
+            w, h = img.get_size()
+            scale = max(1, min(12, PICTURE // max(w, 1), PICTURE // max(h, 1)))
+            hit = self._pictures[k.key] = pygame.transform.scale(img, (w * scale, h * scale))
+        return hit
+
+    def draw(self, screen, rect, journal, world, list_w):
+        x0, y0 = rect.x - 1, rect.y - 1
+        kinds = self.order()
+        named = sum(journal.knows_animal(k.key) for k in kinds)
+        self._text(screen, "Animals", (x0 + 14, y0 + 12), GOLD, self.head)
+        self._text(screen, f"{named} of {len(kinds)} named   notebook: {len(journal.notebook)} to study",
+                   (x0 + 14, y0 + 32), DIM, self.small)
+
+        # --- the list ---
+        lines = []
+        for g, label in GROUPS:
+            sel = [i for i, k in enumerate(kinds) if k.group == g]
+            lines.append(("head", f"{label}  {sum(journal.knows_animal(kinds[i].key) for i in sel)}/{len(sel)}", None))
+            for i in sel:
+                k = kinds[i]
+                if journal.knows_animal(k.key):
+                    text = k.name
+                else:
+                    n = len(journal.pending.get(k.key, []))
+                    text = f"? ? ?   ({n} of {NAME_AFTER} records)" if n else "? ? ?"
+                lines.append(("row", text, i))
+        lh = self.font.get_linesize()
+        top, room = y0 + 54, (rect.h - 60) // lh
+        sel_line = next(n for n, l in enumerate(lines) if l[2] == self.selected)
+        self.scroll = max(0, min(self.scroll, sel_line - 1), sel_line - room + 1)
+        self._rows = []
+        for n, (kind, text, i) in enumerate(lines[self.scroll:self.scroll + room]):
+            y = top + n * lh
+            if kind == "head":
+                self._text(screen, text, (x0 + 14, y + 2), GOLD, self.small)
+                continue
+            r = pygame.Rect(x0 + 8, y, list_w - 16, lh)
+            self._rows.append((r, i))
+            if i == self.selected:
+                glow = pygame.Surface(r.size, pygame.SRCALPHA)
+                glow.fill((255, 240, 150, 36))
+                screen.blit(glow, r)
+                pygame.draw.rect(screen, (255, 240, 150), r, 1)
+            self._text(screen, text, (x0 + 24, y + 1), TEXT if journal.knows_animal(kinds[i].key) else FAINT)
+
+        # --- the page ---
+        k = kinds[self.selected]
+        px, py, pw = x0 + list_w + 20, y0 + 16, rect.w - list_w - 40
+        e = journal.animals.get(k.key)
+        if e is None:
+            self._text(screen, "? ? ?", (px, py), FAINT, self.title)
+            self._text(screen, "Bird" if k.group == "bird" else "Mammal", (px, py + 34), DIM)
+            y = py + 66
+            waiting = journal.pending.get(k.key, [])
+            if waiting:
+                y = self._para(screen, f"The lab has {len(waiting)} record{'s' if len(waiting) != 1 else ''} of "
+                                       f"this one, and needs {NAME_AFTER} to name it:", px, y, pw, TEXT) + 4
+                for r in waiting[-6:]:
+                    y = self._para(screen, f"- {r.line()}, {r.date}, {r.biome.lower()}", px + 8, y, pw - 8, DIM,
+                                   self.small)
+                y += 8
+            self._para(screen, BLANK, px, y, min(pw, 560), DIM)
+            return
+
+        pic = self._picture(k)
+        box = pygame.Rect(px + pw - PICTURE, py, PICTURE, PICTURE)
+        screen.blit(pic, (box.centerx - pic.get_width() // 2, box.bottom - pic.get_height()))
+        tw = pw - PICTURE - 12
+        self._text(screen, k.name, (px, py), TEXT, self.title)
+        self._text(screen, ("Bird: " if k.group == "bird" else "Mammal: ") + k.looks, (px, py + 34), DIM)
+        y = self._para(screen, " ".join(k.notes.split()), px, py + 60, tw, TEXT, self.small)
+        y = max(y + 10, py + PICTURE + 10)
+
+        # Facts, left column; behaviors, right column.
+        cw = pw // 2 + 30
+        ate = []
+        for a in e.ate:
+            if a in FOODS:
+                ate.append(FOOD_WORDS.get(a, a))
+            elif a in KINDS:
+                ate.append(KINDS[a].name if journal.knows_animal(a) else "an animal you haven't named")
+        ate = list(dict.fromkeys(ate))
+        signs = [f"{TYPES[t][1].lower()}" + (f" ({n})" if n > 1 else "") for t, n in e.signs.items()]
+        calls = [b[len("heard: "):] for b in e.behaviors if b.startswith("heard: ")]
+        facts = [("Lives in", _join(b.lower() for b in k.habitat)),
+                 ("Active", ACTIVE_WORDS.get(k.active, k.active)),
+                 ("Eats", _join(ate) if ate else "its signs will tell you (droppings, pellets, kills)"),
+                 ("Calls", "; ".join(calls) if calls else "none recorded yet (C)"),
+                 ("Signs found", _join(signs) if signs else "none yet"),
+                 ("Found", f"{_join(b.lower() for b in e.biomes)}; {_join(e.seasons)}"
+                           + (f"; {_join(e.times)}" if e.times else "")),
+                 ("Records", f"{e.records} ({e.watched} watched)"),
+                 ("Identified", e.identified),
+                 ("In this world now", f"about {world.critters.count(k.key)}")]
+        fy = y
+        for label, value in facts:
+            self._text(screen, label, (px, fy), DIM, self.small)
+            for n, line in enumerate(_wrap(self.small, value, cw - 120)):
+                self._text(screen, line, (px + 110, fy + n * self.small.get_linesize()), TEXT, self.small)
+            fy += self.small.get_linesize() * max(1, len(_wrap(self.small, value, cw - 120))) + 2
+
+        bx, bw = px + cw + 10, pw - cw - 10
+        every = [b for b in behaviors(k) if not b.startswith("heard: ")]
+        seen = [b for b in e.behaviors if not b.startswith("heard: ")]
+        extra = [b for b in seen if b not in every]
+        total = len(every) + len(extra)
+        got = len([b for b in every if b in e.behaviors]) + len(extra)
+        self._text(screen, f"Seen it doing ({got} of {total})", (bx, y), GOLD, self.small)
+        by = y + self.small.get_linesize() + 2
+        for b in every + extra:
+            if b in e.behaviors:
+                self._text(screen, "+ " + b, (bx, by), GREEN, self.small)
+            else:
+                self._text(screen, "- . . .", (bx, by), FAINT, self.small)
+            by += self.small.get_linesize()
+        if got < total:
+            self._para(screen, "Watch it (hold Q) at different times of day and through the seasons.",
+                       bx, by + 4, bw, FAINT, self.small)

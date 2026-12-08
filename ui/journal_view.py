@@ -2,6 +2,7 @@
 
   Plants          every species, grouped by kind. The ones you've identified get a page with a
                   picture, field notes and what you've learned; the rest are blank lines to fill.
+  Animals         every kind of animal, named from your notebook (ui/animal_page.py).
   Field guide     the classifier you've trained from your samples (ui/guide_page.py).
   Lakes & Rivers  the waters you've tested, with every reading.
   Brains          the brain inspector: plant brains read at the lab (ui/brain_page.py).
@@ -9,14 +10,15 @@
   Web of plants   every species and variety as a graph (ui/evo_graph.py).
   Populations     how many of each kind of plant, year by year (ui/graph.py).
 
-Tab / Shift+Tab, the number keys 1-7 or a click on a bookmark turn to a page; W/S or the arrow
+Tab / Shift+Tab, the number keys 1-8 or a click on a bookmark turn to a page; W/S or the arrow
 keys (or the mouse wheel, or a click) move through a list; A/D change the situation on the
 Brains page; J or Esc closes the book.
 """
 import pygame
 
 import config
-from sim.journal import CAPACITY, CATEGORIES, RootSample, WaterSample, category, unknown_name
+from sim.journal import CAPACITY, CATEGORIES, NOTEBOOK, RootSample, WaterSample, category, unknown_name
+from ui.animal_page import AnimalPage
 from sim.waters import verdict, words
 from ui.brain_page import BrainPage
 from ui.evo_graph import EvolutionGraph
@@ -37,7 +39,7 @@ W, H = 1040, 630             # a page (the whole book is TAB taller)
 FOOT = 40                    # the backpack line at the bottom of every page
 LIST_W = 260
 PICTURE = 180
-SECTIONS = [("plants", "Plants"), ("guide", "Field guide"), ("waters", "Lakes & Rivers"), ("brains", "Brains"), ("underground", "Underground"),
+SECTIONS = [("plants", "Plants"), ("animals", "Animals"), ("guide", "Field guide"), ("waters", "Lakes & Rivers"), ("brains", "Brains"), ("underground", "Underground"),
             ("web", "Web of plants"),
             ("populations", "Populations")]
 
@@ -114,6 +116,7 @@ class JournalView:
         self.brains = BrainPage(self.font, self.small, self.head, self.title)
         self.underground = NetworkPage(self.font, self.small, self.head, self.title)
         self.guide = GuidePage(self.font, self.small, self.head, self.title)
+        self.animals = AnimalPage(self.font, self.small, self.head, self.title)
 
     def order(self, world):
         """Species in journal order: by category, then as listed in species.py."""
@@ -129,6 +132,8 @@ class JournalView:
             return self.underground.move(step, journal)
         if self.mode == "guide":
             return self.guide.move(step, journal)
+        if self.mode == "animals":
+            return self.animals.move(step, journal)
         if self.mode == "waters":
             n = len(journal.world_waters(world)) if journal else 0
             self.water_sel = (self.water_sel + step) % n if n else 0
@@ -175,6 +180,12 @@ class JournalView:
             if ev.type == pygame.MOUSEWHEEL:
                 return self.brains.move(-ev.y, journal)
             return self.brains.event(ev)
+        if self.mode == "animals":
+            if ev.type == pygame.MOUSEWHEEL:
+                return self.animals.move(-ev.y, journal)
+            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                return self.animals.click(ev.pos)
+            return False
         if ev.type == pygame.MOUSEWHEEL:
             return self.move(-ev.y, world, journal)
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -214,7 +225,7 @@ class JournalView:
         panel = pygame.Surface((W, H), pygame.SRCALPHA)
         panel.fill(PAPER)
         pygame.draw.rect(panel, EDGE, panel.get_rect(), 1)
-        if self.mode in ("plants", "guide", "waters", "brains", "underground"):
+        if self.mode in ("plants", "animals", "guide", "waters", "brains", "underground"):
             pygame.draw.line(panel, (255, 240, 150, 50), (LIST_W, 12), (LIST_W, H - FOOT))
         pygame.draw.line(panel, (255, 240, 150, 40), (12, H - FOOT + 2), (W - 12, H - FOOT + 2))
         screen.blit(panel, (x0, y0))
@@ -232,6 +243,8 @@ class JournalView:
             self.underground.draw(screen, page, journal, world, LIST_W)
         elif self.mode == "guide":
             self.guide.draw(screen, page, journal, world, LIST_W)
+        elif self.mode == "animals":
+            self.animals.draw(screen, page, journal, world, LIST_W)
         else:
             self._draw_plants(screen, journal, world, plant_art, x0, y0)
         self._footer(screen, journal, world, x0, y0)
@@ -263,7 +276,8 @@ class JournalView:
                  else world.species_list[world.sp_index[s.key]].name if journal.known(s.key)
                  else unknown_name(world.species_list[world.sp_index[s.key]])
                  for s in journal.backpack]
-        bag = f"Backpack {len(journal.backpack)}/{CAPACITY}" + (":  " + ", ".join(names) if names else ":  empty")
+        bag = (f"Notebook {len(journal.notebook)}/{NOTEBOOK}    Backpack {len(journal.backpack)}/{CAPACITY}"
+               + (":  " + ", ".join(names) if names else ":  empty"))
         self._text(screen, bag if self.font.size(bag)[0] < W - 300 else bag[:100] + "...", (x0 + 14, y0 + H - 27), DIM)
         hint = ("drag to move   wheel zoom   click a node   Tab pages   J close" if self.mode == "web" else
                 "Tab pages   J close" if self.mode == "populations" else

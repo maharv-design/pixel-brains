@@ -4,7 +4,7 @@ import time
 import pygame
 
 import config
-from sim.journal import CAPACITY, near_lab
+from sim.journal import CAPACITY, NOTEBOOK, near_lab
 from sim.species import SPECIES
 from sim.weather import WEATHER_NAMES
 
@@ -68,7 +68,7 @@ class Hud:
         # Plant counts (just the species you've identified), wrapped onto as many lines as they need.
         y, line = 48, ""
         if journal is not None:
-            line = f"Backpack {len(journal.backpack)}/{CAPACITY}"
+            line = f"Backpack {len(journal.backpack)}/{CAPACITY}    Notebook {len(journal.notebook)}/{NOTEBOOK}"
         for key, sp in SPECIES.items():
             if journal is not None and not journal.known(key):
                 continue
@@ -80,7 +80,7 @@ class Hud:
         self._text(screen, line, (10, y), color=DIM)
         self._text(screen, f"World seed {world.seed}      Overlay: {overlay or 'off'}", (10, y + 20), color=DIM)
         self._text(screen, "WASD walk  Space pause  1-6 speed  "
-                           "E sample/act  R roots  J journal  F marker  O overlay  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
+                           "E sample/act  R roots  Q watch  C record  J journal  F marker  O overlay  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
         fps_text = f"FPS {fps:.0f}"
         self._text(screen, fps_text, (config.WINDOW_W - self.font.size(fps_text)[0] - 10, 8), color=DIM)
 
@@ -95,6 +95,17 @@ class Hud:
             text = self._news[0]
             self._text(screen, text, ((config.WINDOW_W - self.big.size(text)[0]) // 2, 118), NEWS, self.big)
 
+    def draw_watch(self, screen, status):
+        """While you watch an animal: what it's doing, and how far along your notes are."""
+        if status is None:
+            return
+        text, progress = status
+        w = max(260, self.font.size(text)[0] + 20)
+        x, y = (config.WINDOW_W - w) // 2, config.WINDOW_H - 92
+        self._text(screen, text, (x + (w - self.font.size(text)[0]) // 2, y), TEXT)
+        pygame.draw.rect(screen, (50, 52, 60), (x, y + 20, w, 6))
+        pygame.draw.rect(screen, NEWS if progress < 1 else (140, 210, 140), (x, y + 20, round(w * min(1, progress)), 6))
+
     def say(self, text):
         """Show a short message in the middle of the screen for a few seconds."""
         self._news = (text, time.perf_counter())
@@ -104,9 +115,11 @@ class Hud:
         or by one of your markers."""
         if player is None:
             return
-        if journal is not None and journal.backpack and near_lab(world, player):
-            n = len(journal.backpack)
-            hint = f"At the lab.  Press E to study the {n} sample{'s' if n != 1 else ''} in your backpack"
+        if journal is not None and (journal.backpack or journal.notebook) and near_lab(world, player):
+            n, m = len(journal.backpack), len(journal.notebook)
+            what = [f"the {n} sample{'s' if n != 1 else ''} in your backpack"] if n else []
+            what += [f"{m} page{'s' if m != 1 else ''} of notes" if what else f"the {m} page{'s' if m != 1 else ''} of your notebook"] if m else []
+            hint = f"At the lab.  Press E to study {' and '.join(what)}"
             self._text(screen, hint, ((config.WINDOW_W - self.font.size(hint)[0]) // 2, config.WINDOW_H - 52), NEWS)
             return
         tx, ty = player.tile
