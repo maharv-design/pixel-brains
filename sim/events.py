@@ -55,6 +55,9 @@ KINDS = {
     "mammal_alarm": "an animal scolds or gives an alarm (detail: its kind)",
     "mammal_flee": "an animal dashes off (detail: its kind)",
     "mammal_call": "an animal calls (a squirrel's rattle; detail: its kind)",
+    "drum": "a woodpecker drums on dead wood in spring (detail: its kind)",
+    "peck": "a woodpecker taps at bark for grubs (detail: its kind)",
+    "strike": "a heron stabs at a fish (detail: its kind)",
 }
 
 

@@ -57,7 +57,7 @@ from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
 from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
-from sim.critters import CLIMB, FLY, GRAZE, RUN
+from sim.critters import CLIMB, FLY, GRAZE, PERCH, RUN
 from sim import critter_brain as CB
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
@@ -1174,9 +1174,14 @@ class Renderer:
                 frame = ("climb" if pose == CLIMB else
                          ("run_a" if math.sin(now * 16 + s) > 0 else "run_b") if pose == RUN else "sit")
             elif mode == FLY:
-                frame = "up" if math.sin(now * 22 + s) > 0 else "down"
+                flap = 9 if kind.shape == "heron" else 22          # (a heron's slow, deep wingbeats)
+                frame = "up" if math.sin(now * flap + s) > 0 else "down"
                 sh = self.critter_art.shadow
                 self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
+            elif kind.shape == "woodpecker" and mode == PERCH:
+                frame = "cling"
+            elif kind.shape == "duck" and t.is_water[min(t.is_water.shape[0] - 1, int(y)), min(t.is_water.shape[1] - 1, int(x))]:
+                frame = "swim"
             else:
                 frame = "sit"
             img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]), winter)

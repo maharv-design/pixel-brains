@@ -143,6 +143,77 @@ volume = 0.35
 cooldown = 3.0
 limit = 1
 
+[events."bird_song:chickadee"]
+files = ["chickadee_song.wav"]
+volume = 0.35
+cooldown = 2.5
+limit = 1
+
+[events."bird_alarm:chickadee"]
+files = ["chickadee_alarm.wav"]
+volume = 0.45
+cooldown = 1.0
+limit = 1
+
+[events."bird_alarm:woodpecker"]
+files = ["woodpecker_peek.wav"]
+volume = 0.4
+cooldown = 1.0
+
+[events."bird_alarm:mallard"]
+files = ["quack_1.wav", "quack_2.wav"]
+volume = 0.5
+cooldown = 0.8
+limit = 2
+
+[events."bird_flush:mallard"]
+files = ["quack_1.wav", "quack_2.wav"]
+volume = 0.45
+cooldown = 0.8
+limit = 2
+
+[events."bird_song:mallard"]
+files = ["quack_2.wav"]
+volume = 0.3
+cooldown = 4.0
+limit = 1
+
+[events."bird_alarm:heron"]
+files = ["croak.wav"]
+volume = 0.5
+cooldown = 2.0
+limit = 1
+
+[events."bird_flush:heron"]
+files = ["croak.wav"]
+volume = 0.45
+cooldown = 2.0
+limit = 1
+
+[events."bird_song:heron"]
+files = ["croak.wav"]
+volume = 0.25
+cooldown = 8.0
+limit = 1
+
+[events.drum]
+files = ["drum.wav"]
+volume = 0.45
+cooldown = 3.0
+limit = 1
+
+[events.peck]
+files = ["peck.wav"]
+volume = 0.3
+cooldown = 1.0
+limit = 1
+
+[events.strike]
+files = ["splash.wav"]
+volume = 0.35
+cooldown = 1.0
+limit = 1
+
 [events."mammal_alarm:muledeer"]
 files = ["deer_snort.wav"]
 volume = 0.5

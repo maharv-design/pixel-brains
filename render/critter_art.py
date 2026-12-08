@@ -5,7 +5,8 @@ A bird is a few pixels seen side-on: sitting (on the ground or a branch), and tw
 its back, stretches out in two bounding frames as it runs, and hangs head-up on a trunk as it
 climbs. A rabbit sits hunched, nibbles with its head down and stretches out to run; a deer
 stands, grazes, bounds in two frames and lies bedded down. An animal with a winter coat
-(snowshoe hare) is drawn in it through the winter. Facing right; flipped for left.
+(snowshoe hare) is drawn in it through the winter. A woodpecker clings upright to trunks, a
+duck sits low on the water, and a heron stands tall on long legs. Facing right; flipped for left.
 """
 import pygame
 
@@ -26,6 +27,72 @@ FLY_DOWN = (".......",
             "..ww...",
             "...ww..")
 FRAMES = {"sit": SIT, "up": FLY_UP, "down": FLY_DOWN}
+# Birds with their own shapes. r a red cap, n a neck ring, c a crest (its own color if it has one).
+BIRDS = {
+    "bird": FRAMES,
+    "woodpecker": {                     # clings upright to a trunk, propped on its tail
+        "cling": (".r..",
+                  ".hhk",
+                  "awe.",
+                  "awe.",
+                  "awe.",
+                  ".a..",
+                  ".t.."),
+        "sit": ("..r....",
+                "..hhkk.",
+                "taawwe.",
+                ".aweee.",
+                "..l.l.."),
+        "up": FLY_UP, "down": FLY_DOWN,
+    },
+    "duck": {
+        "swim": ("....hh..",
+                 "....hhkk",
+                 "....n...",
+                 "taaawwa.",
+                 ".aawwwa."),
+        "sit": ("....hh..",
+                "....hhkk",
+                "....n...",
+                "taaawwa.",
+                ".eeeeea.",
+                "...l.l.."),
+        "up": ("...ww....",
+               "....ww...",
+               "taaaaanhk",
+               "..eeee...",
+               "........."),
+        "down": (".........",
+                 "taaaaanhk",
+                 "..eeee...",
+                 "...ww....",
+                 "....ww..."),
+    },
+    "heron": {                          # tall, neck in an S; flies with it folded and legs trailing
+        "sit": ("cc.....",
+                ".hhh...",
+                ".hhkkk.",
+                ".e.....",
+                "..e....",
+                "..e....",
+                ".aaaa..",
+                "aawwwa.",
+                ".awwwt.",
+                "..l.l..",
+                "..l.l..",
+                "..l.l.."),
+        "up": ("...www.....",
+               "....www....",
+               "lltaaaaehkk",
+               ".....ee....",
+               "..........."),
+        "down": ("...........",
+                 "lltaaaaehkk",
+                 ".....ee....",
+                 "....www....",
+                 "...www....."),
+    },
+}
 # Mammals (squirrels): a back, e belly, t tail, k eye, n nose.
 MAMMAL = {
     "sit": (".tt.....",
@@ -157,9 +224,11 @@ class CritterArt:
                 colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE, "n": _dark(c["back"], 0.55)}
                 rows = MAMMAL[frame]
             else:
-                colors = {"h": c["head"], "k": c["beak"], "c": c["head"] if kind.crest else None,
-                          "a": c["back"], "t": _dark(c["back"]), "w": c["wing"], "e": c["belly"], "l": LEGS}
-                rows = FRAMES[frame]
+                colors = {"h": c["head"], "k": c["beak"], "c": c.get("crest", c["head"]) if kind.crest else None,
+                          "a": c["back"], "t": _dark(c["back"]), "w": c["wing"], "e": c["belly"],
+                          "l": c.get("legs", LEGS), "r": c.get("cap", c["head"]), "n": c.get("ring", c["head"])}
+                shape = BIRDS.get(kind.shape, FRAMES)
+                rows = shape.get(frame) or shape["sit"]
             img = pygame.Surface((len(rows[0]), len(rows)), pygame.SRCALPHA)
             for y, row in enumerate(rows):
                 for x, ch in enumerate(row):

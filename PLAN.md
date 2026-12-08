@@ -928,10 +928,32 @@ where creatures go about their own lives and deal with each other whether you wa
       hike out at different times and seasons.
 19c. **More birds:**
     - Black-capped Chickadee: mixed winter flocks; it listens to the alarm calls of others.
-    - Woodpeckers: they need snags, so they tie into fire.
-    - Great Blue Heron and ducks on healthy lakes.
-    - Owls at night, and hawks and falcons, the first predators of small birds.
-    - Migrants that pass through in spring and autumn.
+      ✅ Added (Dec 2026). It heeds every alarm, gives a loud one of its own, hides seeds in
+      autumn, and in winter leads mixed flocks (`mixes = true`: other small birds added later
+      can join).
+    - Woodpeckers: they need snags, so they tie into fire. ✅ The **Hairy Woodpecker** (Dec
+      2026).
+      - New food: grubs, a few in grown trees and many more in snags (fresh ones most) and
+        fallen logs, so burned forest feeds more woodpeckers.
+      - It clings upright to trunks and snags, taps for grubs, and drums in spring.
+    - Great Blue Heron and ducks on healthy lakes. ✅ The **Mallard** and the **Great Blue
+      Heron** (Dec 2026).
+      - New foods: water plants (lilies, reeds, bulrush) for ducks, and fish in the shallows,
+        more where the water is healthy (`life` in sim/water.py) and some in the sea shallows.
+      - Mallards dabble on lakes and slow rivers and sleep out on the water (`roost =
+        "water"`). Herons stand still in the shallows and along shores, stab at fish, and
+        roost in trees; they're very wary.
+    - 10-year count with the new birds (Dec 2026): chickadees ~200, mallards ~150 (both level
+      off by year 6), woodpeckers 30-39, herons 9-11. Robins, jays, the ground animals and
+      the plants stay about where they were. Cost: ~29 ms a sim day, up from ~23.
+    - Still to do in 19c:
+      - Owls at night, and hawks and falcons, the first predators of small birds. They need
+        hunting, so build them with the predators (19e).
+      - Migrants that pass through in spring and autumn: build them with the seasonal events
+        (4c), which plan bird migration too.
+      - Black-backed Woodpecker, the burn specialist that turns up only in fresh burns.
+      - More small birds to join the chickadees' winter flocks: nuthatches, kinglets.
+      - Female mallards (brown) and ducklings following their mother.
 19d. **Ground critters:**
     - Squirrels: they cache cones, like jays. ✅ Started (Dec 2026): the **American Red
       Squirrel** in conifer forest (data/critters/mammals.toml).
@@ -995,6 +1017,8 @@ the brain page layout (16) first on the list.
   0.3%): few tree generations, and the warning arrives about when they feel dry ground anyway.
   Make it arrive earlier or pay off more clearly so listening can visibly evolve.
 - Network speed (17): ~17 ms a sim day since the arbuscular layer joined (it was ~4 ms).
+- Animal speed (19): the daily animal step is ~29 ms a sim day with 11 kinds (~16 ms without
+  animals). Most of it is the daily food scan over every plant; look at it with the rest.
 - Mushroom counts: about 330 at year 20, against about 950 before the network existed. Tree
   mushrooms come up only where threads are thick. Check that you still come across them often
   enough while hiking.

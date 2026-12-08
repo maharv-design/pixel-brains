@@ -10,18 +10,19 @@ or biome that doesn't exist) stops the game with a message saying where.
 | `looks` | `"gray-brown bird with an orange breast"` | what you see before you can name it |
 | `group` | `"bird"` | `bird` or `mammal` |
 | `moves` | `"fly"` | how it gets about: `fly` (birds), `climb` (runs on the ground and up trunks: squirrels) or `run` (ground only: rabbits, deer). Default `fly` |
-| `shape` | `"deer"` | its sprite: `bird`, `squirrel`, `rabbit` or `deer` (default from `moves`) |
+| `shape` | `"deer"` | its sprite: `bird`, `woodpecker` (clings upright to trunks), `duck` (sits low on the water), `heron` (tall, long legs), `squirrel`, `rabbit` or `deer` (default from `moves`) |
 | `active` | `"day"` | `day` (rests at night) or `dusk` (feeds at dawn, dusk and night, lies up at midday) |
 | `winter_colors` | `{ back = [236, 236, 230] }` | a winter coat: any colors that change (snowshoe hare: white) |
 | `bounds` | `3.5` | art pixels: how high it springs as it runs off (mule deer stot) |
 | `litters` | `3` | litters (or broods) a year |
-| `colors` | `{ back = [104, 94, 84], ... }` | the sprite's colors. Birds: `back`, `belly`, `head`, `wing`, `beak`. Mammals: `back`, `belly`, `tail` |
+| `colors` | `{ back = [104, 94, 84], ... }` | the sprite's colors. Birds: `back`, `belly`, `head`, `wing`, `beak`, and if it has them `cap` (a woodpecker's red patch), `ring` (a mallard's neck ring), `crest` (its own color; else the head's) and `legs`. Mammals: `back`, `belly`, `tail` |
 | `size` | `5` | body length in art pixels |
 | `crest` | `false` | a crest on its head (jays) |
-| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones`, `fungi` (mushrooms, in autumn), `grass` (grasses and flowers), `browse` (twigs of shrubs and young trees: browsing kills some saplings) |
-| `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns), `graze` or `browse` (plant eaters) |
+| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones`, `fungi` (mushrooms, in autumn), `grass` (grasses and flowers), `browse` (twigs of shrubs and young trees: browsing kills some saplings), `grubs` (beetle grubs in grown trees, and many more in snags and fallen logs), `fish` (in the shallows: more in healthy water, some in the sea shallows), `weed` (water plants: lilies, reeds, bulrush) |
+| `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns), `graze` or `browse` (plant eaters), `trunk` (clings to trunks and snags), `swim` (dabbles on open fresh water), `wade` (stands in the shallows and along shores; it needs shallows close to home) |
 | `habitat` | `["Meadow", "Conifer forest"]` | biomes it lives in (it also needs trees to roost in) |
-| `roost` | `"tree"` | where it sleeps: `tree` (any), `conifer`, or `cover` (on the ground under bushes and trees) |
+| `roost` | `"tree"` | where it sleeps: `tree` (any), `conifer`, `cover` (on the ground under bushes and trees), or `water` (out on open fresh water: ducks) |
+| `mixes` | `true` | joins mixed flocks with other kinds that mix (chickadees lead them in winter) |
 | `flight` | `4.0` | tiles: closer than this and it flies off (about half that if you stand still) |
 | `fly_speed`, `hop_speed` | `7.0`, `1.4` | tiles a second: flying (fliers only), pottering about |
 | `run_speed` | `5.0` | tiles a second, running (climbers only) |

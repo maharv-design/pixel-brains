@@ -53,3 +53,118 @@ notes = """A loud, bold jay of western forests. In autumn it buries thousands of
 seeds one by one to dig up in winter. It finds most of them again, but the ones it forgets \
 sprout: jays plant oaks and pines, often farther and higher up than the trees could spread on \
 their own. Its harsh alarm call is a warning every small bird in the forest heeds."""
+
+[chickadee]
+name = "Black-capped Chickadee"
+looks = "tiny gray bird with a black cap and bib"
+group = "bird"
+colors = { back = [128, 130, 134], belly = [232, 226, 210], head = [26, 26, 28], wing = [100, 104, 110], beak = [30, 30, 30] }
+size = 4
+diet = { bugs = 1.0, seeds = 0.8, berries = 0.3 }
+feeds = "tree"               # flits through twigs, often hanging upside down for insect eggs
+habitat = ["Broadleaf forest", "Conifer forest", "Wetland", "Meadow"]
+roost = "tree"
+flight = 2.5                 # tame: it lets you come close
+fly_speed = 6.0
+hop_speed = 1.0
+alarm = 0.8                  # "chick-a-dee-dee-dee": more dees, bigger danger
+listens = 1.0                # heeds every alarm in the forest
+flock = "winter"
+mixes = true                 # leads the mixed winter flocks other small birds join
+caches = ["seeds"]           # hides seeds one by one in bark cracks, and remembers where
+stash = 40
+forgets = 0.1
+lifespan = [1, 5]
+clutch = 6
+density = 1.2
+territory = 32
+notes = """A tiny, tame bird that hangs upside down from twigs to pick off insect eggs. In winter \
+chickadee bands roam the woods and other small birds travel with them, because chickadees are \
+quick to spot danger: their "chick-a-dee" call is an alarm, and the more "dee"s, the worse the \
+threat. Squirrels and other birds listen in. They hide thousands of seeds in autumn and remember \
+where most of them are."""
+
+[woodpecker]
+name = "Hairy Woodpecker"
+looks = "black and white bird with a red patch, clinging to a trunk"
+group = "bird"
+colors = { back = [32, 32, 34], belly = [228, 226, 218], head = [236, 234, 228], wing = [44, 44, 48], beak = [70, 70, 72], cap = [196, 40, 36] }
+size = 6
+shape = "woodpecker"
+diet = { grubs = 1.0, bugs = 0.5, nuts = 0.2, berries = 0.2 }
+feeds = "trunk"              # hitches up trunks and snags, chiseling out beetle grubs
+habitat = ["Conifer forest", "Broadleaf forest", "Wetland"]
+roost = "tree"
+flight = 4.0
+fly_speed = 6.5
+hop_speed = 0.8
+alarm = 0.4                  # a sharp "peek!"
+listens = 0.7
+flock = "never"
+caches = []
+lifespan = [3, 11]
+clutch = 4
+nest_days = 24
+density = 0.25
+territory = 70
+notes = """It props itself on its stiff tail and chisels into bark for the grubs of wood-boring \
+beetles. Dead trees are its larder: a forest after a fire, full of standing snags, can feed many \
+times more woodpeckers than a green one. In spring it drums on dead wood to claim its \
+territory. The holes it digs for nests become homes for other birds and squirrels later."""
+
+[mallard]
+name = "Mallard"
+looks = "duck with a shiny green head"
+group = "bird"
+colors = { back = [118, 108, 98], belly = [196, 194, 188], head = [36, 112, 66], wing = [142, 138, 132], beak = [228, 200, 64], ring = [240, 240, 234], legs = [230, 130, 50] }
+size = 8
+shape = "duck"
+diet = { weed = 1.0, seeds = 0.8, bugs = 0.5 }
+feeds = "swim"               # dabbles: tips up to graze water plants just under the surface
+habitat = ["Wetland", "Meadow", "Broadleaf forest", "Conifer forest", "Prairie", "Dry scrub"]
+roost = "water"              # sleeps out on the water, safe from foxes
+flight = 6.0
+fly_speed = 9.0
+hop_speed = 0.6
+alarm = 0.5                  # a loud "quack!" as it takes off
+listens = 0.7
+flock = "winter"
+caches = []
+lifespan = [2, 8]
+clutch = 8
+nest_days = 26
+density = 0.6
+territory = 30
+notes = """The most common duck. It feeds by tipping up, tail in the air, to graze water plants and \
+pick seeds and insects just under the surface, so it needs shallow lakes and slow rivers where \
+pondweed and lilies grow. Muddy or algae-choked water grows fewer of those, and fewer ducks \
+stay. Ducks sleep out on open water, where nothing can creep up on them."""
+
+[heron]
+name = "Great Blue Heron"
+looks = "tall gray-blue bird standing in the shallows"
+group = "bird"
+colors = { back = [110, 124, 140], belly = [176, 176, 182], head = [226, 226, 220], wing = [94, 108, 128], beak = [212, 172, 72], crest = [30, 30, 36], legs = [84, 74, 64] }
+size = 10
+crest = true
+shape = "heron"
+diet = { fish = 1.0, bugs = 0.2 }
+feeds = "wade"               # stands still in the shallows, then stabs
+habitat = ["Wetland", "Meadow", "Broadleaf forest", "Conifer forest", "Prairie", "Dunes"]
+roost = "tree"               # nests and roosts high in tall trees
+flight = 10.0                # very wary
+fly_speed = 5.0              # slow, deep wingbeats
+hop_speed = 0.4
+alarm = 0.6                  # a deep, rough croak
+listens = 0.4
+flock = "never"
+caches = []
+lifespan = [5, 15]
+clutch = 3
+nest_days = 30
+density = 0.3
+territory = 50
+notes = """A tall, patient hunter. It stands still in the shallows for minutes at a time, then \
+stabs a fish with its long bill. It needs clear water to see its prey, and plenty of fish, so a \
+heron fishing a lake is a sign the water is healthy. It also hunts along the sea shore and in wet \
+meadows, and flies off with slow, deep wingbeats, neck folded back, croaking."""

@@ -302,6 +302,66 @@ def hooves(rng, n=6, gap=0.17):
     return x
 
 
+def chickadee_song(rng):
+    """"Fee-bee": two clear whistles, the second lower."""
+    x = np.zeros(n_of(0.9))
+    place(x, whistle(3900, 3850, 0.3), 0)
+    place(x, whistle(3300, 3250, 0.35), n_of(0.4))
+    return x
+
+
+def chickadee_alarm(rng, dees=5):
+    """"Chick-a-dee-dee-dee": two quick chips, then buzzy dees (more of them for worse danger)."""
+    x = np.zeros(n_of(0.3 + dees * 0.16))
+    place(x, whistle(6500, 5200, 0.04), 0)
+    place(x, whistle(6200, 5000, 0.04), n_of(0.07))
+    t = np.arange(n_of(0.12)) / RATE
+    dee = np.sin(2 * np.pi * 3500 * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 90 * t)) * np.sin(np.pi * t / 0.12)
+    for k in range(dees):
+        place(x, dee, n_of(0.2 + k * 0.15))
+    return x
+
+
+def drum(rng, n=18, gap=0.045):
+    """A woodpecker's drumroll on dead wood: a fast, even run of knocks."""
+    x = np.zeros(n_of(n * gap + 0.2))
+    for k in range(n):
+        place(x, burst(0.02, 300, 1800, 0.001, 0.015, rng) * (1 - 0.4 * k / n), n_of(k * gap))
+    return x
+
+
+def peck(rng):
+    """A few slow taps at bark."""
+    x = np.zeros(n_of(0.7))
+    for k in range(3):
+        place(x, burst(0.02, 500, 2500, 0.001, 0.015, rng), n_of(k * rng.uniform(0.15, 0.25)))
+    return x
+
+
+def quack(rng, n=3):
+    """A mallard's quacks: nasal, buzzy, falling."""
+    x = np.zeros(n_of(n * 0.3 + 0.2))
+    t = np.arange(n_of(0.2)) / RATE
+    for k in range(n):
+        f = 420 - 140 * t / 0.2
+        q = np.sign(np.sin(2 * np.pi * np.cumsum(f) / RATE)) * np.sin(np.pi * t / 0.2) ** 0.5 * 0.5
+        place(x, q * (1 - 0.2 * k), n_of(k * 0.28))
+    return x
+
+
+def croak(rng):
+    """A heron's deep, rough "frahnk"."""
+    t = np.arange(n_of(0.5)) / RATE
+    f = 180 - 60 * t / 0.5
+    buzz = np.sign(np.sin(2 * np.pi * np.cumsum(f) / RATE)) * (0.7 + 0.3 * rng.standard_normal(len(t)))
+    return buzz * np.sin(np.pi * t / 0.5) * 0.6
+
+
+def splash(rng):
+    """A quick stab into water."""
+    return burst(0.18, 400, 5000, 0.004, 0.12, rng)
+
+
 def birds(rng, s=14.0):
     x = np.zeros(n_of(s))
     for _ in range(18):
@@ -375,6 +435,10 @@ def all_sounds(rng):
         "squirrel_chatter.wav": lambda: squirrel_chatter(rng), "squirrel_rattle.wav": lambda: squirrel_chatter(rng, 12, 0.05),
         "scurry_1.wav": lambda: scurry(rng), "scurry_2.wav": lambda: scurry(rng),
         "deer_snort.wav": lambda: snort(rng), "hooves_1.wav": lambda: hooves(rng), "hooves_2.wav": lambda: hooves(rng),
+        "chickadee_song.wav": lambda: chickadee_song(rng), "chickadee_alarm.wav": lambda: chickadee_alarm(rng),
+        "drum.wav": lambda: drum(rng), "peck.wav": lambda: peck(rng), "woodpecker_peek.wav": lambda: robin_alarm(rng),
+        "quack_1.wav": lambda: quack(rng), "quack_2.wav": lambda: quack(rng, 2), "croak.wav": lambda: croak(rng),
+        "splash.wav": lambda: splash(rng),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
              "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}
@@ -399,7 +463,8 @@ def main(remake):
     os.makedirs(OUT, exist_ok=True)
     made = set()
     if os.path.exists(MADE_HERE):
-        made = set(open(MADE_HERE, encoding="utf-8").read().split())
+        made = {line.strip() for line in open(MADE_HERE, encoding="utf-8")
+                if line.strip().endswith((".wav", ".ogg")) and not line.startswith("#")}
     rng = np.random.default_rng(7)
     sounds, loops = all_sounds(rng)
     count = 0
