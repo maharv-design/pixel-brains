@@ -108,10 +108,16 @@ def continue_game(screen):
     loading(screen, "Opening your journal...", 0.3)
     journal, world, player, settings, problem = saving.load()
     if journal is None:
-        return None, None, None, f"Starting fresh: {problem}"
+        return None, None, None, f"Starting fresh: {problem}, so it was deleted"
     if world is None:
         return journal, None, None, f"Your journal is safe, but {problem}: a fresh world for it"
-    return journal, set_up(screen, world, player), settings, f"Welcome back: {date_text(world)}"
+    try:
+        game = set_up(screen, world, player)
+    except Exception as e:                       # (the saved world is too old for this code)
+        saving.delete()
+        return journal, None, None, (f"Your journal is safe, but the saved world was out of date "
+                                     f"({type(e).__name__}): a fresh world for it")
+    return journal, game, settings, f"Welcome back: {date_text(world)}"
 
 
 def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=None):

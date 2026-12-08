@@ -9,6 +9,9 @@ The journal and the world are kept as two separate parts of the file. The journa
 world can't be read back (say the game's code changed a lot since it was saved), you keep
 your journal and start a fresh world with the same seed.
 
+A save that can't be read back (out of date or damaged) is deleted straight away: there's no
+point keeping it. Whatever could be read (usually the journal) is saved again in the new file.
+
 Everything is saved whole with pickle, compressed. Before saving, the day's waiting chores are
 finished (some are half-run generators, which can't be saved), and the two links from the
 simulation to the screen (the renderer's perch finder, the field guide's eyes) are left out;
@@ -70,6 +73,13 @@ def load(path=None):
     if there is no usable save at all; world, player and settings are None if only the
     journal could be read back. problem says what went wrong, if anything."""
     path = path or config.SAVE_PATH
+    journal, world, player, settings, problem = _read(path)
+    if problem:
+        delete(path)                              # (an outdated or broken save: no use keeping it)
+    return journal, world, player, settings, problem
+
+
+def _read(path):
     try:
         with open(path, "rb") as f:
             parts = pickle.loads(zlib.decompress(f.read()))
