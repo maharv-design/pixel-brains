@@ -880,19 +880,50 @@ where creatures go about their own lives and deal with each other whether you wa
     - 15-year run: about 100-130 robins and 35-45 jays, level from year 6. At year 10 shrubs,
       broadleaf trees and conifers are within about 4% of a run without birds. Cost is about 6-18 ms per game day, rising
       with the plant count because the daily scan reads every plant.
-19b. **Birdwatching:** a bird catalog beside the plants. Birds are spotted, not sampled: get
-    close without spooking them, or hear the call first and then find them.
-    - Every species starts unknown ("small gray bird, orange breast") until you've seen it
-      well enough to name it.
-    - Common birds are easy (jays, robins). Rare ones need the right place, season, time and
-      luck: a heron at a quiet lake at dawn, an owl in old forest at night, a migrant
-      stopping for a few days in autumn.
-    - Each species has a page: picture, call, habitat, when and where you first saw it, and
-      how many sightings.
-    - *Where they live comes from the world:* each species has a habitat (forest edge,
-      conifer forest, wetland, alpine, dry scrub), food plants, a season (residents, summer
-      visitors, migrants passing through in spring and autumn) and a time of day (dawn chorus,
-      owls at night). Healthy lakes and rivers bring more water birds (ties into 11b).
+19b. **Animal research** (planned Dec 2026; replaces the birdwatching sketch): how you
+    learn the animals. You can't take a sample of an animal, so the research works a
+    different way, but it ends in the same journal and the same field guide.
+    - *Watching:* point at an animal and hold a key to watch it. You have to be close enough
+      without spooking it: stand still, come slowly, stay out in the open less. The longer
+      you watch, the better the observation: what it looks like, what it's doing, where and
+      when. Binoculars (found or made at the lab) let you watch from farther off.
+    - *Signs:* animals leave traces where they really go and what they really do, made by
+      the simulation:
+      - a squirrel's midden of cone scales, chewed cones under a pine
+      - tracks in snow and mud, scat on the trail, feathers and molted hair
+      - beaver-chewed stumps, a deer's browse line, a bear's clawed tree, a nest or a den
+      Take a sample of a sign (E) like a plant sample, and the lab tells you who left it,
+      and what it ate. This is how you research the shy, rare and nocturnal animals (lynx,
+      bear, owls) that you hardly ever see.
+    - *Calls:* the calls you hear are real animals nearby. Record one (a key, while it
+      plays) and the lab names it. Often you hear an animal long before you see it.
+    - *At the lab:* observations, signs and recordings are studied together. Enough of them
+      names the species and opens its journal page: picture, call, field notes, where and
+      when you've seen it (a range map from your sightings), what it eats, how many records.
+    - *Behaviors to witness:* each species' page lists real behaviors to see for yourself,
+      for example:
+      - red squirrel: storing cones, scolding you, eating mushrooms
+      - robin: pulling up a worm, eating berries, singing at dawn
+      - jay: burying an acorn
+      Each one you witness is filled in. This gives clear goals without a fail state.
+    - *Field guide for animals (ML):* the field guide learns animals from your observations,
+      the same way it learns plants from samples: features such as size, colors, where,
+      when, what it was doing, and its call. Out in the field it names animals with how sure
+      it is, and its mistakes show where its training is thin.
+    - *Reading animal brains (with 19f, ML):* animals aren't sampled, so their brains are
+      inferred. The lab fits a model of an animal's choices to what you've watched it do:
+      how close it let you come, whether it heeded an alarm, what it ate when. The more you
+      watch, the closer the fitted brain gets to the real one; the game can show both once
+      you've watched enough. Compare animals from different places.
+    - *Counts:* walk a route and count what you see and hear (a survey). Repeat it over
+      the seasons and years for a population chart of your own, to set beside the
+      Populations page.
+    - *Later, hands-on (Phase 5):* trail cameras set by a game trail or a den, to catch the
+      night animals and the rare ones passing.
+    - *Rarity:* common animals are easy (jays, robins, squirrels). Rare ones need the right
+      place, season, time and luck: a heron at a quiet lake at dawn, an owl in old forest at
+      night, a migrant stopping for a few days in autumn, a lynx's tracks in deep snow. Some
+      kinds aren't in every world (see Phase 4c).
     - Fits the side-loop rules: no fail state, nothing to maintain. It's another reason to
       hike out at different times and seasons.
 19c. **More birds:**
@@ -992,6 +1023,44 @@ A big push of new real species, plants and animals, so every walk turns up somet
   nothing just pops up.
 - Every new species gets real field notes, simple names and the same data-file setup
   (data/species/, data/critters/).
+- *Not everything in every world:* each world gets a random share of the rarer plants and
+  animals (a few kinds always, the rest by chance and by what the map offers). Filling the
+  whole journal then takes several worlds, which gives a reason to start new ones (N keeps
+  the journal). The journal could show "not found in this world" so you know when to move on.
+- *Ground animals* (adds to 19d-19e): white-tailed and mule deer, elk and moose (the larger
+  deer), red fox, black bear and grizzly, bobcat and Canada lynx.
+  - Deer and elk browse saplings and shape where forest grows back.
+  - Bears eat berries (huckleberries above all), fish and carrion, and dig for roots.
+  - Foxes, bobcats and lynx hunt the small animals: lynx and snowshoe hare cycle together.
+  - Big ones should be rare and wary: often you find only tracks, scat or a rubbed tree.
+- *Lake and river animals:* beavers (they fell trees, build dams and lodges, and their ponds
+  change the river: ties into rivers and water health, 11b) and western painted turtles
+  basking on logs. Later maybe river otters, muskrats, frogs and salamanders, and fish
+  (trout and salmon) beyond the rising fish already drawn.
+- *More ferns:* bracken is the only one now. Candidates: western sword fern (the big one of
+  coastal forest floors), lady fern, deer fern, maidenhair fern, licorice fern (on mossy
+  trunks), oak fern.
+- *Seasonal plants:* huckleberries (berry season in the mountains, a magnet for bears and
+  birds), and more plants that come and go with the year: spring ephemerals that flower
+  under bare trees and vanish by summer, and late-summer bloomers.
+- *The beach and the sea* (expands the coast and dunes):
+  - Animals: gulls on the beach, crabs in the sand and tide line, sea stars in tide pools,
+    seals hauled out on rocks, and dolphins or porpoises you sometimes spot from shore.
+  - Things washed up: shells, kelp, driftwood, and now and then random debris (a float,
+    a bottle, an old net), new after each storm.
+  - Needs: waves and surf, tide pools, rocky points (some already listed under the coast's
+    "still to do").
+- *Seasonal events:* things that happen for a few days or weeks a year, so the calendar
+  matters and there's a reason to come back to places:
+  - Bird migration: flocks passing through in spring and autumn, rare visitors among them.
+  - Gray whales passing offshore in spring and autumn (spouts on the horizon).
+  - Seals pupping on the beach in spring and early summer.
+  - Away from the sea, still to think through: monarch butterflies passing in late summer,
+    salmon runs up the rivers in autumn (bears and eagles come to the river), elk bugling
+    in autumn, a mass bloom after a wet spring, mushroom flushes after autumn rain.
+  - Open question: sea turtle hatching. Sea turtles don't nest on Pacific Northwest
+    beaches (their nesting beaches are much warmer), so it breaks the realism rule.
+    Realistic stand-ins: surf smelt spawning on the beach, salmon runs, or seal pups.
 
 **Phase 4d: the story (after the new species, Dec 2026)**
 Why is this person out here researching? Give the game a reason, told lightly so it stays calm
