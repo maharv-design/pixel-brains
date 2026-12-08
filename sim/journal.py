@@ -321,13 +321,15 @@ class Journal:
         self.animal_brains = []      # AnimalBrain: animals whose brains the lab has worked out
         self.brains_read = 0         # ...how many on the last trip to the lab
         self.binoculars = False      # lent by the lab once it has named an animal (sim/fieldwork.py)
-        self.counts = []             # Count: your counts along routes, oldest first
+        self.route_counts = []       # Count: your counts along routes, oldest first
         self.routes = []             # where each route starts (tile)
 
     def __setstate__(self, state):
         """Loading a saved journal (sim/save.py): anything added to the journal since it was
         saved starts out empty, as in a new one."""
         self.__init__()
+        if isinstance(state.get("counts"), list):   # saved before it was renamed route_counts
+            state = dict(state); state["route_counts"] = state.pop("counts")
         self.__dict__.update(state)
 
     def known(self, key):

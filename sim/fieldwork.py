@@ -370,14 +370,14 @@ class Fieldwork:
         tally = lambda d: {k: list(d.values()).count(k) for k in dict.fromkeys(d.values())}
         cnt = Count(route, date, n["day"], n["season"], n["start"], n["walked"], (now - n["t0"]) / 60,
                     tally(n["seen"]), tally(n["heard"]))
-        journal.counts.append(cnt)
+        journal.route_counts.append(cnt)
         kinds = set(cnt.seen) | set(cnt.heard)
         named = [KINDS[k].name for k in sorted(kinds, key=lambda k: -cnt.total(k)) if journal.knows_animal(k)]
         unknown = len(kinds) - len(named)
         said = ", ".join(named[:3]) + (" and others" if len(named) > 3 else "")
         if unknown:
             said += (", " if said else "") + f"{unknown} kind{'s' if unknown != 1 else ''} you haven't named"
-        walks = sum(1 for x in journal.counts if x.route == route)
+        walks = sum(1 for x in journal.route_counts if x.route == route)
         return (f"Count {walks} on route {route + 1}: {cnt.total()} animal{'s' if cnt.total() != 1 else ''} in "
                 f"{cnt.walked:.0f} tiles ({said or 'nothing at all'}). Your counts are on each animal's page")
 

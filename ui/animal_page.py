@@ -136,7 +136,7 @@ class AnimalPage:
         number living here."""
         self._text(screen, "Your counts", (x, y), GOLD, self.small)
         top = y + self.small.get_linesize() + 2
-        counts = journal.counts
+        counts = journal.route_counts
         if not counts:
             self._para(screen, "None yet. Out on a trail, press V, walk a route (at least 40 tiles) and press V "
                                "again: every animal you see or hear is tallied. Walk the same route through the "
