@@ -117,6 +117,7 @@ class BrainPage:
         self._shown = None                               # the reading the sliders were set for
         self._rows, self._buttons, self._tracks = [], [], []
         self._drag = None
+        self.mod, self.in_short, self.out_title = B, IN_SHORT, "effort"   # (the animal page: its own)
 
     # --- the list ---
 
@@ -188,7 +189,7 @@ class BrainPage:
         x0, y0 = rect.x - 1, rect.y - 1
         reads = self.readings(journal)
         self._text(screen, "Brains", (x0 + 14, y0 + 12), GOLD, self.head)
-        self._text(screen, f"{len(reads)} read at the lab", (x0 + 14, y0 + 32), DIM, self.small)
+        self._text(screen, f"{len(reads)} read at the lab   G: animals", (x0 + 14, y0 + 32), DIM, self.small)
         px, py, pw = x0 + list_w + 20, y0 + 16, rect.w - list_w - 40
         self._rows, self._buttons, self._tracks = [], [], []
         if not reads:
@@ -313,13 +314,14 @@ class BrainPage:
         canvas = pygame.Surface((cw, ch))
         canvas.fill(BG)
         pygame.draw.rect(canvas, (70, 66, 52), canvas.get_rect(), 1)
-        w1, b1, w2, b2 = (a[0] for a in B.unpack(w[None, :]))
+        M = self.mod
+        w1, b1, w2, b2 = (a[0] for a in M.unpack(w[None, :]))
         cols = (int(cw * 0.25), int(cw * 0.5), int(cw * 0.72))
 
         def rows(n):
             return [round(20 + i * (ch - 30) / (n - 1)) for i in range(n)]
 
-        yi, yh, yo = rows(B.NI), rows(B.NH), rows(B.NO)
+        yi, yh, yo = rows(M.NI), rows(M.NH), rows(M.NO)
         # links, glowing by how much each one pushes right now
         push1 = x[:, None] * w1                       # input i -> hidden j
         push2 = h[:, None] * w2                       # hidden j -> output o
@@ -334,22 +336,22 @@ class BrainPage:
                     continue
                 pygame.draw.line(canvas, mix(POS if p > 0 else NEG, 0.15 + 0.85 * k), (xa, ya[a]), (xb, yb[b]))
         # nodes
-        for i, name in enumerate(IN_SHORT):
+        for i, name in enumerate(self.in_short):
             val = float(x[i])
             pygame.draw.circle(canvas, mix(POS if val > 0 else NEG, 0.25 + 0.75 * abs(val)), (cols[0], yi[i]), 4)
             pygame.draw.circle(canvas, DIM, (cols[0], yi[i]), 4, 1)
             self._ptext(canvas, name, (cols[0] - 8, yi[i] - 5), TEXT, right=True)
-        for j in range(B.NH):
+        for j in range(M.NH):
             val = float(h[j])
             pygame.draw.circle(canvas, mix(POS if val > 0 else NEG, 0.2 + 0.8 * abs(val)), (cols[1], yh[j]), 4)
             pygame.draw.circle(canvas, DIM, (cols[1], yh[j]), 4, 1)
-        for o, name in enumerate(B.OUTPUTS):
+        for o, name in enumerate(M.OUTPUTS):
             share = float(out[o])
             r = 3 + round(4 * share)
             pygame.draw.circle(canvas, mix(THIS, 0.2 + 0.8 * min(1, share * 2)), (cols[2], yo[o]), r)
             pygame.draw.circle(canvas, DIM, (cols[2], yo[o]), r, 1)
             self._ptext(canvas, f"{name} {share:.0%}", (cols[2] + 10, yo[o] - 5), GOLD if share == out.max() else TEXT)
-        for cx, label in zip(cols, ("senses", "hidden", "effort")):
+        for cx, label in zip(cols, ("senses", "hidden", self.out_title)):
             self._ptext(canvas, label, (cx - self.pix.size(label)[0] // 2, 3), FAINT)
         screen.blit(pygame.transform.scale(canvas, (cw * SCALE, ch * SCALE)), (px, py))
 

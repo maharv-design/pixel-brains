@@ -10,6 +10,10 @@ studied at the lab, which names the animal once it has a few records of it.
     record it (the nearest, newest call in earshot).
   Signs (E on tracks, droppings, feathers, a pellet, a kill, a midden, bitten twigs, wood
     chips, a chewed cone, a nest or den): sim/signs.py.
+  Choices (PLAN.md 19f): while you watch, every choice the animal makes (feed, rest, flee, join
+    others) goes in your notes with how things were: how hungry it looked, how close you were,
+    the dark, an alarm call. The lab fits a brain to them (sim/critter_brain.py fit): the
+    journal's Brains page, G for animals. The longer you watch, the closer the reading.
   Binoculars: the lab lends you a pair once it has named an animal. You can watch from twice as
     far off, well outside an animal's flight distance.
   Counts (V to start, V again to finish): walk a route and every animal you see (within
@@ -27,7 +31,7 @@ import numpy as np
 
 from sim import critter_brain as CB
 from sim import signs as SG
-from sim.critters import (EVENT_CALL, FEMALE, FLY, GROWN, KINDS, behaviors, event_behavior)
+from sim.critters import (CELL, EVENT_CALL, FEMALE, FLY, GROWN, KINDS, behaviors, event_behavior)
 from sim.journal import REACH, AnimalRecord, Count
 from sim.things import compass
 
@@ -43,6 +47,7 @@ BINOCULARS = 2.0             # with binoculars you can watch from this many time
 COUNT_SEE = 12.0             # tiles: on a count, animals this close are counted (the same every time)
 COUNT_MIN = 40.0             # tiles you must walk for a count to be kept
 COUNT_EVERY = 0.25           # seconds between looks around while counting
+LOOKS_OFF = 0.08             # how far off your guess of its hunger (and the food about) can be
 ROUTE_NEAR = 12.0            # start a count this close to an earlier route's start: the same route
 
 SEASONS = ("spring", "summer", "autumn", "winter")
@@ -111,6 +116,8 @@ class Fieldwork:
         self.calls = deque(maxlen=24)   # (real time, event) of calls heard
         self.recorded = set()        # (real time) of calls already recorded
         self.count = None            # the count you're walking (a dict), or None
+        self.choices = []            # choices you've seen the animal you're watching make
+        self._critters = None
 
     @property
     def watching(self):
@@ -127,7 +134,9 @@ class Fieldwork:
         c = world.critters
         if self.record is None:
             return f"Watching the {c.looks(self.target.slot)}...", self.progress
-        return f"Watching: {c.doing(self.target.slot)}", 1.0
+        n = len(self.choices)
+        noted = f"   ({n} choice{'s' if n != 1 else ''} noted)" if n else ""
+        return f"Watching: {c.doing(self.target.slot)}{noted}", 1.0
 
     def hear(self, world, events, now):
         """Every frame: the calls ringing out (for C), and what the animal you're watching does."""
@@ -171,6 +180,9 @@ class Fieldwork:
         if self.record is not None:
             self.progress = 1.0
         self.look = animal_look(world, s)
+        self._critters = c
+        c.observe.add(s)
+        c.observed.pop(s, None)
         key, conf, _, sure = journal.field_animal(world, pointed, self.look)
         self.guess = None if sure else key
         self._saw(c.doing(s))
@@ -179,7 +191,10 @@ class Fieldwork:
     def stop(self):
         """Q let go (or the watch broke off). Returns a message, or None."""
         was = self.target is not None and self.record is None and self.progress > 0.05
-        self.target, self.record, self.progress = None, None, 0.0
+        if self._critters is not None and self.target is not None:
+            self._critters.observe.discard(self.target.slot)
+            self._critters.observed.pop(self.target.slot, None)
+        self.target, self.record, self.progress, self.choices = None, None, 0.0, []
         return "You stop watching before you've noted much" if was else None
 
     def update(self, dt, world, player, journal, date, live):
@@ -205,6 +220,7 @@ class Fieldwork:
             self.stop()
             return f"The {c.looks(s)} saw you and fled: come slower, or stand still"
         new = self._saw(c.doing(s))
+        self._take_choices(c, s)
         if self.record is not None:
             return f"Noted: {new}" if new else None
         rate = 1 / WATCH_TIME * max(0.3, min(1.0, (reach - d) / (reach - close)))
@@ -217,7 +233,8 @@ class Fieldwork:
             return None
         tile = (int(c.x[s]), int(c.y[s]))
         rec = AnimalRecord("watch", k.key, date, world.terrain.biome_name(*tile), tile, season_of(world),
-                           c.looks(s), list(self.seen), self.look, self.guess, t.id, time=time_of(world))
+                           c.looks(s), list(self.seen), self.look, self.guess, t.id, time=time_of(world),
+                           choices=list(self.choices), hunters=self._hunters(c, s))
         full = journal.note(rec)
         if full:
             self.stop()
@@ -225,6 +242,30 @@ class Fieldwork:
         self.record = rec
         return (f"Your notes on the {c.looks(s)} go in your notebook ({len(journal.notebook)}): "
                 "keep watching to see what else it does")
+
+    def _take_choices(self, c, s):
+        """The choices it made since the last frame, into your notes (with your guess of how
+        hungry it is, from how it looks: a little off)."""
+        log = c.observed.pop(s, None)
+        if not log:
+            return
+        rng = c.rng
+        got = []
+        for x, choice, _ in log:
+            x = x.copy()
+            x[[0, 4]] = np.clip(x[[0, 4]] + rng.normal(0, LOOKS_OFF, 2), 0, 1)
+            got.append((x, choice))
+        self.choices += got
+        if self.record is not None:
+            self.record.choices = (self.record.choices or []) + got
+
+    def _hunters(self, c, s):
+        fear = getattr(c, "_fear", None)
+        if fear is None:
+            return 0.0
+        cy = min(fear.shape[1] - 1, max(0, int(c.y[s]) // CELL))
+        cx = min(fear.shape[2] - 1, max(0, int(c.x[s]) // CELL))
+        return float(fear[int(c.kind[s]), cy, cx])
 
     # --- calls ---
 

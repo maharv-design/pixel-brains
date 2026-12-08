@@ -5,7 +5,8 @@
   Animals         every kind of animal, named from your notebook (ui/animal_page.py).
   Field guide     the classifier you've trained from your samples (ui/guide_page.py).
   Lakes & Rivers  the waters you've tested, with every reading.
-  Brains          the brain inspector: plant brains read at the lab (ui/brain_page.py).
+  Brains          the brain inspector: plant brains read at the lab (ui/brain_page.py), and
+                  with G, animal brains worked out from what you watched (ui/animal_brain_page.py).
   Underground     the fungus network under the trees: clues, root samples, a map (ui/network_page.py).
   Web of plants   every species and variety as a graph (ui/evo_graph.py).
   Populations     how many of each kind of plant, year by year (ui/graph.py).
@@ -22,6 +23,7 @@ from ui.animal_page import AnimalPage
 from sim.waters import verdict, words
 from ui.brain_page import BrainPage
 from ui.evo_graph import EvolutionGraph
+from ui.animal_brain_page import AnimalBrainPage
 from ui.guide_page import GuidePage
 from ui.inspector import SPECIAL_HOST_WORDS
 from ui.network_page import NetworkPage
@@ -113,7 +115,9 @@ class JournalView:
         self._tabs = []              # (screen rect, section key) of the bookmarks
         self.web = EvolutionGraph()
         self.populations = PopulationGraph()
-        self.brains = BrainPage(self.font, self.small, self.head, self.title)
+        self.plant_brains = BrainPage(self.font, self.small, self.head, self.title)
+        self.animal_brains = AnimalBrainPage(self.font, self.small, self.head, self.title)
+        self.brains = self.plant_brains          # the one showing on the Brains page (G switches)
         self.underground = NetworkPage(self.font, self.small, self.head, self.title)
         self.guide = GuidePage(self.font, self.small, self.head, self.title)
         self.animals = AnimalPage(self.font, self.small, self.head, self.title)
@@ -141,6 +145,10 @@ class JournalView:
         n = len(world.species_list)
         self.selected = (self.selected + step) % n
         return True
+
+    def switch_brains(self):
+        """G on the Brains page: plants or animals."""
+        self.brains = self.animal_brains if self.brains is self.plant_brains else self.plant_brains
 
     def turn_to(self, mode):
         """Open to a page. True if that's a different page from the one showing."""
@@ -281,7 +289,7 @@ class JournalView:
         self._text(screen, bag if self.font.size(bag)[0] < W - 300 else bag[:100] + "...", (x0 + 14, y0 + H - 27), DIM)
         hint = ("drag to move   wheel zoom   click a node   Tab pages   J close" if self.mode == "web" else
                 "Tab pages   J close" if self.mode == "populations" else
-                "W/S move   A/D situation   drag sliders   Tab pages   J close" if self.mode == "brains" else
+                "W/S move   A/D situation   drag sliders   G plants/animals   Tab pages   J close" if self.mode == "brains" else
                 "W/S move   Tab pages   J close")
         self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 25), FAINT, self.small)
 

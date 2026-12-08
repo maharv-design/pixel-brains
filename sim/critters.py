@@ -115,6 +115,7 @@ RANGE = 2                      # patches each way an animal forages over in a da
 ARRIVE = 0.02                  # newcomers a day, as a share of the room there is for more
 ROOM = 0.6                     # newcomers come while there are fewer than this share of what the land feeds
 
+OBSERVE_GAP = 0.5              # seconds: the choices of an animal you watch are noted at most this often
 HISTORY_EVERY = 4              # days between counts of every kind kept in Critters.history
 HISTORY_KEPT = 900             # ...this many (about 30 years)
 LIVE_RANGE = 28                # tiles from you: animals this close act moment to moment
@@ -336,6 +337,8 @@ class Critters:
         self.perch_spot = None     # set by the renderer: (plant, seed) -> (dx, alt) art pixels
         self.clock = 0.0           # live seconds
         self.signs = {}            # (x, y) -> signs.Sign: tracks, droppings, feathers... (sim/signs.py)
+        self.observe = set()       # slots you're watching (sim/fieldwork.py)...
+        self.observed = {}         # ...and their choices: slot -> [(senses, choice, time)]
         self.history = []          # [(day, [how many of each kind])], every HISTORY_EVERY days: the truth,
                                    # to set beside your own counts (sim/fieldwork.py)
         self._next_sign = 1
@@ -371,6 +374,7 @@ class Critters:
             self.signs, self._next_sign = {}, 1
         if "history" not in state:
             self.history = []
+        self.observe, self.observed = set(), {}
 
     def _kind_tables(self):
         k = self.kinds
@@ -1303,10 +1307,21 @@ class Critters:
                 choice = int(order[0] if self.rng.random() < 0.85 or shares[j][order[1]] < 0.15 else order[1])
                 if off[idx[j]]:
                     choice = B.REST if choice != B.FLEE else choice
+                elif int(s) in self.observe:                 # you're watching it: note what it chose
+                    self._note_choice(int(s), senses[idx[j]], choice, now)
                 self._start(int(s), choice, player, senses[idx[j]], now)
         for s in act:
             self._move(int(s), dt, gdt, now)
         self._live_tracks(act)
+
+    def _note_choice(self, s, senses, choice, now):
+        """A choice made by an animal you're watching, and what it sensed (sim/fieldwork.py: the lab
+        fits a brain to these). At most one every OBSERVE_GAP seconds: a scared animal rethinks
+        every moment, and those are all the same choice."""
+        log = self.observed.setdefault(s, [])
+        if log and now - log[-1][2] < OBSERVE_GAP:
+            return
+        log.append((np.array(senses, np.float32), int(choice), now))
 
     def _live_tracks(self, act):
         """Mammals walking near you on snow or mud leave a line of prints as they go."""

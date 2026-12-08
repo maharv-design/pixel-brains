@@ -116,3 +116,71 @@ def wild(n, rng):
 
 def mutate(w, rng):
     return np.clip(w + rng.normal(0.0, STEP, w.shape), -LIMIT, LIMIT).astype(np.float32)
+
+
+# --- reading a brain from what you watched it do (PLAN.md 19f) ---
+#
+# An animal can't be sampled like a plant, so its brain is worked out from its choices: every
+# time an animal you're watching picks what to do next, your notes say what it chose and how
+# things were (how hungry it looked, how close you were, dark or light, an alarm call...).
+# The lab starts from its species' instinct and nudges the weights until the brain would have
+# made those choices (gradient descent on how surprised it is by each choice, the same as
+# training the instinct). A pull back toward the instinct keeps a handful of choices from
+# being read too much into; with more watching the choices win out, and the fitted brain
+# comes closer to the real one.
+
+PULL = 60.0                             # how hard the instinct holds: the more, the more choices it takes to move away
+
+
+def fit(xs, ys, prior=None, steps=400, rate=0.03):
+    """A brain fitted to choices ys (n,) made in situations xs (n, NI). Returns the weights."""
+    prior = instinct() if prior is None else prior
+    xs = np.asarray(xs, np.float64)
+    ys = np.asarray(ys, np.int64)
+    n = len(ys)
+    w = prior.astype(np.float64).copy()
+    if not n:
+        return w.astype(np.float32)
+    onehot = np.eye(NO)[ys]
+    pull = PULL / (n * P) * 40           # (per weight: the instinct matters less as choices pile up)
+    m, v = np.zeros_like(w), np.zeros_like(w)
+    a = NI * NH
+    for t in range(1, steps + 1):
+        w1 = w[:a].reshape(NI, NH)
+        b1 = w[a:a + NH]
+        w2 = w[a + NH:a + NH + NH * NO].reshape(NH, NO)
+        b2 = w[a + NH + NH * NO:]
+        h = np.tanh(xs @ w1 + b1)
+        p = _softmax(h @ w2 + b2)
+        d_out = (p - onehot) / n
+        d_h = (d_out @ w2.T) * (1 - h ** 2)
+        g = np.concatenate([(xs.T @ d_h).ravel(), d_h.sum(0), (h.T @ d_out).ravel(), d_out.sum(0)])
+        g += 2 * pull * (w - prior)
+        m = 0.9 * m + 0.1 * g
+        v = 0.999 * v + 0.001 * g * g
+        w -= rate * (m / (1 - 0.9 ** t)) / (np.sqrt(v / (1 - 0.999 ** t)) + 1e-8)
+    return np.clip(w, -LIMIT, LIMIT).astype(np.float32)
+
+
+def agrees(w, xs, ys):
+    """How often brain w's first choice is what the animal really did (0..1)."""
+    if not len(ys):
+        return 0.0
+    shares = think(np.tile(w, (len(ys), 1)), np.asarray(xs, np.float32))
+    return float((shares.argmax(1) == np.asarray(ys)).mean())
+
+
+def probe(n=2000, seed=7):
+    """A spread of everyday situations, to compare two brains on."""
+    rng = np.random.default_rng(seed)
+    x = rng.random((n, NI))
+    x[:, 1] *= rng.random(n) < 0.4
+    x[:, 7] *= rng.random(n) < 0.3
+    x[:, 2] = rng.random(n) < 0.35
+    return x.astype(np.float32)
+
+
+def distance(a, b, xs=None):
+    """How differently two brains choose: the average gap in their activity shares (0..1)."""
+    xs = probe() if xs is None else xs
+    return float(np.abs(think(np.tile(a, (len(xs), 1)), xs) - think(np.tile(b, (len(xs), 1)), xs)).sum(1).mean() / 2)

@@ -35,6 +35,8 @@ you've learned carries over.
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from sim.guide import ANIMAL_FEATURES, ANIMAL_GROUPS, UNSURE, Guide
 
 CAPACITY = 8                 # samples the backpack holds
@@ -47,6 +49,8 @@ LAB_REACH = 2.5              # tiles from the lab door to study samples
 HOURS_PER_SAMPLE = 1         # time at the microscope
 NOTEBOOK = 20                # records the field notebook holds
 NAME_AFTER = 2               # records of one kind of animal before the lab can name it
+CHOICES_KEPT = 600           # choices kept per animal brain reading (the newest)
+CHECK_AFTER = 12             # choices before the lab judges a fitted brain on choices held back
 SIGHTINGS_KEPT = 300         # places you've found each animal (for its page's map)
 
 CATEGORIES = ["Trees", "Shrubs", "Cacti & succulents", "Grasses & sedges", "Wildflowers & ferns",
@@ -171,6 +175,40 @@ class WaterPage:
 
 
 @dataclass
+class AnimalBrain:
+    """One animal's brain, worked out at the lab from the choices you watched it make
+    (sim/critter_brain.py fit). Watch the same animal again and the reading grows."""
+    key: str
+    critter_id: int
+    seed: int                 # which world
+    date: str                 # first watched
+    biome: str
+    tile: tuple
+    hunters: float            # hunters ranging where it lives, when you watched it
+    xs: list = field(default_factory=list)    # what it sensed at each choice
+    ys: list = field(default_factory=list)    # what it chose (critter_brain OUTPUTS)
+    weights: object = None    # the fitted brain
+    agree: float = 0.0        # how often the fitted brain guesses its next choice
+    base_agree: float = 0.0   # ...and how often its species' instinct alone does
+    updated: str = ""
+    what: str = ""            # how it looked ("gray-brown bird with an orange breast")
+
+    def refit(self, date):
+        from sim import critter_brain as CB
+        xs, ys = np.array(self.xs, np.float32), np.array(self.ys, np.int64)
+        self.weights = CB.fit(xs, ys)
+        if len(ys) >= CHECK_AFTER:                 # (judged on choices it wasn't fitted to)
+            cut = len(ys) * 3 // 4
+            part = CB.fit(xs[:cut], ys[:cut])
+            self.agree = CB.agrees(part, xs[cut:], ys[cut:])
+            self.base_agree = CB.agrees(CB.instinct(), xs[cut:], ys[cut:])
+        else:
+            self.agree = CB.agrees(self.weights, xs, ys)
+            self.base_agree = CB.agrees(CB.instinct(), xs, ys)
+        self.updated = date
+
+
+@dataclass
 class Count:
     """One count walked along a route (sim/fieldwork.py): every animal seen or heard on the way.
     `seen` and `heard` are kind key -> how many (the truth: the page shows only the names you
@@ -213,6 +251,8 @@ class AnimalRecord:
     sign: str = None         # a sign's type (sim/signs.py)
     ate: list = None         # a sign: what it ate (foods, or the animal kinds it caught)
     time: str = ""           # "day", "dusk" or "night"
+    choices: list = None     # watched: [(what it sensed, what it chose)] for the lab to fit its brain
+    hunters: float = 0.0     # watched: how many hunters of it range where it lives (the lab knows)
 
     def about(self):
         """What this record is of, before the lab names it: "the gray-brown bird with an orange
@@ -278,6 +318,8 @@ class Journal:
         self.animal_check = None     # the animal guide's marks on the last trip
         self.animal_confirmed = set()  # (world seed, animal id): animals the lab has named for certain
         self.just_named = []         # names given on the last trip to the lab
+        self.animal_brains = []      # AnimalBrain: animals whose brains the lab has worked out
+        self.brains_read = 0         # ...how many on the last trip to the lab
         self.binoculars = False      # lent by the lab once it has named an animal (sim/fieldwork.py)
         self.counts = []             # Count: your counts along routes, oldest first
         self.routes = []             # where each route starts (tile)
@@ -385,12 +427,33 @@ class Journal:
                 named.append(k.name)
         if marked:
             self.animal_check = (right, marked, misses)
+        self.brains_read = self._read_brains(date, seed)
         hours = (len(self.notebook) + 1) // 2
         self.notebook.clear()
         self.animal_guide.fit()
         still = [(self.pending[key][-1].about(), len(self.pending[key])) for key in dict.fromkeys(touched)
                  if key in self.pending]
         return named, still, behaviors, hours
+
+    def _read_brains(self, date, seed):
+        """Fit a brain to every watched animal's choices (the same animal again: added to its
+        reading). Returns how many brains were read or updated."""
+        done = {}
+        for r in self.notebook:
+            if r.how != "watch" or not r.choices:
+                continue
+            b = next((b for b in self.animal_brains if b.seed == seed and b.critter_id == r.critter_id), None)
+            if b is None:
+                b = AnimalBrain(r.key, r.critter_id, seed, r.date, r.biome, r.tile, r.hunters, what=r.what)
+                self.animal_brains.append(b)
+            b.xs += [np.asarray(x, np.float32) for x, _ in r.choices]
+            b.ys += [int(y) for _, y in r.choices]
+            del b.xs[:-CHOICES_KEPT], b.ys[:-CHOICES_KEPT]
+            b.hunters = max(b.hunters, r.hunters)
+            done[id(b)] = b
+        for b in done.values():
+            b.refit(date)
+        return len(done)
 
     def knows_variety(self, vkey):
         e = self.entries.get(vkey[0])

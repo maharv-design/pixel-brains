@@ -168,6 +168,10 @@ def study_at_lab(world, journal):
             found.append(f"{left} more record{'s' if left != 1 else ''} of {what} and the lab can name it")
         if new_b:
             found.append(f"{new_b} new behavior{'s' if new_b != 1 else ''} on the animal pages")
+        if journal.brains_read:
+            n = journal.brains_read
+            found.append(f"worked out {'a brain' if n == 1 else f'{n} brains'} from the choices you watched "
+                         "(journal, Brains: G for animals)")
         if journal.animal_check is not check_before:
             right, marked, misses = journal.animal_check
             mark = f"your animal guide had {right} of {marked} right"
@@ -251,6 +255,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         world.events.emit("page")
                 elif event.key == pygame.K_g and book.mode == "guide":
                     book.guide.switch()
+                    world.events.emit("page")
+                elif event.key == pygame.K_g and book.mode == "brains":
+                    book.switch_brains()
                     world.events.emit("page")
                 elif event.key == pygame.K_TAB:
                     if book.turn(-1 if shift else 1):

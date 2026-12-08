@@ -1086,13 +1086,45 @@ where creatures go about their own lives and deal with each other whether you wa
       - A "landscape of fear" that moves where prey lives, not only how it spends its day
         (plants would recover where hunters roam).
       - Wolves.
-      - Tracks, scat and kills to find, for animals you rarely see (the cougar).
+      - ✅ Tracks, scat and kills to find, for animals you rarely see (the cougar): done with
+        the signs in 19b.
       - Small birds mobbing an owl or hawk.
     - A "landscape of fear": plant eaters avoid open ground where they're hunted, so plants
       recover there (trophic cascades: real, but how strong they are is debated, as with the
       Yellowstone wolves).
-19f. **Reading animal brains:** the Brains page for animals. Compare a jay from a hawk-rich
-    valley with one from a quiet one.
+19f. **Reading animal brains** ✅ (Dec 2026): the Brains page for animals (G on the Brains
+    page). Built: `fit` in `sim/critter_brain.py`, `AnimalBrain` in `sim/journal.py`,
+    `ui/animal_brain_page.py`.
+    - *Watching notes choices:* while you watch an animal (Q), every choice it makes (feed,
+      rest, flee, join others) goes in your notes with how things were: how hungry it looked
+      (a guess, a little off), how close you were, dark or light, cold, food and cover about,
+      company and alarm calls. At most one every half second (a scared animal rethinks every
+      moment). The watch bar shows how many you've noted. Asleep, an animal makes no choices.
+    - *The lab fits a brain:* it starts from the species' instinct and nudges the weights by
+      gradient descent until the brain would have made those choices, with a pull back toward
+      the instinct (`PULL`) that weakens as the choices pile up. Watching the same animal again
+      adds to its reading (up to 600 choices).
+    - *How close it gets* (tested on ten minutes of watching every animal near you):
+      | Choices | Gap to the real brain, in the situations it met |
+      |---|---|
+      | instinct only | 0.24-0.27 |
+      | 15-20 | 0.16-0.21 |
+      | 30-40 | 0.15-0.20 |
+      | 60-120 | about 0.17 |
+      With its notes in full it guesses held-back choices about as well as the real brain
+      does (86-92%, where the instinct gets 68-85%: the animals choose at random now and
+      then, so no brain gets them all). With few choices it's sometimes further off than the
+      instinct (10-25% of readings), so the page says when to watch longer.
+    - *The page:* the network as on the plant page, sliders for the eight senses with ready
+      situations (you close by, an alarm call, quiet feeding, full at nightfall, a winter
+      morning, and where you watched it), its choices beside the instinct's, how many held-back
+      choices it guessed, how it differs from the instinct in words, where it stands among
+      others of its kind you've read (the jumpiest, the boldest), and how many hunters range
+      where it lives. Unnamed animals show as ? ? ? with how they looked.
+    - Later:
+      - A species page that pools all your readings of one kind, region by region (a
+        hierarchical fit: each animal's prior is the average of its kind, not the instinct).
+      - Notes on what it ate and when, and how close it let you come, as their own readings.
 19g. **Fictional creatures** (later, Dec 2026, with the fictional plants): a few very rare
     made-up animals to reward exploring, kept clearly separate from the real ones.
 
