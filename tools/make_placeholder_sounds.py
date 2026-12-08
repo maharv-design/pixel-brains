@@ -289,6 +289,19 @@ def scurry(rng):
     return x
 
 
+def snort(rng):
+    """A deer's alarm snort: a sharp blast of air through the nose."""
+    return burst(0.32, 250, 2600, 0.01, 0.2, rng)
+
+
+def hooves(rng, n=6, gap=0.17):
+    """Hooves thudding away: low, soft thumps."""
+    x = np.zeros(n_of(n * gap + 0.25))
+    for k in range(n):
+        place(x, burst(0.07, 60, 420, 0.003, 0.05, rng) * (1 - 0.6 * k / n), n_of(k * gap + rng.uniform(0, 0.03)))
+    return x
+
+
 def birds(rng, s=14.0):
     x = np.zeros(n_of(s))
     for _ in range(18):
@@ -361,6 +374,7 @@ def all_sounds(rng):
         "jay_alarm.wav": lambda: jay_harsh(rng), "jay_call.wav": lambda: jay_harsh(rng, 2, 0.22),
         "squirrel_chatter.wav": lambda: squirrel_chatter(rng), "squirrel_rattle.wav": lambda: squirrel_chatter(rng, 12, 0.05),
         "scurry_1.wav": lambda: scurry(rng), "scurry_2.wav": lambda: scurry(rng),
+        "deer_snort.wav": lambda: snort(rng), "hooves_1.wav": lambda: hooves(rng), "hooves_2.wav": lambda: hooves(rng),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
              "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}

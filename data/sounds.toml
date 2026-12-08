@@ -143,6 +143,28 @@ volume = 0.35
 cooldown = 3.0
 limit = 1
 
+[events."mammal_alarm:muledeer"]
+files = ["deer_snort.wav"]
+volume = 0.5
+cooldown = 1.5
+limit = 1
+
+[events."mammal_alarm:whitetail"]
+files = ["deer_snort.wav"]
+volume = 0.5
+cooldown = 1.5
+limit = 1
+
+[events."mammal_flee:muledeer"]
+files = ["hooves_1.wav", "hooves_2.wav"]
+volume = 0.45
+cooldown = 0.5
+
+[events."mammal_flee:whitetail"]
+files = ["hooves_1.wav", "hooves_2.wav"]
+volume = 0.45
+cooldown = 0.5
+
 [events.mammal_alarm]
 files = ["squirrel_chatter.wav"]
 volume = 0.5

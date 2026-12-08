@@ -9,14 +9,19 @@ or biome that doesn't exist) stops the game with a message saying where.
 | `name` | `"American Robin"` | its common name |
 | `looks` | `"gray-brown bird with an orange breast"` | what you see before you can name it |
 | `group` | `"bird"` | `bird` or `mammal` |
-| `moves` | `"fly"` | how it gets about: `fly` (birds), or `climb` (runs on the ground and up trunks: squirrels). Default `fly` |
+| `moves` | `"fly"` | how it gets about: `fly` (birds), `climb` (runs on the ground and up trunks: squirrels) or `run` (ground only: rabbits, deer). Default `fly` |
+| `shape` | `"deer"` | its sprite: `bird`, `squirrel`, `rabbit` or `deer` (default from `moves`) |
+| `active` | `"day"` | `day` (rests at night) or `dusk` (feeds at dawn, dusk and night, lies up at midday) |
+| `winter_colors` | `{ back = [236, 236, 230] }` | a winter coat: any colors that change (snowshoe hare: white) |
+| `bounds` | `3.5` | art pixels: how high it springs as it runs off (mule deer stot) |
+| `litters` | `3` | litters (or broods) a year |
 | `colors` | `{ back = [104, 94, 84], ... }` | the sprite's colors. Birds: `back`, `belly`, `head`, `wing`, `beak`. Mammals: `back`, `belly`, `tail` |
 | `size` | `5` | body length in art pixels |
 | `crest` | `false` | a crest on its head (jays) |
-| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones`, `fungi` (mushrooms, in autumn) |
-| `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns) |
+| `diet` | `{ bugs = 1.0, berries = 0.9 }` | foods it eats and how much it likes each: `bugs`, `berries`, `seeds`, `nuts`, `cones`, `fungi` (mushrooms, in autumn), `grass` (grasses and flowers), `browse` (twigs of shrubs and young trees: browsing kills some saplings) |
+| `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns), `graze` or `browse` (plant eaters) |
 | `habitat` | `["Meadow", "Conifer forest"]` | biomes it lives in (it also needs trees to roost in) |
-| `roost` | `"tree"` | where it sleeps: `tree` (any) or `conifer` |
+| `roost` | `"tree"` | where it sleeps: `tree` (any), `conifer`, or `cover` (on the ground under bushes and trees) |
 | `flight` | `4.0` | tiles: closer than this and it flies off (about half that if you stand still) |
 | `fly_speed`, `hop_speed` | `7.0`, `1.4` | tiles a second: flying (fliers only), pottering about |
 | `run_speed` | `5.0` | tiles a second, running (climbers only) |

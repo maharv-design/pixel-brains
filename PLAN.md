@@ -945,9 +945,37 @@ where creatures go about their own lives and deal with each other whether you wa
       - More squirrels to add as tables in the same file: Douglas squirrel on the coast,
         gray squirrels in the oaks, flying squirrels at night, chipmunks and ground squirrels
         (these need a burrowing way of moving).
-    - Rabbits: they graze meadows and hide in shrubs.
-    - Deer: they browse saplings, which shapes where forest can grow back, and they wear
-      their own game trails.
+    - Rabbits: they graze meadows and hide in shrubs. ✅ Added (Dec 2026): the **Eastern
+      Cottontail** (dry scrub, prairie, meadow) and the **Snowshoe Hare** (conifer forest,
+      turns white in winter).
+      - New way of moving: `run`. Ground animals stay close to cover, rest in it, and are
+        most active at dawn and dusk (`active = "dusk"`).
+      - When you come close a rabbit freezes first, then bolts to the nearest cover away
+        from you.
+      - New food: grass (grasses, sedges, low flowers), greenest in spring.
+      - Litters: two a year for cottontails, one for hares.
+    - Deer: they browse saplings, which shapes where forest can grow back. ✅ Added (Dec
+      2026): **Mule Deer** (stotting bounds, dry and open land) and **White-tailed Deer**
+      (gray-brown in winter, forest edges).
+      - New food: browse (shrubs and young trees). Heavy browsing kills some saplings, fewer
+        of them conifers, so deer slow regrowth where they gather.
+      - They herd, graze in the open, and run 14-22 tiles when startled, with a snort and
+        hoofbeats.
+    - 10-year count with all the animals (Dec 2026):
+      | | Year 10 | No animals |
+      |---|---|---|
+      | Cottontails | ~370, leveling off | |
+      | Snowshoe hares | ~40 (only the conifer forest suits them) | |
+      | Mule deer | ~65 | |
+      | White-tailed deer | ~85 | |
+      | Conifers | 2,625 (−7%) | 2,827 |
+      | Broadleaf | 5,704 (−1%) | 5,753 |
+      | Shrubs | 11,279 (+8%) | 10,479 |
+      | Cost (ms a sim day) | 22.7 | 15.7 |
+    - Still to do:
+      - Deer sprites look a bit small next to the player: scale them up.
+      - Deer wearing their own game trails.
+      - Elk, moose and the rest (4c).
 19e. **Predators:**
     - Fox, coyote, hawk and owl, with a rare cougar or wolf.
     - They keep plant eaters in check, so population cycles emerge on their own (the
@@ -990,6 +1018,10 @@ the brain page layout (16) first on the list.
 - Game text (low priority): read through all the text in the game and simplify the language
   so it all sounds the way it should. That covers the inspector, HUD messages, journal pages
   and field notes, species `notes` and the loading screens.
+- "New" marks in the journal: after studying samples at the lab it's hard to see what you
+  just learned. Put a small "new" tag next to each species (and variety) identified since you
+  last opened its page, in the Plants list and its category heading. The tag clears once you
+  look at that species' page. The lab could also list what each study turned up.
 - Sound bugs (noticed Dec 2026, low priority):
   - Making a new world (N) keeps playing the old world's sounds over the loading screen.
     Stop or fade every channel before building the new world.
@@ -1027,8 +1059,8 @@ A big push of new real species, plants and animals, so every walk turns up somet
   animals (a few kinds always, the rest by chance and by what the map offers). Filling the
   whole journal then takes several worlds, which gives a reason to start new ones (N keeps
   the journal). The journal could show "not found in this world" so you know when to move on.
-- *Ground animals* (adds to 19d-19e): white-tailed and mule deer, elk and moose (the larger
-  deer), red fox, black bear and grizzly, bobcat and Canada lynx.
+- *Ground animals* (adds to 19d-19e): elk and moose (the larger deer; white-tailed and mule
+  deer are in, 19d), red fox, black bear and grizzly, bobcat and Canada lynx.
   - Deer and elk browse saplings and shape where forest grows back.
   - Bears eat berries (huckleberries above all), fish and carrion, and dig for roots.
   - Foxes, bobcats and lynx hunt the small animals: lynx and snowshoe hare cycle together.

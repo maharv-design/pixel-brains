@@ -57,7 +57,8 @@ from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
 from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
-from sim.critters import CLIMB, FLY, RUN
+from sim.critters import CLIMB, FLY, GRAZE, RUN
+from sim import critter_brain as CB
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
 from render.sprites import PLAYER_ANCHOR, PlayerSprites
@@ -1151,6 +1152,8 @@ class Renderer:
         view = pygame.Rect(cam.left - 20, cam.top - 40, W / z + 40, H / z + 80)
         self.critter_hits = []
         t = self.world.terrain
+        phase = self.world.climate.phase(self.world.time)
+        winter = phase >= 0.72 or phase < 0.06                # (winter coats)
         for s in c.living():
             x, y = float(c.x[s]), float(c.y[s])
             mx, my = self.iso.world_to_pixel(x, y, t.ground_height(x, y))
@@ -1158,7 +1161,15 @@ class Renderer:
                 continue
             kind = c.kinds[c.kind[s]]
             mode = int(c.mode[s])
-            if kind.moves == "climb":                 # a squirrel: sitting, bounding, or up a trunk
+            if kind.moves == "run":                   # a rabbit or deer: standing, grazing, running, lying up
+                pose = int(c.pose[s])
+                if pose == RUN:
+                    frame = "run_a" if math.sin(now * (14 if kind.shape == "rabbit" else 9) + s) > 0 else "run_b"
+                elif pose == GRAZE:
+                    frame = "graze"
+                else:
+                    frame = "lie" if int(c.act[s]) == CB.REST and int(c.mode[s]) != FLY else "sit"
+            elif kind.moves == "climb":               # a squirrel: sitting, bounding, or up a trunk
                 pose = int(c.pose[s])
                 frame = ("climb" if pose == CLIMB else
                          ("run_a" if math.sin(now * 16 + s) > 0 else "run_b") if pose == RUN else "sit")
@@ -1168,7 +1179,7 @@ class Renderer:
                 self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
             else:
                 frame = "sit"
-            img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]))
+            img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]), winter)
             px, py = mx + float(c.ox[s]), my - float(c.alt[s])
             sx, sy = (px - left) * z, (py - top) * z
             self.blit_at_anchor(img, anchor, sx, sy, z)

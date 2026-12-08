@@ -8,7 +8,8 @@ Two levels of detail:
   * Live (near you, at the live speed): each animal acts moment to moment. Every second or
     so its brain picks an activity (forage, rest, flee, flock) from what it senses, and it
     does it the way its kind moves (`moves`): a bird flies, hops, perches and pecks; a
-    squirrel scampers, bounds along the ground and runs up a trunk. It notices you (its flight distance: stand still
+    squirrel scampers, bounds along the ground and runs up a trunk; a rabbit or a deer walks
+    and grazes, lies up in cover, and bolts (a rabbit for the nearest bush, a deer far off). It notices you (its flight distance: stand still
     and it lets you closer), and an alarm call makes every animal in earshot that heeds it dive
     for cover, whatever its kind.
   * Daily (everywhere else, and at the faster speeds): the same animals, one step a day. The
@@ -19,12 +20,15 @@ They're tied into the plants:
   * Food comes off the plants, patch by patch (4 x 4 tiles): bugs from grass and flowers in the
     warm months (more after rain: worms), berries from berry bushes in late summer and autumn,
     seeds from grasses and flowers, acorns from oaks, cones from conifers, mushrooms in
-    autumn. Animals eat it down;
+    autumn; and for the plant eaters, grass (grasses and flowers, green from spring to
+    autumn) and browse (the twigs and leaves of shrubs and young trees). Animals eat it down;
     it grows back as the plants make more.
   * Seeds ride along: a bird that eats berries drops the seeds later wherever it perches, so
     berry bushes come up under trees. Jays bury acorns and pine seeds in autumn, scattered
     about, and dig most of them up in winter; the forgotten ones sprout in spring. Red
     squirrels pile cones in one big cache by home (a midden) and forget few.
+  * Browsing costs the plants: where deer and hares eat the twigs hard, young trees die, so
+    many deer slow the forest growing back.
 
 Newcomers fly in from beyond the map when the land could feed more of a kind than live there
 (the "rescue effect": a kind that dies out here comes back from outside), with wild brains, so
@@ -46,15 +50,18 @@ from sim.terrain import BIOME_NAMES
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "critters")
 CELL = 4                       # tiles per food patch (a side)
-FOODS = ("bugs", "berries", "seeds", "nuts", "cones", "fungi")
-BUGS, BERRIES, SEEDS, NUTS, CONES, FUNGI = range(len(FOODS))
-FEEDS = ("ground", "bush", "tree")
+FOODS = ("bugs", "berries", "seeds", "nuts", "cones", "fungi", "grass", "browse")
+BUGS, BERRIES, SEEDS, NUTS, CONES, FUNGI, GRASS, BROWSE = range(len(FOODS))
+FEEDS = ("ground", "bush", "tree", "graze", "browse")
+ROOSTS = ("tree", "conifer", "cover")    # cover: under a bush or in a thicket (ground animals)
+ACTIVE = ("day", "dusk")       # day: rests at night; dusk: feeds dawn, dusk and night, lies up at midday
 FLOCKS = ("never", "winter", "always")
 GROUPS = {"bird": ("back", "belly", "head", "wing", "beak"), "mammal": ("back", "belly", "tail")}   # (their colors)
-MOVES = ("fly", "climb")       # fly: birds; climb: runs on the ground and up trees (squirrels)
+MOVES = ("fly", "climb", "run")   # fly: birds; climb: on the ground and up trees (squirrels); run: ground only
 GROUND, PERCH, FLY = range(3)  # where an animal is: on the ground, up in a plant, on the move (flying;
                                # for a climber, running and climbing)
-SIT, RUN, CLIMB = range(3)     # (a climber's pose, for drawing)
+SIT, RUN, CLIMB, GRAZE = range(4)   # (the pose of an animal that doesn't fly, for drawing)
+SHAPES = ("bird", "squirrel", "rabbit", "deer")   # which sprite it's drawn with
 CLIMB_SPEED = 14.0             # art pixels a second up or down a trunk
 CANOPY = 4.0                   # tiles: tree to tree closer than this, a climber goes through the crowns
 
@@ -66,9 +73,12 @@ COLD_COST = 0.15               # ...more in the cold
 REST_SAVE = 0.12               # resting saves this much a day (at full rest)
 FLEE_COST = 0.25               # flying off from things all day costs this
 # Food: what each plant makes in a day, at its best season (meals), and how long it keeps.
-MAKES = {BUGS: 0.035, BERRIES: 0.5, SEEDS: 0.02, NUTS: 1.6, CONES: 0.25, FUNGI: 0.4}
-KEEPS = {BUGS: 0.5, BERRIES: 0.97, SEEDS: 0.985, NUTS: 0.98, CONES: 0.985, FUNGI: 0.85}
-ON_GROUND = np.array([1, 0.3, 1, 1, 0.5, 1], np.float32)   # how much of each food is down on the ground
+MAKES = {BUGS: 0.035, BERRIES: 0.5, SEEDS: 0.02, NUTS: 1.6, CONES: 0.25, FUNGI: 0.4, GRASS: 0.02, BROWSE: 0.15}
+KEEPS = {BUGS: 0.5, BERRIES: 0.97, SEEDS: 0.985, NUTS: 0.98, CONES: 0.985, FUNGI: 0.85, GRASS: 0.9, BROWSE: 0.95}
+ON_GROUND = np.array([1, 0.3, 1, 1, 0.5, 1, 1, 1], np.float32)   # how much of each food is down on the ground
+GRASS_FORMS = ("grass", "sedge", "flower", "cushion")
+BROWSE_KILL = 0.005            # a day: chance a young tree dies where its patch's twigs are all eaten
+CONIFER_BROWSE = 0.5           # ...less for young conifers (deer and hares prefer broadleaf twigs)
 STOCK = 12                     # a patch holds at most this many days of making
 BUG_FORMS = ("grass", "sedge", "flower", "fern", "cushion", "emergent")
 
@@ -107,7 +117,7 @@ class Kind:
     diet: dict                 # food -> how much it likes it (0..1)
     feeds: str                 # where it feeds: "ground", "bush" or "tree"
     habitat: tuple             # biome names
-    roost: str                 # where it sleeps: "tree" (any) or "conifer"
+    roost: str                 # where it sleeps: "tree" (any), "conifer" or "cover" (under bushes)
     flight: float              # tiles: flight distance (how close you can get)
     hop_speed: float           # tiles a second, pottering about (hops, scampers)
     alarm: float               # how far its alarm call carries, 0..1
@@ -127,6 +137,11 @@ class Kind:
     stash: int = STASH_MAX     # stored meals it can keep track of
     forgets: float = FORGET    # share of stored food never fetched again (seeds of it sprout)
     cache_spread: float = 6.0  # tiles: how far from where it's foraging it hides food (small: one pile)
+    active: str = "day"        # "day", or "dusk" (feeds at dawn, dusk and night; lies up at midday)
+    litters: int = 1           # broods or litters a year
+    shape: str = None          # its sprite: "bird", "squirrel", "rabbit", "deer" (default from how it moves)
+    winter_colors: dict = None # a different coat in winter (snowshoe hare: white)
+    bounds: float = 0.0        # art pixels: how high it springs as it runs off (mule deer stot)
 
 
 def load(folder=FOLDER):
@@ -160,8 +175,19 @@ def load(folder=FOLDER):
                 bad(f'moves should be one of {", ".join(MOVES)}')
             if (k.moves == "fly") != (k.fly_speed > 0):
                 bad("a flier needs fly_speed (and only fliers have one)")
-            if k.moves == "climb" and k.run_speed <= 0:
-                bad("a climber needs run_speed")
+            if k.moves in ("climb", "run") and k.run_speed <= 0:
+                bad(f"a {k.moves} animal needs run_speed")
+            if k.roost not in ROOSTS:
+                bad(f'roost should be one of {", ".join(ROOSTS)}')
+            if k.active not in ACTIVE:
+                bad(f'active should be one of {", ".join(ACTIVE)}')
+            if k.shape is None:
+                k.shape = {"fly": "bird", "climb": "squirrel", "run": "rabbit"}[k.moves]
+            if k.shape not in SHAPES:
+                bad(f'shape should be one of {", ".join(SHAPES)}')
+            for c in (k.winter_colors or {}):
+                if c not in GROUPS[k.group]:
+                    bad(f'winter_colors: "{c}" is not one of its colors')
             for food in list(k.diet) + list(k.caches):
                 if food not in FOODS:
                     bad(f'"{food}" is not a food: {", ".join(FOODS)}')
@@ -172,6 +198,8 @@ def load(folder=FOLDER):
                 if c not in k.colors:
                     bad(f'colors needs "{c}"')
             k.colors = {c: tuple(v) for c, v in k.colors.items()}
+            if k.winter_colors:
+                k.winter_colors = {**k.colors, **{c: tuple(v) for c, v in k.winter_colors.items()}}
             out[key] = k
     return out
 
@@ -187,6 +215,10 @@ MAMMAL_WORDS = {
     (B.FORAGE, "ground"): "nosing about on the ground for food", (B.FORAGE, "tree"): "feeding up in the branches",
     (B.FORAGE, "bush"): "picking at the berries", B.REST: "sitting still, tail curled over its back",
     B.FLEE: "dashing for a tree", B.FLOCK: "chasing another",
+}
+GROUND_WORDS = {
+    (B.FORAGE, "graze"): "grazing", (B.FORAGE, "browse"): "browsing on twigs and leaves",
+    B.REST: "lying up in cover", B.FLEE: "bolting", B.FLOCK: "moving with the others",
 }
 
 
@@ -216,7 +248,8 @@ class Critter:
 class Critters:
     ARRAYS = ("alive", "kind", "id", "x", "y", "alt", "ox", "mode", "act", "energy", "age", "life", "hx", "hy",
               "perch", "tx", "ty", "talt", "tox", "sx", "sy", "salt", "sox", "prog", "dist", "timer", "hop",
-              "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at", "pose")
+              "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at", "pose",
+              "broods")
 
     def __init__(self, world, capacity=256):
         self.world = world
@@ -267,7 +300,7 @@ class Critters:
                 "act": np.int8, "energy": f, "age": f, "life": f, "hx": f, "hy": f, "perch": i, "tx": f, "ty": f,
                 "talt": f, "tox": f, "sx": f, "sy": f, "salt": f, "sox": f, "prog": f, "dist": f, "timer": f,
                 "hop": f, "facing": np.int8, "gut": np.int16, "gut_parent": i, "gut_at": f, "stash": f,
-                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8}
+                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8, "broods": np.int8}
         for name, dt in spec.items():
             old = getattr(self, name, None)
             new = np.zeros(cap, dt)
@@ -335,6 +368,7 @@ class Critters:
             self._tree_of = np.array([s.form_info.tree for s in sl])
             self._conifer_of = np.array([s.form == "conifer" for s in sl])
             self._bush_of = np.array([s.form == "bush" for s in sl])
+            self._grass_of = np.array([s.form in GRASS_FORMS for s in sl])
         phase = w.climate.phase(w.time)
         season = {
             BUGS: max(0.0, min(1.0, 0.2 + 1.1 * math.sin(2 * math.pi * phase))) * (1 + max(0.0, w.climate.wetness)),
@@ -343,11 +377,18 @@ class Critters:
             NUTS: _bump(phase, 0.45, 0.52, 0.65, 0.72),
             CONES: 0.4 + 0.6 * _bump(phase, 0.4, 0.5, 0.7, 0.8),
             FUNGI: _bump(phase, 0.52, 0.6, 0.78, 0.86),        # mushrooms come up in autumn
+            GRASS: 0.15 + 0.85 * _bump(phase, 0.0, 0.1, 0.55, 0.72),   # green from spring to autumn
+            BROWSE: 0.45 + 0.55 * _bump(phase, 0.04, 0.14, 0.58, 0.7),  # twigs all year, leaves in summer
         }
+        young_tree = self._tree_of[sp] & (st.age[slots] < w.SP_MATURE[sp] * 0.6)   # (within reach of a deer)
         for f in range(len(FOODS)):
             if f == BUGS:
                 sel = self._bugs_of[sp]
                 weight = 0.6 + w.moisture[y[sel], x[sel]]
+            elif f == GRASS:
+                sel, weight = self._grass_of[sp], None
+            elif f == BROWSE:
+                sel, weight = self._bush_of[sp] | young_tree, None
             else:
                 sel = (self._food_of[sp] == f) & mature
                 weight = None
@@ -362,10 +403,19 @@ class Critters:
         self._perch_start = np.searchsorted(self._perch_cells, np.arange(n + 1))
         self._perch_ids = np.array([st.objs[p].id for p in ps], np.int64) if len(ps) else np.zeros(0, np.int64)
         self._trees_per_cell = np.bincount(cell[self._tree_of[sp] & sturdy], minlength=n).reshape(self.h, self.w)
+        self._cover_per_cell = np.bincount(cell[perch], minlength=n).reshape(self.h, self.w)   # bushes and trees
+        self._young_trees = (slots[young_tree], cell[young_tree])
         self._berry = _group(cell[(self._food_of[sp] == BERRIES) & mature], slots[(self._food_of[sp] == BERRIES) & mature], n)
         sel = np.isin(self._food_of[sp], (NUTS, CONES)) & mature
         self._nut = _group(cell[sel], slots[sel], n)
         self._biome_cell = self.world.terrain.biome[::CELL, ::CELL]
+
+    def _home(self, i):
+        """Patches kind i could live in: its biomes, with trees to roost in (or for ground
+        animals, bushes or trees to lie up under)."""
+        k = self.kinds[i]
+        roost = self._cover_per_cell if k.roost == "cover" else self._trees_per_cell
+        return np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (roost > 0)
 
     def perches_near(self, x, y, reach=1, trees_only=False, conifer=False, food=None):
         """Plant slots of perches in the patches around (x, y) (reach patches each way)."""
@@ -397,8 +447,7 @@ class Critters:
         biome = self._biome_cell
         area = w.width * w.height
         for i, k in enumerate(self.kinds):
-            ok = np.isin(biome, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
-            cells = np.flatnonzero(ok)
+            cells = np.flatnonzero(self._home(i))
             if not len(cells):
                 continue
             want = int(k.density / 100 * len(cells) * CELL * CELL)
@@ -414,16 +463,13 @@ class Critters:
     def capacity(self, i):
         """About how many of kind i the land could feed right now (all of the food it likes,
         if nothing else ate it)."""
-        k = self.kinds[i]
-        habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
+        habitat = self._home(i)
         meals = (self.make * self.diet[i][:, None, None]).sum(0)
         return float(meals[habitat].sum()) / NEED
 
     def territories(self, i):
         """About how many nesting pairs of kind i its habitat has room for."""
-        k = self.kinds[i]
-        habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
-        return float(habitat.sum()) * CELL * CELL / k.territory ** 2
+        return float(self._home(i).sum()) * CELL * CELL / self.kinds[i].territory ** 2
 
     def _arrivals(self):
         """Newcomers flying in where there's room (see the module notes)."""
@@ -434,8 +480,7 @@ class Critters:
             n = int(room * ARRIVE + self.rng.random())
             if not n:
                 continue
-            habitat = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._trees_per_cell > 0)
-            score = ((self.food * self.diet[i][:, None, None]).sum(0) * habitat).ravel()
+            score = ((self.food * self.diet[i][:, None, None]).sum(0) * self._home(i)).ravel()
             if score.sum() <= 0:
                 continue
             for c in self.rng.choice(len(score), n, p=score / score.sum()):
@@ -446,6 +491,17 @@ class Critters:
     def _settle(self, s):
         """Put an animal on a perch near its home (how the daily schedule leaves them)."""
         k = self.kinds[self.kind[s]]
+        if k.moves == "run":                       # on the ground, beside a bush or a tree
+            cover = self.perches_near(self.hx[s], self.hy[s], 1)
+            if cover:
+                p = int(cover[int(self.rng.integers(len(cover)))])
+                st = self.world.store
+                self.x[s] = st.x[p] + self.rng.uniform(-0.3, st.size[p] + 0.3)
+                self.y[s] = st.y[p] + st.size[p] + self.rng.uniform(0.05, 0.5)
+            else:
+                self.x[s], self.y[s] = self.hx[s], self.hy[s]
+            self.mode[s], self.perch[s], self.alt[s], self.ox[s], self.pose[s] = GROUND, -1, 0.0, 0.0, SIT
+            return
         trees = self.perches_near(self.hx[s], self.hy[s], 1, trees_only=True, conifer=k.roost == "conifer") \
             or self.perches_near(self.hx[s], self.hy[s], 1, trees_only=True)
         if not trees:
@@ -483,11 +539,13 @@ class Critters:
         live = self.living()
         self.age[live] += 1
         far = live[~self.realized[live]]
+        self._browsed = np.zeros((self.h, self.w), np.float32)
         if len(far):
             shares = B.think(self.brain[far], self._senses(far, daily=True))
             self._feed_daily(far, shares)
             self.energy[far] = np.clip(self.energy[far] - COST - COLD_COST * self._cold(far)
                                        + REST_SAVE * shares[:, B.REST] - FLEE_COST * shares[:, B.FLEE], 0, 1)
+        self._browse_saplings()
         yield
         self._seasons(live, phase, year)
         yield
@@ -527,10 +585,11 @@ class Critters:
         food = (self.food[:, cy, cx].T * self.diet[self.kind[slots]]).sum(1)
         x = np.zeros((len(slots), B.NI), np.float32)
         x[:, 0] = 1 - self.energy[slots]
-        x[:, 2] = 0.0 if daily else self._dark()
+        x[:, 2] = 0.0 if daily else self._off_hours(self.kind[slots])
         x[:, 3] = self._cold(slots)
         x[:, 4] = food / (food + 2.0)
-        x[:, 5] = np.minimum(1.0, self._trees_per_cell[cy, cx] / 4)
+        cover = np.where(self._ground_kind[self.kind[slots]], self._cover_per_cell[cy, cx], self._trees_per_cell[cy, cx])
+        x[:, 5] = np.minimum(1.0, cover / 4)
         cells = cy * self.w + cx
         same = np.bincount(cells * len(self.kinds) + self.kind[slots], minlength=self.h * self.w * len(self.kinds))
         x[:, 6] = np.minimum(1.0, (same[cells * len(self.kinds) + self.kind[slots]] - 1) / 3)
@@ -541,6 +600,24 @@ class Critters:
         tod = w.time % 1.0
         length = w.climate.day_length(w.time)
         return float(tod < 0.5 - length / 2 or tod > 0.5 + length / 2)
+
+    def _midday(self):
+        """The quiet middle of the day, when the dusk feeders lie up (1), else 0."""
+        tod = self.world.time % 1.0
+        return float(0.4 < tod < 0.66)
+
+    @property
+    def _ground_kind(self):
+        return np.array([k.roost == "cover" for k in self.kinds])
+
+    def _off_hours(self, kinds):
+        """Per animal: 1 in the hours it lies low (night for most; midday for dusk feeders)."""
+        dusk = np.array([k.active == "dusk" for k in self.kinds])[kinds]
+        return np.where(dusk, self._midday(), self._dark()).astype(np.float32)
+
+    def off_hours(self, s):
+        k = self.kinds[self.kind[s]]
+        return self._midday() > 0.5 if k.active == "dusk" else self._dark() > 0.5
 
     def _feed_daily(self, slots, shares):
         """Each animal forages its share of the day over its home range (RANGE patches each way
@@ -567,6 +644,8 @@ class Critters:
             frac = np.bincount(cells[sel], g / np.maximum(F, 1e-6), n).reshape(self.h, self.w)
             taken = np.minimum(1.0, _box(frac, RANGE))
             self.food *= 1 - taken[None] * diet
+            if self.diet[i][BROWSE] > 0:
+                self._browsed = np.minimum(1.0, self._browsed + taken * self.diet[i][BROWSE])
             # Berry seeds ride along, to come out somewhere near home.
             berries = g * (usable[cy[sel], cx[sel]] > 0) * self.diet[i][BERRIES]
             share = _box(self.food[BERRIES] * self.diet[i][BERRIES], RANGE)[cy[sel], cx[sel]] / np.maximum(F, 1e-6)
@@ -581,6 +660,19 @@ class Critters:
         got = got + dig
         self.energy[slots] += got * MEAL
         self.got[slots] = np.where(want > 0, got / np.maximum(want, 1e-6), 1.0)
+
+    def _browse_saplings(self):
+        """Young trees in hard-browsed patches die now and then: many deer, less new forest."""
+        slots, cells = self._young_trees
+        if not len(slots) or not self._browsed.any():
+            return
+        w = self.world
+        risk = self._browsed.ravel()[cells] * BROWSE_KILL
+        risk *= np.where(self._conifer_of[w.store.sp[slots]], CONIFER_BROWSE, 1.0)
+        for p in slots[self.rng.random(len(slots)) < risk].tolist():
+            if w.store.alive[p]:
+                w.remove_plant(w.store.objs[p])
+        self.browsed_today = int((risk > 0).sum())
 
     def _drop_seed(self, s, cell):
         """A berry seed eaten in patch `cell` comes out where the bird is (or perches)."""
@@ -644,17 +736,24 @@ class Critters:
                 sel = (self.kind[live] == i) & (self.bred[live] == year)
                 reach[i] = max(0, round(k.territory / CELL) - 1)
                 nesting[i] = _box(np.bincount(cells[sel], minlength=self.h * self.w).reshape(self.h, self.w).astype(np.float32), reach[i])
+            busy = {n[1] for n in self.nests}
             for j, s in enumerate(live):
-                if self.bred[s] == year or self.age[s] < GROWN or self.energy[s] < 0.55:
+                if self.age[s] < GROWN or self.energy[s] < 0.55 or int(s) in busy:
                     continue
                 k = self.kinds[self.kind[s]]
-                cy, cx = divmod(int(cells[j]), self.w)
-                held = nesting[int(self.kind[s])]
-                if held[cy, cx] >= 1:
-                    continue                       # another pair's territory: wait for a gap
-                r = reach[int(self.kind[s])]
-                held[max(0, cy - r):cy + r + 1, max(0, cx - r):cx + r + 1] += 1
+                if self.bred[s] == year:
+                    if self.broods[s] >= k.litters:
+                        continue                   # (another litter this year: rabbits)
+                else:
+                    cy, cx = divmod(int(cells[j]), self.w)
+                    held = nesting[int(self.kind[s])]
+                    if held[cy, cx] >= 1:
+                        continue                   # another pair's territory: wait for a gap
+                    r = reach[int(self.kind[s])]
+                    held[max(0, cy - r):cy + r + 1, max(0, cx - r):cx + r + 1] += 1
+                    self.broods[s] = 0
                 self.bred[s] = year
+                self.broods[s] += 1
                 self.energy[s] -= 0.2
                 young = int(self.rng.integers(max(1, k.clutch - 1), k.clutch + 2))
                 self.nests.append([w.day + k.nest_days, int(s), int(self.id[s]), young])
@@ -676,7 +775,8 @@ class Critters:
         for _ in range(8):
             nx = cx + int(self.rng.integers(-reach, reach + 1))
             ny = cy + int(self.rng.integers(-reach, reach + 1))
-            if not (0 <= nx < self.w and 0 <= ny < self.h) or self._trees_per_cell[ny, nx] == 0:
+            roost = self._cover_per_cell if self.kinds[k].roost == "cover" else self._trees_per_cell
+            if not (0 <= nx < self.w and 0 <= ny < self.h) or roost[ny, nx] == 0:
                 continue
             v = float((self.food[:, ny, nx] * self.diet[k]).sum()) * (1.0 if self._biome_cell[ny, nx] in habitat else 0.3)
             if v > score:
@@ -712,7 +812,7 @@ class Critters:
             heard = np.clip(1 - np.hypot(self.x[act] - ax, self.y[act] - ay) / reach, 0, 1)
             listens = np.array([k.listens for k in self.kinds], np.float32)[self.kind[act]]
             senses[:, 7] = np.maximum(senses[:, 7], heard * listens)
-        dark = senses[0, 2] > 0.5
+        off = senses[:, 2] > 0.5                           # its hours for lying low (night, or midday)
         self.energy[act] = np.clip(self.energy[act] - gdt * (COST + COLD_COST * senses[:, 3]), 0, 1)
         self.timer[act] -= dt
         # Rethink now if the timer's up, or if something scary just turned up (a reflex).
@@ -724,7 +824,7 @@ class Critters:
             for j, s in enumerate(think):
                 order = np.argsort(-shares[j])
                 choice = int(order[0] if self.rng.random() < 0.85 or shares[j][order[1]] < 0.15 else order[1])
-                if dark:
+                if off[idx[j]]:
                     choice = B.REST if choice != B.FLEE else choice
                 self._start(int(s), choice, player, senses[idx[j]], now)
         for s in act:
@@ -736,6 +836,9 @@ class Critters:
         prev = int(self.act[s])
         self.act[s] = choice
         self.timer[s] = self.rng.uniform(1.5, 4.0) if k.moves == "fly" else self.rng.uniform(4.0, 10.0)
+        if k.moves == "run":
+            self._start_on_foot(s, k, choice, prev, player, senses, now)
+            return
         x, y = float(self.x[s]), float(self.y[s])
         w = self.world
         if choice == B.FLEE and k.moves == "climb":
@@ -765,7 +868,7 @@ class Critters:
                     w.events.emit("bird_flush", x, y, k.key)
             self._go(s)
             return
-        if choice == B.REST or self._dark():
+        if choice == B.REST or self.off_hours(s):
             if self.mode[s] == PERCH and prev in (B.REST, B.FORAGE) and self.rng.random() < 0.8:
                 return                                     # already sitting somewhere fine
             trees = self.perches_near(x, y, 1, trees_only=True, conifer=k.roost == "conifer") \
@@ -818,6 +921,141 @@ class Critters:
         self._aim_ground(s, gx, gy)
         if math.hypot(self.tx[s] - self.x[s], self.ty[s] - self.y[s]) > 2.5 or self.mode[s] == PERCH:
             self._go(s)
+
+    def _start_on_foot(self, s, k, choice, prev, player, senses, now):
+        """Rabbits and deer: they never leave the ground."""
+        x, y = float(self.x[s]), float(self.y[s])
+        w = self.world
+        if choice == B.FLEE:
+            tx, ty = player.x, player.y
+            if senses[7] > senses[1]:                      # an alarm call, not you
+                a = min(self.alarms, key=lambda a: (a[0] - x) ** 2 + (a[1] - y) ** 2, default=None)
+                if a is not None:
+                    tx, ty = a[0], a[1]
+            fx, fy = x - tx, y - ty
+            n = math.hypot(fx, fy) or 1.0
+            fx, fy = fx / n, fy / n
+            if (k.shape == "rabbit" and prev != B.FLEE and self.mode[s] == GROUND and senses[1] < 0.75
+                    and senses[7] < 0.5 and self.rng.random() < 0.7):
+                self.timer[s] = self.rng.uniform(0.8, 1.6)  # freeze first: it hopes you haven't seen it
+                self.pose[s] = SIT
+                return
+            self.timer[s] = self.rng.uniform(5, 9)
+            if k.shape == "rabbit":                        # for the nearest bush not toward you
+                cover = self.perches_near(x, y, 1)
+                st = w.store
+                best = None
+                for p in cover:
+                    cx_, cy_ = st.x[p] + st.size[p] / 2, st.y[p] + st.size[p] / 2
+                    dx, dy = cx_ - x, cy_ - y
+                    d = math.hypot(dx, dy)
+                    if d < 0.5 or (dx * fx + dy * fy) / max(d, 1e-6) < -0.3 or d > 10:
+                        continue
+                    if best is None or d < best[0]:
+                        best = (d, cx_, cy_ + st.size[p] / 2)
+                gx, gy = (best[1], best[2]) if best else (x + fx * 8, y + fy * 8)
+            else:                                          # a deer: well away, then it stops to look back
+                far = self.rng.uniform(14, 22)
+                gx, gy = x + fx * far + self.rng.normal(0, 2), y + fy * far + self.rng.normal(0, 2)
+            self._ground_target(s, gx, gy)
+            if now - self.alarm_at[s] > 3:
+                self.alarm_at[s] = now
+                if k.alarm > 0 and senses[1] > 0.4:
+                    self.alarms.append([x, y, now + ALARM_TIME, ALARM_REACH * k.alarm, int(self.kind[s])])
+                    w.events.emit("mammal_alarm", x, y, k.key)
+                else:
+                    w.events.emit("mammal_flee", x, y, k.key)
+            self._go(s)
+            return
+        if choice == B.REST or self.off_hours(s):
+            if self.mode[s] == GROUND and prev == B.REST and self.rng.random() < 0.85:
+                self.pose[s] = SIT
+                return                                     # already lying up
+            cover = self.perches_near(x, y, 1)
+            if cover:
+                st = w.store
+                p = int(cover[int(self.rng.integers(len(cover)))])
+                self._ground_target(s, st.x[p] + self.rng.uniform(0, st.size[p]), st.y[p] + st.size[p] + 0.2)
+                self._go(s)
+            return
+        if choice == B.FLOCK and k.flock != "never":
+            same = self.living()
+            same = same[(self.kind[same] == self.kind[s]) & self.realized[same] & (same != s)]
+            close = same[np.hypot(self.x[same] - x, self.y[same] - y) < 16] if len(same) else same
+            if len(close):
+                self._ground_target(s, float(self.x[close].mean()) + self.rng.normal(0, 2),
+                                    float(self.y[close].mean()) + self.rng.normal(0, 2))
+                self._go(s)
+                return
+        self.act[s] = B.FORAGE
+        gx, gy = self._food_spot(s, x, y)
+        if math.hypot(gx - x, gy - y) > 1.5:
+            self._ground_target(s, gx, gy)
+            self._go(s)
+
+    def _ground_target(self, s, gx, gy):
+        """Aim at dry ground near (gx, gy) that it can walk to in a straight line (no water in
+        the way): try a few spots, each closer to where it is."""
+        x, y = float(self.x[s]), float(self.y[s])
+        for i in range(6):
+            f = 1 - i / 6
+            self._aim_ground(s, x + (gx - x) * f, y + (gy - y) * f)
+            if self._clear(x, y, float(self.tx[s]), float(self.ty[s])):
+                return
+        self.tx[s], self.ty[s] = x, y                       # nowhere to go: stay put
+
+    def _clear(self, x0, y0, x1, y1):
+        w = self.world
+        n = int(math.hypot(x1 - x0, y1 - y0) * 2) + 1
+        for i in range(n + 1):
+            t = i / n
+            ix, iy = int(x0 + (x1 - x0) * t), int(y0 + (y1 - y0) * t)
+            if not (0 <= ix < w.width and 0 <= iy < w.height) or w.terrain.is_water[iy, ix] or w.terrain.wall[iy, ix]:
+                return False
+        return True
+
+    def _on_foot_moves(self, s, k, dt):
+        """A rabbit or deer on its way: a walk, or a run (with a bound in it) when fleeing."""
+        fleeing = self.act[s] == B.FLEE
+        speed = k.run_speed if fleeing else max(k.hop_speed, k.run_speed * 0.25)
+        self.prog[s] = min(1.0, self.prog[s] + dt * speed / self.dist[s])
+        u = float(self.prog[s])
+        self.x[s] = self.sx[s] + (self.tx[s] - self.sx[s]) * u
+        self.y[s] = self.sy[s] + (self.ty[s] - self.sy[s]) * u
+        travelled = u * float(self.dist[s])
+        if fleeing:
+            spring = k.bounds if k.bounds > 0 else (1.2 if k.shape == "rabbit" else 0.6)
+            self.alt[s] = spring * abs(math.sin(travelled * math.pi / 1.4))
+        else:
+            self.alt[s] = 0.8 * abs(math.sin(travelled * math.pi / 0.6)) if k.shape == "rabbit" else 0.0
+        self.pose[s] = RUN
+        if u >= 1:
+            self.mode[s], self.alt[s] = GROUND, 0.0
+            self.pose[s] = GRAZE if self.act[s] == B.FORAGE else SIT
+
+    def _on_foot_life(self, s, k, dt, gdt):
+        """On the ground, not going anywhere: grazing with the odd step (or hop), or lying up."""
+        if self.act[s] in (B.FORAGE, B.FLOCK):
+            self._eat(s, k, gdt)
+            self.pose[s] = GRAZE
+            self.hop[s] -= dt
+            if self.hop[s] <= 0:                           # a step or two on, or a look up
+                if self.rng.random() < 0.35:
+                    self.pose[s] = SIT
+                else:
+                    a = self.rng.uniform(0, 2 * math.pi)
+                    step = self.rng.uniform(0.15, 0.4) * k.hop_speed
+                    nx, ny = self.x[s] + math.cos(a) * step, self.y[s] + math.sin(a) * step
+                    w = self.world
+                    ix, iy = int(nx), int(ny)
+                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix]:
+                        if (nx - self.x[s]) - (ny - self.y[s]) != 0:
+                            self.facing[s] = 1 if (nx - self.x[s]) - (ny - self.y[s]) > 0 else -1
+                        self.x[s], self.y[s] = nx, ny
+                self.hop[s] = self.rng.uniform(0.8, 2.5)
+        else:
+            self.pose[s] = SIT
+        self.alt[s] = 0.0
 
     def _dash(self, s, k, x, y, senses, now):
         """A climber in a fright: up the nearest tree (even toward you), or if it's up one
@@ -913,6 +1151,12 @@ class Critters:
         if mode == FLY and k.moves == "climb":
             self._climber_moves(s, k, dt)
             return
+        if k.moves == "run":
+            if mode == FLY:
+                self._on_foot_moves(s, k, dt)
+            else:
+                self._on_foot_life(s, k, dt, gdt)
+            return
         if mode == FLY:
             speed = k.fly_speed * (1.4 if self.act[s] == B.FLEE else 1.0)
             self.prog[s] = min(1.0, self.prog[s] + dt * speed / self.dist[s])
@@ -995,6 +1239,14 @@ class Critters:
         k = self.kinds[self.kind[s]]
         a = int(self.act[s])
         mammal = k.group == "mammal"
+        if k.moves == "run":
+            if self.off_hours(s) and a == B.REST:
+                return "lying up for the day" if k.active == "dusk" else "bedded down for the night"
+            if a == B.FLEE and self.mode[s] == GROUND:
+                return "frozen still, watching you" if k.shape == "rabbit" else "standing still, watching you"
+            if self.mode[s] == FLY and a != B.FLEE:
+                return "walking"
+            return GROUND_WORDS.get((a, k.feeds)) or GROUND_WORDS.get(a, "")
         if self._dark() and a == B.REST:
             return "curled up in its nest for the night" if mammal else "roosting for the night"
         if self.mode[s] == FLY and a != B.FLEE:

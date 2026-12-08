@@ -3,7 +3,9 @@
 A bird is a few pixels seen side-on: sitting (on the ground or a branch), and two flying frames
 (wings up, wings down) that alternate as it flaps. A squirrel sits up with its tail curled over
 its back, stretches out in two bounding frames as it runs, and hangs head-up on a trunk as it
-climbs. Facing right; flipped for left.
+climbs. A rabbit sits hunched, nibbles with its head down and stretches out to run; a deer
+stands, grazes, bounds in two frames and lies bedded down. An animal with a winter coat
+(snowshoe hare) is drawn in it through the winter. Facing right; flipped for left.
 """
 import pygame
 
@@ -50,6 +52,82 @@ MAMMAL = {
               "ttt..",
               "tt..."),
 }
+# Rabbits and deer: a back, e belly, t tail (a cotton tail, a white rump), k eye, n nose, l legs.
+RABBIT = {
+    "sit": (".....a..",
+            ".....aa.",
+            "...aaakn",
+            "taaaaae.",
+            ".taaee.."),
+    "graze": ("........",
+              "....aa..",
+              "taaaaaa.",
+              "taaaaaaa",
+              ".aeee.kn"),
+    "run_a": ("......a.",
+              "......aa",
+              "taaaaakn",
+              ".aeeee..",
+              "a.....a."),
+    "run_b": ("........",
+              ".....a..",
+              "taaaaaa.",
+              ".aaeeakn",
+              "..aa...."),
+}
+RABBIT["lie"] = RABBIT["sit"]
+DEER = {
+    "sit": ("........a.a.",
+            "........aak.",
+            "........aaan",
+            ".......aa...",
+            ".taaaaaaa...",
+            "taaaaaaaa...",
+            "..eeeeeea...",
+            "..l.l..l.l..",
+            "..l.l..l.l..",
+            "..l.l..l.l.."),
+    "graze": ("............",
+              "............",
+              "............",
+              "............",
+              ".taaaaaaa...",
+              "taaaaaaaaa..",
+              "..eeeeeeaaa.",
+              "..l.l..l.laa",
+              "..l.l..l..ak",
+              "..l.l..l...n"),
+    "run_a": ("..........a.",
+              ".........aak",
+              "........aaan",
+              ".taaaaaaaa..",
+              "taaaaaaaa...",
+              "..eeeeee....",
+              ".l......l...",
+              "l........l..",
+              "............",
+              "............"),
+    "run_b": ("..........a.",
+              ".........aak",
+              "........aaan",
+              ".taaaaaaaa..",
+              "taaaaaaaa...",
+              "..eeeeee....",
+              "...ll..ll...",
+              "...l....l...",
+              "............",
+              "............"),
+    "lie": ("............",
+            "............",
+            "............",
+            "............",
+            "........a.a.",
+            "........aak.",
+            "........aaan",
+            "..taaaaaaa..",
+            "taaaaaaaaa..",
+            ".eeeeeeee..."),
+}
 EYE = (26, 20, 16)
 LEGS = (40, 36, 34)
 
@@ -64,13 +142,18 @@ class CritterArt:
         self.shadow = pygame.Surface((3, 1), pygame.SRCALPHA)
         self.shadow.fill((0, 0, 0, 70))
 
-    def get(self, kind, frame, facing):
-        """(surface, anchor): the anchor is the pixel at the bird's feet."""
-        key = (kind.key, frame, facing)
+    def get(self, kind, frame, facing, winter=False):
+        """(surface, anchor): the anchor is the pixel at the animal's feet."""
+        winter = bool(winter and kind.winter_colors)
+        key = (kind.key, frame, facing, winter)
         hit = self.cache.get(key)
         if hit is None:
-            c = kind.colors
-            if kind.group == "mammal":
+            c = kind.winter_colors if winter else kind.colors
+            if kind.shape in ("rabbit", "deer"):
+                colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE,
+                          "n": _dark(c["back"], 0.5), "l": _dark(c["back"], 0.62)}
+                rows = (RABBIT if kind.shape == "rabbit" else DEER)[frame]
+            elif kind.group == "mammal":
                 colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE, "n": _dark(c["back"], 0.55)}
                 rows = MAMMAL[frame]
             else:

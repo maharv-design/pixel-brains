@@ -21,6 +21,7 @@ from sim.waters import verdict, words
 from ui.brain_page import BrainPage
 from ui.evo_graph import EvolutionGraph
 from ui.guide_page import GuidePage
+from ui.inspector import SPECIAL_HOST_WORDS
 from ui.network_page import NetworkPage
 from ui.graph import PopulationGraph
 
@@ -442,7 +443,7 @@ class JournalView:
             if "network" in sp.hosts:
                 facts.append(("Lives on", "sugar stolen from the fungus threads under the trees"))
             elif sp.fungus:
-                hosts = ["fallen logs" if k == "log" else "freshly burned ground" if k == "burn" else world.species_list[world.sp_index[k]].name for k in sp.hosts]
+                hosts = [SPECIAL_HOST_WORDS.get(k) or world.species_list[world.sp_index[k]].name for k in sp.hosts]
                 facts.append(("Lives on", ", ".join(hosts)))
             facts += [("First sampled", f"{e.first_date}, {e.first_biome.lower()}"),
                       ("Found in", ", ".join(b.lower() for b in e.biomes)),

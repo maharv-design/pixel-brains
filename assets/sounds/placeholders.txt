@@ -12,6 +12,7 @@ book_open.wav
 by
 crickets.wav
 cutting.wav
+deer_snort.wav
 dig.wav
 fire.wav
 fire_out.wav
@@ -20,6 +21,8 @@ flush_1.wav
 flush_2.wav
 frogs.wav
 from
+hooves_1.wav
+hooves_2.wav
 identified.wav
 its
 jam_clear.wav

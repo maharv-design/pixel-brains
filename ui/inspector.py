@@ -121,9 +121,13 @@ def effort_text(effort):
     return ", ".join(f"{name} {share:.0%}" for share, name in top)
 
 
+SPECIAL_HOST_WORDS = {"log": "fallen logs", "burn": "freshly burned ground", "ring": "the edge of a fairy ring",
+                      "network": "mushroom threads in deep shade"}
+
+
 def host_text(world, sp):
     """What a fungus lives on: "fallen logs", or its host trees' names."""
-    names = ["fallen logs" if k == "log" else "freshly burned ground" if k == "burn" else world.species_list[world.sp_index[k]].name.lower() + " roots"
+    names = [SPECIAL_HOST_WORDS.get(k) or world.species_list[world.sp_index[k]].name.lower() + " roots"
              for k in sp.hosts]
     return ", ".join(names)
 
@@ -179,7 +183,8 @@ def describe_critter(world, c):
         _critter_art = CritterArt()
     k = c.kind
     s = c.slot
-    img, anchor = _critter_art.get(k, "sit", 1)
+    phase = world.climate.phase(world.time)
+    img, anchor = _critter_art.get(k, "sit", 1, phase >= 0.72 or phase < 0.06)
     crit = world.critters
     age = float(crit.age[s])
     energy = float(crit.energy[s])
