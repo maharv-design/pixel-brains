@@ -196,7 +196,7 @@ def describe_critter(world, c, journal=None, player=None):
     title = crit.looks(s)[0].upper() + crit.looks(s)[1:]
     lines = ["A young one, this year's." if age < GROWN_DAYS else f"Looks {looks}."]
     if journal is not None:
-        from sim.fieldwork import WATCH_REACH, animal_look
+        from sim.fieldwork import animal_look, watch_reach
         key, conf, tops, sure = journal.field_animal(world, c, animal_look(world, s, np.random.default_rng(c.id)))
         if key is not None:
             name = crit.kinds[crit.kind_index[key]].name
@@ -211,7 +211,7 @@ def describe_critter(world, c, journal=None, player=None):
                              f"maybe {others}." if others else "watch it to check."]
         if journal.notes_on(c.id) is not None:
             lines.append("In your notebook: study it at the lab.")
-        elif player is not None and math.hypot(float(crit.x[s]) - player.x, float(crit.y[s]) - player.y) > WATCH_REACH:
+        elif player is not None and math.hypot(float(crit.x[s]) - player.x, float(crit.y[s]) - player.y) > watch_reach(journal)[0]:
             lines.append("Too far off to watch: creep closer.")
         else:
             lines.append("Hold Q to watch it (stand still).")

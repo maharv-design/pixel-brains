@@ -2,9 +2,11 @@
 
 The ones the lab has named (from your notebook: animals watched, calls recorded, signs taken)
 get a page: picture, field notes, where and when you've found it, what it eats (from its signs),
-its calls and signs, and its behaviors to witness, filled in as you see them. The rest are
-blank lines, with the records the lab has so far.
+its calls and signs, and its behaviors to witness, filled in as you see them; a map of where
+you've found it, and your counts of it along your routes over the years (V, sim/fieldwork.py),
+beside the real numbers. The rest are blank lines, with the records the lab has so far.
 """
+import numpy as np
 import pygame
 
 from sim.critters import FOODS, KINDS, behaviors
@@ -17,6 +19,9 @@ FAINT = (95, 95, 88)
 GOLD = (255, 236, 160)
 GREEN = (150, 210, 140)
 PICTURE = 150
+MAP = 132                     # the range map, pixels a side
+CHART_H = 104
+ROUTE_COLORS = ((255, 214, 120), (140, 200, 255), (230, 140, 200), (150, 220, 150), (240, 160, 110))
 GROUPS = (("bird", "Birds"), ("mammal", "Mammals"))
 ACTIVE_WORDS = {"day": "by day", "dusk": "at dawn, dusk and through the night", "night": "at night"}
 FOOD_WORDS = {"bugs": "bugs and worms", "berries": "berries", "seeds": "seeds", "nuts": "acorns", "cones": "conifer cones",
@@ -56,6 +61,7 @@ class AnimalPage:
         self._rows = []
         self._pictures = {}
         self._art = None
+        self._maps = {}
 
     def order(self):
         return [k for g, _ in GROUPS for k in KINDS.values() if k.group == g]
@@ -94,6 +100,78 @@ class AnimalPage:
             scale = max(1, min(12, PICTURE // max(w, 1), PICTURE // max(h, 1)))
             hit = self._pictures[k.key] = pygame.transform.scale(img, (w * scale, h * scale))
         return hit
+
+    def _map(self, world):
+        """A small top-down map of the world (water, land by height, the lab), made once."""
+        hit = self._maps.get(world.seed)
+        if hit is None:
+            t = world.terrain
+            step = max(1, max(world.width, world.height) // MAP)
+            elev = t.elevation[::step, ::step].astype(np.float32)
+            water = t.is_water[::step, ::step]
+            lo, hi = float(elev.min()), float(max(elev.max(), 1))
+            u = np.clip((elev - lo) / max(1.0, hi - lo), 0, 1)[..., None]
+            land = (1 - u) * np.array([70, 104, 58]) + u * np.array([150, 140, 120])
+            rgb = np.where(water[..., None], np.array([46, 78, 120]), land)
+            rgb = np.where(t.wall[::step, ::step][..., None], np.array([120, 118, 116]), rgb)
+            img = pygame.surfarray.make_surface(np.ascontiguousarray(rgb.transpose(1, 0, 2)).astype(np.uint8))
+            hit = self._maps[world.seed] = (pygame.transform.scale(img, (MAP, MAP)), step)
+        return hit
+
+    def _draw_range(self, screen, e, world, x, y):
+        img, step = self._map(world)
+        screen.blit(img, (x, y))
+        pygame.draw.rect(screen, DIM, (x - 1, y - 1, MAP + 2, MAP + 2), 1)
+        sx, sy = MAP / world.width, MAP / world.height
+        lx, ly = world.lab.center
+        pygame.draw.line(screen, TEXT, (x + lx * sx - 3, y + ly * sy - 3), (x + lx * sx + 3, y + ly * sy + 3))
+        pygame.draw.line(screen, TEXT, (x + lx * sx - 3, y + ly * sy + 3), (x + lx * sx + 3, y + ly * sy - 3))
+        for (tx, ty), _ in e.sightings:
+            pygame.draw.rect(screen, (255, 120, 90), (round(x + tx * sx) - 1, round(y + ty * sy) - 1, 3, 3))
+        self._text(screen, f"Where you've found it ({len(e.sightings)})", (x, y + MAP + 4), DIM, self.small)
+        self._text(screen, "x: the lab", (x, y + MAP + 4 + self.small.get_linesize()), FAINT, self.small)
+
+    def _draw_counts(self, screen, k, journal, world, x, y, w):
+        """Your counts of it along your routes (per 100 tiles walked), and faintly, the real
+        number living here."""
+        self._text(screen, "Your counts", (x, y), GOLD, self.small)
+        top = y + self.small.get_linesize() + 2
+        counts = journal.counts
+        if not counts:
+            self._para(screen, "None yet. Out on a trail, press V, walk a route (at least 40 tiles) and press V "
+                               "again: every animal you see or hear is tallied. Walk the same route through the "
+                               "seasons and years and watch the numbers change.", x, top, w, FAINT, self.small)
+            return
+        h = CHART_H
+        box = pygame.Rect(x, top, w, h)
+        pygame.draw.rect(screen, (40, 40, 36), box)
+        now = float(world.time)
+        d0 = min(min(c.day for c in counts), now - 120)
+        span = max(1.0, now - d0)
+        X = lambda d: box.x + 4 + (d - d0) / span * (box.w - 8)
+        hist = [(d, n[world.critters.kind_index[k.key]]) for d, n in world.critters.history if d >= d0]
+        if len(hist) > 1:
+            peak = max(1, max(n for _, n in hist))
+            pts = [(X(d), box.bottom - 4 - n / peak * (h - 12)) for d, n in hist]
+            pygame.draw.lines(screen, (90, 92, 84), False, pts)
+        vals = [(c.day, c.per_100(k.key), c.route) for c in counts]
+        top_v = max(1.0, max(v for _, v, _ in vals))
+        by_route = {}
+        for d, v, r in vals:
+            by_route.setdefault(r, []).append((X(d), box.bottom - 4 - v / top_v * (h - 12)))
+        for r, pts in by_route.items():
+            col = ROUTE_COLORS[r % len(ROUTE_COLORS)]
+            if len(pts) > 1:
+                pygame.draw.lines(screen, col, False, pts)
+            for p in pts:
+                pygame.draw.rect(screen, col, (round(p[0]) - 1, round(p[1]) - 1, 3, 3))
+        last = counts[-1]
+        ly = box.bottom + 3
+        self._text(screen, f"{len(counts)} count{'s' if len(counts) != 1 else ''} on "
+                           f"{len(journal.routes)} route{'s' if len(journal.routes) != 1 else ''}; the last: "
+                           f"{last.total(k.key)} ({last.per_100(k.key):.1f} per 100 tiles)", (x, ly), DIM, self.small)
+        self._text(screen, "dots: yours, by route;  gray: how many really live here", (x, ly + self.small.get_linesize()),
+                   FAINT, self.small)
 
     def draw(self, screen, rect, journal, world, list_w):
         x0, y0 = rect.x - 1, rect.y - 1
@@ -190,6 +268,10 @@ class AnimalPage:
             for n, line in enumerate(_wrap(self.small, value, cw - 120)):
                 self._text(screen, line, (px + 110, fy + n * self.small.get_linesize()), TEXT, self.small)
             fy += self.small.get_linesize() * max(1, len(_wrap(self.small, value, cw - 120))) + 2
+        my = fy + 10
+        if my + MAP + 40 <= rect.bottom:
+            self._draw_range(screen, e, world, px + 1, my)
+            self._draw_counts(screen, k, journal, world, px + MAP + 16, my, cw - MAP - 26)
 
         bx, bw = px + cw + 10, pw - cw - 10
         every = [b for b in behaviors(k) if not b.startswith("heard: ")]

@@ -54,4 +54,9 @@ flowers give seeds, conifers cones, and berry bushes and oaks need `fruit = "ber
 Animals leave signs (`sim/signs.py`) where they really are: tracks (mammals, on snow or mud),
 droppings, molted feathers, owl pellets under the roost, a red squirrel's midden of cone scales
 by home (`cache_spread` under 3 and `cones` in `caches`), and fur or plucked feathers where a
-hunter made a kill. How tracks and droppings look comes from the animal's `shape`.
+hunter made a kill. Also: twigs bitten off by browsers (`browse` 0.5 or more in `diet`: ragged
+for deer, clean-cut for rabbits and hares), wood chips from woodpeckers (`feeds = "trunk"`), a
+chewed cone from squirrels, and in spring a nest, drey or den at home while there are eggs or
+young (birds, squirrels, rabbits and canids: see `NEST_WORDS`). Mammals walking near you on snow
+or mud leave tracks as they go. How tracks, droppings, bitten twigs and nests look comes from
+the animal's `shape`.

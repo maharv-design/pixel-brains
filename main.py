@@ -174,6 +174,9 @@ def study_at_lab(world, journal):
             if misses:
                 mark += f" (it took the {misses[0][0]} for the {misses[0][1]})"
             found.append(mark)
+    if journal.animals and not journal.binoculars:
+        journal.binoculars = True
+        found.append("the lab lends you a pair of binoculars: now you can watch animals from twice as far off")
     world.advance(hours / 24)                    # time at the microscope
     took = f"{hours} hour{'s' if hours != 1 else ''} at the lab"
     return f"{took}: {'; '.join(found)}!" if found else f"{took}: nothing new this time"
@@ -277,8 +280,12 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         hud.say(msg)
                 elif event.key == pygame.K_c:
                     hud.say(fieldwork.record_call(world, player, journal, date_text(world), time.perf_counter()))
+                elif event.key == pygame.K_v:
+                    hud.say(fieldwork.toggle_count(world, player, journal, date_text(world),
+                                                   speed_index == 0 and not paused, time.perf_counter()))
                 elif event.key == pygame.K_e:
-                    if near_lab(world, player) and (journal.backpack or journal.notebook):
+                    if near_lab(world, player) and (journal.backpack or journal.notebook
+                                                    or (journal.animals and not journal.binoculars)):
                         hud.say(study_at_lab(world, journal))
                         world.events.emit("identified" if journal.just_named else "study")
                     else:
@@ -376,6 +383,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             world.critters.realized[:] = False       # (faster: they all live on the daily schedule)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
         fieldwork.hear(world, list(world.events.queue), time.perf_counter())   # (before the sound board empties it)
+        fieldwork.update_count(dt, world, player, speed_index == 0 and not paused)
         if fieldwork.watching:
             if book.open or not keys[pygame.K_q]:
                 fieldwork.stop()

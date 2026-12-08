@@ -8,7 +8,14 @@ studied at the lab, which names the animal once it has a few records of it.
     keep watching, every new thing it does is added to them: its behaviors to witness.
   Calls (C): the calls you hear are real animals nearby. Press C within a few seconds of one to
     record it (the nearest, newest call in earshot).
-  Signs (E on tracks, droppings, feathers, a pellet, a kill, a midden): sim/signs.py.
+  Signs (E on tracks, droppings, feathers, a pellet, a kill, a midden, bitten twigs, wood
+    chips, a chewed cone, a nest or den): sim/signs.py.
+  Binoculars: the lab lends you a pair once it has named an animal. You can watch from twice as
+    far off, well outside an animal's flight distance.
+  Counts (V to start, V again to finish): walk a route and every animal you see (within
+    COUNT_SEE) or hear calling is tallied, each one once. Start where you started before and
+    it's the same route again: walk it over the seasons and years for a population chart of
+    your own, on each animal's page (beside the real numbers, faintly).
 
 The animal field guide (sim/guide.py, ANIMAL_FEATURES) learns from the animals you watched:
 what you could see of each one (animal_look) and what the lab said it was.
@@ -21,7 +28,7 @@ import numpy as np
 from sim import critter_brain as CB
 from sim import signs as SG
 from sim.critters import (EVENT_CALL, FEMALE, FLY, GROWN, KINDS, behaviors, event_behavior)
-from sim.journal import REACH, AnimalRecord
+from sim.journal import REACH, AnimalRecord, Count
 from sim.things import compass
 
 WATCH_REACH = 14.0           # tiles: farther than this you can't make it out
@@ -32,6 +39,11 @@ DARK = 0.5                   # ...in the dark
 RECORD_WINDOW = 5.0          # seconds after a call you can still catch it with C
 HEAR = 18.0                  # tiles: calls farther off are too faint to record
 SPOOKED = 1.2                # an animal fleeing within this many flight distances fled from you
+BINOCULARS = 2.0             # with binoculars you can watch from this many times as far
+COUNT_SEE = 12.0             # tiles: on a count, animals this close are counted (the same every time)
+COUNT_MIN = 40.0             # tiles you must walk for a count to be kept
+COUNT_EVERY = 0.25           # seconds between looks around while counting
+ROUTE_NEAR = 12.0            # start a count this close to an earlier route's start: the same route
 
 SEASONS = ("spring", "summer", "autumn", "winter")
 
@@ -79,6 +91,13 @@ def animal_look(world, s, rng=None):
     return np.array(out, np.float32)
 
 
+def watch_reach(journal):
+    """(how far off you can watch, how close is quickest), in tiles."""
+    if journal is not None and getattr(journal, "binoculars", False):
+        return WATCH_REACH * BINOCULARS, CLOSE * BINOCULARS
+    return WATCH_REACH, CLOSE
+
+
 class Fieldwork:
     """What you're watching, and the calls you've just heard."""
 
@@ -91,6 +110,7 @@ class Fieldwork:
         self.look = None
         self.calls = deque(maxlen=24)   # (real time, event) of calls heard
         self.recorded = set()        # (real time) of calls already recorded
+        self.count = None            # the count you're walking (a dict), or None
 
     @property
     def watching(self):
@@ -99,6 +119,10 @@ class Fieldwork:
     def status(self, world):
         """For the HUD: (text, progress 0..1), or None."""
         if self.target is None:
+            if self.count is not None:
+                n = len(self.count["seen"]) + len(self.count["heard"])
+                return (f"Counting: {self.count['walked']:.0f} tiles walked, {n} animal{'s' if n != 1 else ''} "
+                        f"so far   V to finish", min(1.0, self.count["walked"] / COUNT_MIN))
             return None
         c = world.critters
         if self.record is None:
@@ -110,6 +134,8 @@ class Fieldwork:
         for e in events:
             if e.kind in EVENT_CALL and e.x is not None:
                 self.calls.append((now, e))
+                if self.count is not None and e.detail in KINDS:
+                    self._heard(world, e)
             if self.target is not None and self.target.alive and e.x is not None and e.detail == self.target.kind.key:
                 c = world.critters
                 s = self.target.slot
@@ -136,7 +162,7 @@ class Fieldwork:
         c = world.critters
         s = pointed.slot
         d = math.hypot(c.x[s] - player.x, c.y[s] - player.y)
-        if d > WATCH_REACH:
+        if d > watch_reach(journal)[0]:
             return "Too far off to make out: creep closer (slowly)"
         self.target = pointed
         self.progress = 0.0
@@ -171,7 +197,8 @@ class Fieldwork:
         s = t.slot
         k = t.kind
         d = math.hypot(c.x[s] - player.x, c.y[s] - player.y)
-        if d > WATCH_REACH + 3:
+        reach, close = watch_reach(journal)
+        if d > reach + 3:
             self.stop()
             return f"The {c.looks(s)} has gone out of sight"
         if int(c.act[s]) == CB.FLEE and d < k.flight * SPOOKED and self.record is None:
@@ -180,7 +207,7 @@ class Fieldwork:
         new = self._saw(c.doing(s))
         if self.record is not None:
             return f"Noted: {new}" if new else None
-        rate = 1 / WATCH_TIME * max(0.3, min(1.0, (WATCH_REACH - d) / (WATCH_REACH - CLOSE)))
+        rate = 1 / WATCH_TIME * max(0.3, min(1.0, (reach - d) / (reach - close)))
         if player.moving:
             rate *= MOVING
         if c._dark() > 0.5:
@@ -232,6 +259,88 @@ class Fieldwork:
         return f"You record {words}, {off} ({len(journal.notebook)} in your notebook)"
 
 
+    # --- counts ---
+
+    def toggle_count(self, world, player, journal, date, live, now):
+        """V: start a count, or finish the one you're walking. Returns the message."""
+        if self.count is not None:
+            return self._finish_count(world, journal, date, now)
+        if not live:
+            return "Counts are walked at the live speed: press 1"
+        self.count = {"start": player.tile, "at": (player.x, player.y), "walked": 0.0, "seen": {}, "heard": {},
+                      "t0": now, "next": 0.0, "day": float(world.time), "season": season_of(world)}
+        route = self._route_of(journal, player.tile)
+        again = f"route {route + 1} again" if route is not None else f"a new route ({len(journal.routes) + 1})"
+        return (f"You start a count on {again}: walk it, and every animal you see or hear is tallied. "
+                "V to finish")
+
+    def _route_of(self, journal, tile):
+        for i, r in enumerate(journal.routes):
+            if math.hypot(r[0] - tile[0], r[1] - tile[1]) <= ROUTE_NEAR:
+                return i
+        return None
+
+    def update_count(self, dt, world, player, live):
+        """Every frame while counting: the ground walked, and the animals in sight."""
+        n = self.count
+        if n is None or not live:
+            if n is not None:
+                n["at"] = (player.x, player.y)
+            return
+        n["walked"] += math.hypot(player.x - n["at"][0], player.y - n["at"][1])
+        n["at"] = (player.x, player.y)
+        n["next"] -= dt
+        if n["next"] > 0:
+            return
+        n["next"] = COUNT_EVERY
+        c = world.critters
+        live_ = c.living()
+        near = live_[c.realized[live_]]
+        near = near[np.hypot(c.x[near] - player.x, c.y[near] - player.y) <= COUNT_SEE]
+        for s in near.tolist():
+            i = int(c.id[s])
+            if i not in n["seen"] and i not in n["heard"]:
+                n["seen"][i] = c.kinds[c.kind[s]].key
+
+    def _heard(self, world, e):
+        """A call during a count: whoever made it (each animal counted once)."""
+        c = world.critters
+        n = self.count
+        if math.hypot(e.x - n["at"][0], e.y - n["at"][1]) > HEAR:
+            return
+        live_ = c.living()
+        same = live_[c.kind[live_] == c.kind_index[e.detail]]
+        if not len(same):
+            return
+        s = int(same[np.argmin(np.hypot(c.x[same] - e.x, c.y[same] - e.y))])
+        i = int(c.id[s])
+        if i not in n["seen"] and i not in n["heard"]:
+            n["heard"][i] = e.detail
+
+    def _finish_count(self, world, journal, date, now):
+        n, self.count = self.count, None
+        if n["walked"] < COUNT_MIN:
+            return (f"Count called off: walk at least {COUNT_MIN:.0f} tiles of a route for it to count "
+                    f"(you walked {n['walked']:.0f})")
+        route = self._route_of(journal, n["start"])
+        if route is None:
+            journal.routes.append(n["start"])
+            route = len(journal.routes) - 1
+        tally = lambda d: {k: list(d.values()).count(k) for k in dict.fromkeys(d.values())}
+        cnt = Count(route, date, n["day"], n["season"], n["start"], n["walked"], (now - n["t0"]) / 60,
+                    tally(n["seen"]), tally(n["heard"]))
+        journal.counts.append(cnt)
+        kinds = set(cnt.seen) | set(cnt.heard)
+        named = [KINDS[k].name for k in sorted(kinds, key=lambda k: -cnt.total(k)) if journal.knows_animal(k)]
+        unknown = len(kinds) - len(named)
+        said = ", ".join(named[:3]) + (" and others" if len(named) > 3 else "")
+        if unknown:
+            said += (", " if said else "") + f"{unknown} kind{'s' if unknown != 1 else ''} you haven't named"
+        walks = sum(1 for x in journal.counts if x.route == route)
+        return (f"Count {walks} on route {route + 1}: {cnt.total()} animal{'s' if cnt.total() != 1 else ''} in "
+                f"{cnt.walked:.0f} tiles ({said or 'nothing at all'}). Your counts are on each animal's page")
+
+
 def take_sign(world, journal, player, sign, date):
     """E on a sign: into the notebook for the lab. Returns (message, event kind)."""
     if math.hypot(sign.x + 0.5 - player.x, sign.y + 0.5 - player.y) > REACH + 0.5:
@@ -244,14 +353,18 @@ def take_sign(world, journal, player, sign, date):
         ate.append(sign.prey)
     if sign.type == "scat":
         ate += [f for f, v in k.diet.items() if v >= 0.5]
-    elif sign.type == "midden":
+    elif sign.type in ("midden", "cone"):
         ate.append("cones")
+    elif sign.type == "browse":
+        ate.append("browse")
+    elif sign.type == "chips":
+        ate.append("grubs")
     rec = AnimalRecord("sign", k.key, date, world.terrain.biome_name(sign.x, sign.y), (sign.x, sign.y),
                        season_of(world), sign.name().lower(), [], sign=sign.type, ate=ate, time="")
     full = journal.note(rec)
     if full:
         return full, "nothing"
-    if sign.type not in ("tracks", "midden"):              # (a sketch leaves it where it is)
+    if sign.type not in SG.SKETCHED:                       # (a sketch leaves it where it is)
         world.critters.signs.pop((sign.x, sign.y), None)
     return f"{SG.TYPES[sign.type][2]} ({len(journal.notebook)} in your notebook)", "sample"
 

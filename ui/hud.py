@@ -80,7 +80,7 @@ class Hud:
         self._text(screen, line, (10, y), color=DIM)
         self._text(screen, f"World seed {world.seed}      Overlay: {overlay or 'off'}", (10, y + 20), color=DIM)
         self._text(screen, "WASD walk  Space pause  1-6 speed  "
-                           "E sample/act  R roots  Q watch  C record  J journal  F marker  O overlay  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
+                           "E sample/act  R roots  Q watch  C record  V count  J journal  F marker  O overlay  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
         fps_text = f"FPS {fps:.0f}"
         self._text(screen, fps_text, (config.WINDOW_W - self.font.size(fps_text)[0] - 10, 8), color=DIM)
 

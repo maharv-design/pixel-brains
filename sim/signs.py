@@ -1,5 +1,6 @@
 """Signs animals leave behind (PLAN.md 19b): tracks, droppings, feathers, owl pellets, a
-squirrel's heap of cone scales, and what's left where a hunter made a kill.
+squirrel's heap of cone scales, what's left where a hunter made a kill, twigs bitten off by
+deer and hares, a woodpecker's wood chips, a chewed cone, and in spring nests and dens.
 
 They're made by the simulation, where the animals really are and from what they really do:
 a deer that walks through snow leaves tracks there, a fox's droppings are full of what it ate
@@ -24,7 +25,13 @@ TYPES = {
     "pellet": (40, "A pellet of fur and tiny bones", "You bag the pellet"),
     "remains": (12, "Remains of a kill", "You bag a tuft of what's left"),
     "midden": (60, "A heap of cone scales", "You sketch the heap and bag some chewed cones"),
+    "browse": (20, "Bitten-off twigs", "You sketch the bitten twigs"),
+    "chips": (25, "Fresh wood chips", "You bag a handful of the wood chips"),
+    "cone": (30, "A chewed cone", "You bag the chewed cone"),
+    "nest": (6, "A nest", "You sketch the nest from a little way off, and leave it be"),
 }
+SKETCHED = ("tracks", "midden", "browse", "nest")   # taken by sketching: they stay where they are
+KEEP = ("midden", "nest")    # a new sign never lands on top of these
 MAX_SIGNS = 2500
 # A day, per animal: the chance it leaves each kind of sign (see Critters._leave_signs).
 TRACKS_A_DAY = 0.25          # mammals, where the ground takes a print (snow, mud)
@@ -33,7 +40,11 @@ FEATHERS_A_DAY = 0.015       # birds (three times as many while they molt, late 
 MOLT = (0.45, 0.7)
 PELLETS_A_DAY = 0.35         # owls, under the roost
 REMAINS_DAILY = 0.5          # chance a kill away from you leaves something to find
+BROWSE_A_DAY = 0.04          # deer and hares (browsers)
+CHIPS_A_DAY = 0.08           # woodpeckers
+CONES_A_DAY = 0.1            # red squirrels, eating a cone away from the midden
 SPREAD = 2                   # tiles from the animal a sign lands
+LIVE_TRACKS = 0.6            # chance a mammal walking past you on snow or mud leaves prints on a tile
 
 # What tracks and droppings look like, by the animal's shape (anyone could describe them).
 TRACK_WORDS = {
@@ -50,6 +61,24 @@ SCAT_WORDS = {
     "canid": "twisted droppings, full of fur",
     "cat": "large, segmented droppings, full of hair",
 }
+# Deer have no top front teeth, so they tear twigs off ragged; hares and rabbits snip them clean.
+BROWSE_WORDS = {
+    "deer": ["Twigs torn off ragged, waist high:", "whatever ate them has no top front teeth."],
+    "rabbit": ["Twigs snipped off clean at a slant,", "low to the ground, as if with a knife."],
+}
+# Nests and dens, by shape (only in spring, while there are eggs or young).
+NEST_WORDS = {
+    "bird": ["A neat cup of grass and twigs", "tucked into a low fork."],
+    "woodpecker": ["A round hole freshly drilled into a trunk,", "fresh chips below."],
+    "duck": ["A hollow in the grass lined with soft down,", "near the water."],
+    "heron": ["A big platform of sticks high in a tree."],
+    "raptor": ["A bulky nest of sticks high in a tree."],
+    "owl": ["An old stick nest taken over,", "streaks of white below it."],
+    "squirrel": ["A ball of leaves and twigs high in a tree:", "a drey."],
+    "canid": ["A burrow dug into a bank: fresh earth", "fanned out, and bones lying about."],
+    "rabbit": ["A shallow scrape lined with fur,", "hidden in the grass."],
+}
+NEST_NAMES = {"canid": "A den", "squirrel": "A drey", "rabbit": "A nest of fur"}
 
 
 @dataclass
@@ -65,6 +94,7 @@ class Sign:
     prey: str = None
     ground: str = ""          # tracks: "snow" or "mud"
     color: tuple = (120, 110, 100)
+    shape: str = ""           # the animal's shape (for the nest's name)
     # (looks enough like a plant or a thing for the renderer, the inspector and E)
     species = None
     critter = False
@@ -87,6 +117,8 @@ class Sign:
     def name(self):
         if self.type == "tracks":
             return f"Tracks in the {self.ground}"
+        if self.type == "nest":
+            return NEST_NAMES.get(self.shape, "A nest")
         return TYPES[self.type][1]
 
     def age_text(self, today):
@@ -134,4 +166,12 @@ def describe(sign, kinds):
         return [f"A scatter of {color_word(sign.color)} {what}:", "something was caught here."]
     if sign.type == "midden":
         return ["Stripped cone cores and scales, piled", "on a favorite stump: someone eats here."]
+    if sign.type == "browse":
+        return list(BROWSE_WORDS.get(k.shape, ["Twigs bitten off."]))
+    if sign.type == "chips":
+        return ["Fresh wood chips on the ground: something", "chiseled deep into the wood after grubs."]
+    if sign.type == "cone":
+        return ["A cone stripped down to its core, the", "scales scattered: chewed, not pecked."]
+    if sign.type == "nest":
+        return NEST_WORDS.get(k.shape, ["A nest."]) + ["Busy: there are eggs or young in it."]
     return []

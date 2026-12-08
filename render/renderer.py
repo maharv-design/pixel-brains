@@ -1057,7 +1057,7 @@ class Renderer:
             canvas.fblits(draws)
 
     def _sign_picture(self, sg):
-        key = (sg.type, sg.ground, sg.color, sg.who if sg.type == "tracks" else None)
+        key = (sg.type, sg.ground, sg.color, sg.who if sg.type == "tracks" else sg.shape if sg.type == "nest" else None)
         img = self._sign_art.get(key)
         if img is not None:
             return img
@@ -1106,6 +1106,48 @@ class Renderer:
                 dot((x, 2), (176, 134, 86))
             for p in ((3, 1), (5, 1), (2, 4), (6, 4), (4, 3)):
                 dot(p, (206, 166, 112))
+        elif sg.type == "browse":                     # pale bitten ends on twigs
+            for p in ((2, 3), (3, 2), (4, 1), (6, 3), (6, 2)):
+                dot(p, (92, 66, 42))
+            for p in ((4, 0), (6, 1), (2, 2)):
+                dot(p, (226, 206, 160))
+            dot((5, 4), (70, 112, 52))
+        elif sg.type == "chips":                      # pale fresh wood chips
+            for p in ((1, 3), (3, 2), (4, 4), (6, 3), (7, 2), (5, 1)):
+                dot(p, (232, 210, 160))
+            for p in ((2, 4), (5, 3)):
+                dot(p, (160, 128, 84))
+        elif sg.type == "cone":                       # a stripped core and scattered scales
+            for p in ((4, 1), (4, 2), (4, 3)):
+                dot(p, (140, 100, 62))
+            dot((4, 0), (196, 160, 110))
+            for p in ((2, 3), (6, 4), (6, 2), (1, 4)):
+                dot(p, (104, 70, 40))
+        elif sg.type == "nest":
+            if sg.shape == "canid":                   # a dark burrow mouth, earth fanned out
+                for p in ((3, 1), (4, 1), (5, 1), (3, 2), (4, 2), (5, 2)):
+                    dot(p, (24, 16, 10))
+                for x in range(1, 8):
+                    dot((x, 3), (150, 112, 72))
+                for p in ((2, 4), (4, 4), (6, 4), (7, 2)):
+                    dot(p, (176, 136, 90))
+                dot((1, 2), (230, 224, 210))          # (a bone)
+            elif sg.shape == "duck" or sg.shape == "rabbit":   # a hollow lined with down or fur
+                for x in range(2, 7):
+                    dot((x, 3), (118, 96, 64))
+                    dot((x, 1), (118, 96, 64))
+                for x in range(3, 6):
+                    dot((x, 2), (238, 232, 214))
+                dot((2, 2), (118, 96, 64))
+                dot((6, 2), (118, 96, 64))
+            else:                                     # a cup of grass and twigs
+                for x in range(2, 7):
+                    dot((x, 3), (104, 80, 50))
+                for x in range(1, 8, 2):
+                    dot((x, 2), (150, 124, 80))
+                for p in ((3, 2), (5, 2)):
+                    dot(p, (60, 44, 28))
+                dot((4, 1), (150, 190, 210))          # (an egg peeping out)
         self._sign_art[key] = img
         return img
 

@@ -171,6 +171,31 @@ class WaterPage:
 
 
 @dataclass
+class Count:
+    """One count walked along a route (sim/fieldwork.py): every animal seen or heard on the way.
+    `seen` and `heard` are kind key -> how many (the truth: the page shows only the names you
+    know). Walk the same route again and again for a population chart of your own."""
+    route: int
+    date: str
+    day: float
+    season: str
+    start: tuple
+    walked: float                 # tiles
+    minutes: float                # real minutes
+    seen: dict = field(default_factory=dict)
+    heard: dict = field(default_factory=dict)
+
+    def total(self, key=None):
+        if key is not None:
+            return self.seen.get(key, 0) + self.heard.get(key, 0)
+        return sum(self.seen.values()) + sum(self.heard.values())
+
+    def per_100(self, key):
+        """How many per 100 tiles walked: so a long count and a short one compare."""
+        return self.total(key) * 100 / max(1.0, self.walked)
+
+
+@dataclass
 class AnimalRecord:
     """A page of the field notebook: an animal you watched, a call you recorded or a sign you
     took. `key` is the truth (what it really was): you only find out at the lab."""
@@ -253,6 +278,9 @@ class Journal:
         self.animal_check = None     # the animal guide's marks on the last trip
         self.animal_confirmed = set()  # (world seed, animal id): animals the lab has named for certain
         self.just_named = []         # names given on the last trip to the lab
+        self.binoculars = False      # lent by the lab once it has named an animal (sim/fieldwork.py)
+        self.counts = []             # Count: your counts along routes, oldest first
+        self.routes = []             # where each route starts (tile)
 
     def __setstate__(self, state):
         """Loading a saved journal (sim/save.py): anything added to the journal since it was

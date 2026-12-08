@@ -115,6 +115,8 @@ RANGE = 2                      # patches each way an animal forages over in a da
 ARRIVE = 0.02                  # newcomers a day, as a share of the room there is for more
 ROOM = 0.6                     # newcomers come while there are fewer than this share of what the land feeds
 
+HISTORY_EVERY = 4              # days between counts of every kind kept in Critters.history
+HISTORY_KEPT = 900             # ...this many (about 30 years)
 LIVE_RANGE = 28                # tiles from you: animals this close act moment to moment
 ALARM_REACH = 12               # tiles an alarm call carries (at alarm = 1)
 ALARM_TIME = 4.0               # seconds animals stay alarmed
@@ -334,6 +336,8 @@ class Critters:
         self.perch_spot = None     # set by the renderer: (plant, seed) -> (dx, alt) art pixels
         self.clock = 0.0           # live seconds
         self.signs = {}            # (x, y) -> signs.Sign: tracks, droppings, feathers... (sim/signs.py)
+        self.history = []          # [(day, [how many of each kind])], every HISTORY_EVERY days: the truth,
+                                   # to set beside your own counts (sim/fieldwork.py)
         self._next_sign = 1
         self._kind_tables()
         self._scan()
@@ -365,9 +369,12 @@ class Critters:
         self.__dict__.pop("_food_of", None)          # (the plants' foods: worked out again)
         if "signs" not in state:
             self.signs, self._next_sign = {}, 1
+        if "history" not in state:
+            self.history = []
 
     def _kind_tables(self):
         k = self.kinds
+        self._mammal_of = np.array([kd.group == "mammal" for kd in k], bool)
         self.diet = np.array([[kd.diet.get(f, 0.0) for f in FOODS] for kd in k], np.float32)
         self.prey = np.array([[(kd.prey or {}).get(o.key, 0.0) for o in k] for kd in k], np.float32)  # [hunter, prey]
         self.sizes = np.array([kd.size for kd in k], np.float32)
@@ -775,6 +782,9 @@ class Critters:
                                        + REST_SAVE * shares[:, B.REST] - FLEE_COST * shares[:, B.FLEE], 0, 1)
         self._browse_saplings()
         self._leave_signs(live, phase)
+        if w.day % HISTORY_EVERY == 0:
+            self.history.append((float(w.time), np.bincount(self.kind[live], minlength=len(self.kinds)).tolist()))
+            del self.history[:-HISTORY_KEPT]
         yield
         self._seasons(live, phase, year)
         yield
@@ -834,6 +844,31 @@ class Critters:
                 self.leave_sign(x, y, "pellet", k.key, prey=self._a_prey(k), spread=1)
             else:
                 self.leave_sign(x, y, "feathers", k.key)
+        # Bitten twigs (browsers), wood chips (woodpeckers), a chewed cone (squirrels away from home).
+        browser = np.array([k.diet.get("browse", 0) >= 0.5 and k.shape in SG.BROWSE_WORDS for k in self.kinds], bool)
+        chipper = np.array([k.feeds == "trunk" for k in self.kinds], bool)
+        coner = np.array([k.shape == "squirrel" and "cones" in k.diet for k in self.kinds], bool)
+        p = np.where(browser[kinds], SG.BROWSE_A_DAY, np.where(chipper[kinds], SG.CHIPS_A_DAY,
+                                                               np.where(coner[kinds], SG.CONES_A_DAY, 0.0)))
+        for i in np.flatnonzero(self.rng.random(len(live)) < p):
+            s = int(live[i])
+            k = self.kinds[self.kind[s]]
+            what = "browse" if browser[kinds[i]] else "chips" if chipper[kinds[i]] else "cone"
+            self.leave_sign(float(self.x[s]), float(self.y[s]), what, k.key, spread=1)
+        # Nests and dens, at home while there are eggs or young in them.
+        for n in self.nests:
+            s = n[1]
+            if not self.alive[s] or self.id[s] != n[2]:
+                continue
+            k = self.kinds[self.kind[s]]
+            if k.shape not in SG.NEST_WORDS:
+                continue
+            t = (int(self.hx[s]), int(self.hy[s]))
+            here = self.signs.get(t)
+            if here is not None and here.type == "nest" and here.who == k.key:
+                here.day = today
+            else:
+                self.leave_sign(t[0] + 0.5, t[1] + 0.5, "nest", k.key, spread=1)
         midden = np.array([k.cache_spread < 3 and "cones" in k.caches for k in self.kinds], bool)
         for s in live[midden[kinds]]:
             t = (int(self.hx[s]), int(self.hy[s]))
@@ -860,6 +895,7 @@ class Critters:
         """Does the ground here take a footprint? "snow", "mud" or ""."""
         w = self.world
         c = w.climate
+        tx, ty = min(max(tx, 0), w.width - 1), min(max(ty, 0), w.height - 1)
         if w.terrain.temperature[ty, tx] + w._temp_offset + c.snow_bias(w.time) < 0.5:
             return "snow"
         if w.moisture[ty, tx] > 0.75:
@@ -878,7 +914,7 @@ class Critters:
             if not (0 <= tx < w.width and 0 <= ty < w.height) or t.is_water[ty, tx] or w.things[ty][tx] is not None:
                 continue
             here = self.signs.get((tx, ty))
-            if here is not None and type_ != "midden" and (here.type == "midden" or type_ == "tracks"):
+            if here is not None and (here.type in SG.KEEP or type_ == "tracks") and type_ not in SG.KEEP:
                 continue
             ground = ""
             if type_ == "tracks":
@@ -890,7 +926,8 @@ class Critters:
                 color = k.colors.get("wing", k.colors["back"])
             elif type_ == "remains" and prey in KINDS:
                 color = KINDS[prey].colors["back"]
-            sign = SG.Sign(tx, ty, type_, who, float(w.time), self._next_sign, prey, ground, tuple(color))
+            sign = SG.Sign(tx, ty, type_, who, float(w.time), self._next_sign, prey, ground, tuple(color),
+                           k.shape if k is not None else "")
             self._next_sign += 1
             self.signs[(tx, ty)] = sign
             return sign
@@ -1269,6 +1306,22 @@ class Critters:
                 self._start(int(s), choice, player, senses[idx[j]], now)
         for s in act:
             self._move(int(s), dt, gdt, now)
+        self._live_tracks(act)
+
+    def _live_tracks(self, act):
+        """Mammals walking near you on snow or mud leave a line of prints as they go."""
+        last = self.__dict__.setdefault("_track_tile", {})
+        mammal = self._mammal_of[self.kind[act]]
+        for s in act[mammal & (self.alt[act] < 0.5)].tolist():
+            t = (int(self.x[s]), int(self.y[s]))
+            if last.get(s) == t:
+                continue
+            last[s] = t
+            here = self.signs.get(t)
+            if (here is None or here.type != "tracks") and self.rng.random() < SG.LIVE_TRACKS:
+                self.leave_sign(t[0] + 0.5, t[1] + 0.5, "tracks", self.kinds[self.kind[s]].key, spread=0)
+        if len(last) > 400:
+            last.clear()
 
     def _start(self, s, choice, player, senses, now):
         """Begin an activity: pick where to go."""

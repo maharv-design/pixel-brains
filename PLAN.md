@@ -880,7 +880,7 @@ where creatures go about their own lives and deal with each other whether you wa
     - 15-year run: about 100-130 robins and 35-45 jays, level from year 6. At year 10 shrubs,
       broadleaf trees and conifers are within about 4% of a run without birds. Cost is about 6-18 ms per game day, rising
       with the plant count because the daily scan reads every plant.
-19b. **Animal research** ✅ first part built (Dec 2026): how you learn the animals. You
+19b. **Animal research** ✅ (Dec 2026): how you learn the animals. You
     can't take a sample of an animal, so the research works a different way, but it ends in
     the same journal and the same kind of field guide. Built: `sim/fieldwork.py`,
     `sim/signs.py`, `ui/animal_page.py`, the animal guide in `sim/guide.py`.
@@ -922,23 +922,30 @@ where creatures go about their own lives and deal with each other whether you wa
       and the lab marks it ("your animal guide had 5 of 6 right"). G on the Field guide page
       switches to it: the same scores, mix-ups (mule and white-tailed deer) and picture.
       In a test with 120 watched animals it was right 96% of the time (the network 98%).
-    - Still to do:
-      - Binoculars (found or made at the lab) to watch from farther off.
-      - A range map from your sightings on the animal's page (the sightings are kept).
-      - *Counts:* walk a route and count what you see and hear (a survey). Repeat it over
-        the seasons and years for a population chart of your own, to set beside the
-        Populations page.
-      - More signs: a deer's browse line, woodpecker holes in snags, chewed cones under a
-        pine, nests and dens. Tracks laid live as animals walk past you in snow.
-      - *Reading animal brains (with 19f, ML):* animals aren't sampled, so their brains are
-        inferred. The lab fits a model of an animal's choices to what you've watched it do:
-        how close it let you come, whether it heeded an alarm, what it ate when. The more
-        you watch, the closer the fitted brain gets to the real one.
-      - *Later, hands-on (Phase 5):* trail cameras set by a game trail or a den, to catch
-        the night animals and the rare ones passing.
-      - *Rarity:* rare ones need the right place, season, time and luck (a heron at a quiet
-        lake at dawn, an owl at night, a migrant passing through in autumn). Some kinds
-        aren't in every world (see Phase 4c).
+    - *More signs:* twigs bitten off by deer (torn ragged: no top front teeth) and by rabbits and
+      hares (snipped clean at a slant), a woodpecker's fresh wood chips, a cone a squirrel
+      chewed to the core, and in spring nests, dreys and dens at home while there are eggs or
+      young in them (a sign of the season: gone by summer). Mammals walking near you on snow or
+      mud leave a line of prints as they go (`_live_tracks`).
+    - *Binoculars:* the lab lends you a pair once it has named an animal. You can watch from
+      twice as far off (28 tiles), well outside an animal's flight distance.
+    - *Range map:* each animal's page has a little map of the world with every place you've
+      found it (the lab marked with an x).
+    - *Counts (V, then V again):* walk a route and every animal you see (within 12 tiles) or
+      hear calling is tallied, each one once. At least 40 tiles, or the count doesn't stand.
+      Start within 12 tiles of an earlier route's start and it's that route again. Each
+      animal's page charts your counts (per 100 tiles walked, a color per route) through the
+      seasons and years, beside a faint line of how many really live here (`Critters.history`,
+      every 4 days): so you can see how well your counts follow the truth.
+    - Moved on:
+      - *Reading animal brains* goes with 19f: the lab fits a model of an animal's choices to
+        what you've watched it do (how close it let you come, whether it heeded an alarm, what
+        it ate when). The more you watch, the closer the fitted brain gets to the real one.
+      - *Trail cameras* (Phase 5, hands-on): set by a game trail or a den, to catch the night
+        animals and the rare ones passing.
+      - *Rarity* comes with the rare animals themselves (19c, 19g, Phase 4c): the right place,
+        season, time and luck (a heron at a quiet lake at dawn, a migrant passing in autumn).
+
 19c. **More birds:**
     - Black-capped Chickadee: mixed winter flocks; it listens to the alarm calls of others.
       ✅ Added (Dec 2026). It heeds every alarm, gives a loud one of its own, hides seeds in
