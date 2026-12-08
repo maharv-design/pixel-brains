@@ -214,6 +214,60 @@ volume = 0.35
 cooldown = 1.0
 limit = 1
 
+[events."bird_alarm:redtail"]
+files = ["hawk_scream.wav"]
+volume = 0.45
+cooldown = 4.0
+limit = 1
+
+[events."bird_song:redtail"]
+files = ["hawk_scream.wav"]
+volume = 0.35
+cooldown = 10.0
+limit = 1
+
+[events."bird_alarm:coopers"]
+files = ["kek.wav"]
+volume = 0.45
+cooldown = 3.0
+limit = 1
+
+[events."bird_song:coopers"]
+files = ["kek.wav"]
+volume = 0.3
+cooldown = 10.0
+limit = 1
+
+[events."bird_song:owl"]
+files = ["owl_hoot.wav"]
+volume = 0.4
+cooldown = 6.0
+limit = 1
+
+[events."bird_alarm:owl"]
+files = ["owl_hoot.wav"]
+volume = 0.3
+cooldown = 6.0
+limit = 1
+
+[events."mammal_alarm:redfox"]
+files = ["fox_bark.wav"]
+volume = 0.45
+cooldown = 2.0
+limit = 1
+
+[events."mammal_alarm:coyote"]
+files = ["coyote_yips.wav"]
+volume = 0.45
+cooldown = 6.0
+limit = 1
+
+[events."catch"]
+files = ["scuffle.wav"]
+volume = 0.4
+cooldown = 1.0
+limit = 1
+
 [events."mammal_alarm:muledeer"]
 files = ["deer_snort.wav"]
 volume = 0.5

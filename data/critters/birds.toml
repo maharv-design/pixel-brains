@@ -173,3 +173,96 @@ notes = """A tall, patient hunter. It stands still in the shallows for minutes a
 stabs a fish with its long bill. It needs clear water to see its prey, and plenty of fish, so a \
 heron fishing a lake is a sign the water is healthy. It also hunts along the sea shore and in wet \
 meadows, and flies off with slow, deep wingbeats, neck folded back, croaking."""
+
+# --- hunters (PLAN.md 19e): `prey` lists the animals each one hunts ---
+
+[redtail]
+name = "Red-tailed Hawk"
+looks = "big brown hawk with a pale chest"
+group = "bird"
+colors = { back = [112, 80, 56], belly = [234, 224, 206], head = [100, 74, 52], wing = [94, 68, 48], beak = [60, 60, 64], tail = [192, 92, 52], legs = [226, 190, 70] }
+size = 8
+shape = "raptor"
+diet = {}
+prey = { cottontail = 1.0, redsquirrel = 0.8, snowshoe = 0.6 }
+feeds = "hunt"               # sits high on a lone tree over open ground, then drops onto prey
+habitat = ["Meadow", "Prairie", "Dry scrub", "Broadleaf forest", "Wetland"]
+roost = "tree"
+flight = 10.0
+fly_speed = 7.0
+hop_speed = 0.5
+alarm = 0.6                  # a hoarse, falling scream
+listens = 0.2
+flock = "never"
+caches = []
+stash = 1
+lifespan = [6, 20]
+clutch = 2
+nest_days = 30
+density = 0.05
+territory = 120
+notes = """The big hawk of open country, often seen perched on a lone tree at the edge of a meadow, \
+or circling high on a warm day. It watches the grass below and drops onto rabbits, squirrels and \
+voles. Its rusty red tail shows when it banks. Small birds mob it, and rabbits freeze at its \
+shadow."""
+
+[coopers]
+name = "Cooper's Hawk"
+looks = "slim gray hawk with a long tail and rusty bars"
+group = "bird"
+colors = { back = [84, 92, 104], belly = [216, 172, 142], head = [54, 58, 66], wing = [76, 84, 96], beak = [50, 50, 54], tail = [80, 86, 96], legs = [226, 190, 70] }
+size = 7
+shape = "raptor"
+diet = {}
+prey = { robin = 1.0, jay = 0.8, chickadee = 0.6, redsquirrel = 0.3, woodpecker = 0.4 }
+feeds = "hunt"               # dashes through the trees after small birds
+habitat = ["Broadleaf forest", "Conifer forest", "Wetland", "Meadow"]
+roost = "tree"
+flight = 8.0
+fly_speed = 9.0
+hop_speed = 0.5
+alarm = 0.5                  # a rapid "kek-kek-kek"
+listens = 0.2
+flock = "never"
+caches = []
+stash = 1
+lifespan = [4, 12]
+clutch = 4
+nest_days = 30
+density = 0.05
+territory = 100
+notes = """A forest hawk built for speed among trees: short rounded wings and a long tail to steer. \
+It hunts small birds by surprise, slipping low between trunks and bursting out on a flock. Small \
+birds know it: one alarm call, and every chickadee and robin dives for cover or freezes."""
+
+[owl]
+name = "Great Horned Owl"
+looks = "big owl with ear tufts and yellow eyes"
+group = "bird"
+colors = { back = [120, 98, 74], belly = [192, 172, 142], head = [128, 104, 80], wing = [104, 84, 64], beak = [60, 56, 52], crest = [88, 70, 54], eyes = [236, 190, 50], legs = [192, 172, 142] }
+size = 8
+crest = true
+shape = "owl"
+diet = {}
+prey = { cottontail = 1.0, snowshoe = 1.0, redsquirrel = 0.5, mallard = 0.4 }
+feeds = "hunt"
+active = "night"             # hunts in the dark, roosts by day
+habitat = ["Conifer forest", "Broadleaf forest", "Wetland", "Meadow", "Prairie", "Dry scrub"]
+roost = "tree"
+flight = 6.0
+fly_speed = 5.0              # silent, soft wingbeats
+hop_speed = 0.4
+alarm = 0.2
+listens = 0.1
+flock = "never"
+caches = []
+stash = 2
+lifespan = [8, 20]
+clutch = 2
+nest_days = 30
+density = 0.05
+territory = 110
+notes = """A big owl that hunts at night. Soft-edged feathers make its flight silent, and its ears \
+can find a rabbit in the dark by sound alone. You hear it more than see it: a deep "hoo, hoo-hoo, \
+hoo, hoo" at dusk, in winter most of all, when owls nest. By day it roosts close against a trunk, \
+and if the small birds find it, they mob it with alarm calls."""

@@ -362,6 +362,57 @@ def splash(rng):
     return burst(0.18, 400, 5000, 0.004, 0.12, rng)
 
 
+def scream(rng):
+    """A red-tailed hawk's hoarse, falling "kee-eeee-arr"."""
+    t = np.arange(n_of(1.4)) / RATE
+    f = 3200 - 1400 * (t / 1.4) ** 0.7
+    tone_ = np.sin(2 * np.pi * np.cumsum(f) / RATE)
+    hiss = rng.standard_normal(len(t)) * 0.5
+    return (tone_ + hiss) * np.sin(np.pi * t / 1.4) ** 0.6 * 0.6
+
+
+def kek(rng, n=7, gap=0.12):
+    """A Cooper's hawk's rapid "kek-kek-kek"."""
+    x = np.zeros(n_of(n * gap + 0.2))
+    for k in range(n):
+        place(x, whistle(1700, 1500, 0.06) + burst(0.06, 1000, 3000, 0.002, 0.05, rng) * 0.4, n_of(k * gap))
+    return x
+
+
+def hoot(rng):
+    """A great horned owl's deep "hoo, hoo-hoo, hoo, hoo"."""
+    x = np.zeros(n_of(2.6))
+    for at, d in ((0.0, 0.35), (0.6, 0.18), (0.85, 0.18), (1.3, 0.4), (1.95, 0.4)):
+        t = np.arange(n_of(d)) / RATE
+        place(x, np.sin(2 * np.pi * 300 * t) * np.sin(np.pi * t / d) ** 1.5, n_of(at))
+    return x
+
+
+def bark(rng):
+    """A fox's sharp bark: a short, rough yelp."""
+    t = np.arange(n_of(0.25)) / RATE
+    f = 900 - 500 * t / 0.25
+    return (np.sin(2 * np.pi * np.cumsum(f) / RATE) + rng.standard_normal(len(t)) * 0.4) * np.exp(-t * 12) * 0.7
+
+
+def yips(rng, n=6):
+    """Coyote yips, rising into a short howl."""
+    x = np.zeros(n_of(n * 0.16 + 1.2))
+    for k in range(n):
+        f = rng.uniform(900, 1300)
+        place(x, whistle(f, f * 1.3, 0.1), n_of(k * 0.15))
+    place(x, whistle(700, 1100, 1.0) * 0.8, n_of(n * 0.15 + 0.05))
+    return x
+
+
+def scuffle(rng):
+    """A quick scuffle in the leaves."""
+    x = np.zeros(n_of(0.6))
+    for k in range(6):
+        place(x, burst(0.06, 300, 4000, 0.004, 0.05, rng) * rng.uniform(0.5, 1), n_of(k * 0.08 + rng.uniform(0, 0.03)))
+    return x
+
+
 def birds(rng, s=14.0):
     x = np.zeros(n_of(s))
     for _ in range(18):
@@ -439,6 +490,8 @@ def all_sounds(rng):
         "drum.wav": lambda: drum(rng), "peck.wav": lambda: peck(rng), "woodpecker_peek.wav": lambda: robin_alarm(rng),
         "quack_1.wav": lambda: quack(rng), "quack_2.wav": lambda: quack(rng, 2), "croak.wav": lambda: croak(rng),
         "splash.wav": lambda: splash(rng),
+        "hawk_scream.wav": lambda: scream(rng), "kek.wav": lambda: kek(rng), "owl_hoot.wav": lambda: hoot(rng),
+        "fox_bark.wav": lambda: bark(rng), "coyote_yips.wav": lambda: yips(rng), "scuffle.wav": lambda: scuffle(rng),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
              "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}

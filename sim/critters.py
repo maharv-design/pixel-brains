@@ -58,18 +58,19 @@ FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", 
 CELL = 4                       # tiles per food patch (a side)
 FOODS = ("bugs", "berries", "seeds", "nuts", "cones", "fungi", "grass", "browse", "grubs", "fish", "weed")
 BUGS, BERRIES, SEEDS, NUTS, CONES, FUNGI, GRASS, BROWSE, GRUBS, FISH, WEED = range(len(FOODS))
-FEEDS = ("ground", "bush", "tree", "graze", "browse", "trunk", "swim", "wade")
+FEEDS = ("ground", "bush", "tree", "graze", "browse", "trunk", "swim", "wade", "hunt")
 # (trunk: clings to trunks and snags, digging out grubs; swim: dabbles on open water;
 #  wade: stands in the shallows or on the shore, watching for fish)
 ROOSTS = ("tree", "conifer", "cover", "water")   # cover: under a bush (ground animals); water: out on the water
-ACTIVE = ("day", "dusk")       # day: rests at night; dusk: feeds dawn, dusk and night, lies up at midday
+ACTIVE = ("day", "dusk", "night")   # day: rests at night; dusk: feeds dawn, dusk and night, lies up at
+                                    # midday; night: hunts in the dark, roosts by day (owls)
 FLOCKS = ("never", "winter", "always")
 GROUPS = {"bird": ("back", "belly", "head", "wing", "beak"), "mammal": ("back", "belly", "tail")}   # (their colors)
 MOVES = ("fly", "climb", "run")   # fly: birds; climb: on the ground and up trees (squirrels); run: ground only
 GROUND, PERCH, FLY = range(3)  # where an animal is: on the ground, up in a plant, on the move (flying;
                                # for a climber, running and climbing)
 SIT, RUN, CLIMB, GRAZE = range(4)   # (the pose of an animal that doesn't fly, for drawing)
-SHAPES = ("bird", "squirrel", "rabbit", "deer", "woodpecker", "duck", "heron")   # which sprite it's drawn with
+SHAPES = ("bird", "squirrel", "rabbit", "deer", "woodpecker", "duck", "heron", "raptor", "owl", "canid", "cat")   # which sprite it's drawn with
 SNAG_PERCH = -10               # perch values at or below this: on a snag (SNAG_PERCH - its id), not a plant
 CLIMB_SPEED = 14.0             # art pixels a second up or down a trunk
 CANOPY = 4.0                   # tiles: tree to tree closer than this, a climber goes through the crowns
@@ -115,6 +116,22 @@ LIVE_RANGE = 28                # tiles from you: animals this close act moment t
 ALARM_REACH = 12               # tiles an alarm call carries (at alarm = 1)
 ALARM_TIME = 4.0               # seconds animals stay alarmed
 FEMALE, MALE = 0, 1
+# Hunting (PLAN.md 19e). A predator takes prey up to its own size, and only the young of bigger
+# kinds (coyotes take fawns; cougars, grown deer).
+HUNT_REACH = 3                 # patches each way a predator hunts over in a day (at least: a third of
+                               # its territory, so a hawk scans a wide stretch of country)
+PAIR_TERRITORY = 60            # tiles: newcomers of kinds this spread out come as a pair (one of each sex)
+WAIT_HUNT = 0.4                # hunters still hunt while resting: a hawk on a perch is watching the ground
+HUNTER_COST = 0.5              # hunters live slower: they rest most of the day and can go days between meals
+HUNT_TRIES = 5.0               # hunts a day, at full effort
+HUNT_SUCCESS = 0.5             # chance one comes off, when prey is plentiful...
+HUNT_HALF = 1.0                # ...and half that with this much (catchable, out in the open) prey about
+PREY_YIELD = 0.05              # meals a day a predator's home can spare per meal of prey living there
+FEAR_SCALE = 1.5               # predators about (weighted) that make prey feel fully in danger
+CHASE_REACH = 14               # tiles: near you, a hunter goes for prey this close
+CATCH_REACH = 1.3              # tiles: close enough at the end of a rush to grab
+CATCH = 0.45                   # chance a rush ends in a catch (less in cover)
+EAT_TIME = (20.0, 40.0)        # seconds a hunter sits eating after a catch
 ANTLERS = (0.1, 0.85)          # when in the year males carry antlers (grown through summer, shed in late winter)
 RUT = (0.55, 0.72)             # autumn: bucks join the does (the rest of the year they keep apart)
 
@@ -163,6 +180,7 @@ class Kind:
     female_colors: dict = None # how the females differ (any colors that change: a brown hen mallard)
     female_looks: str = None   # ...and how she looks before you know what she is
     antlers: bool = False      # the males grow antlers in summer and drop them in late winter (deer)
+    prey: dict = None          # predators: kinds it hunts -> how much it goes for each (0..1)
 
 
 def load(folder=FOLDER):
@@ -229,7 +247,16 @@ def load(folder=FOLDER):
             if k.female_colors:
                 k.female_colors = {**k.colors, **{c: tuple(v) for c, v in k.female_colors.items()}}
             out[key] = k
+    for key, k in out.items():
+        for p in (k.prey or {}):
+            if p not in out:
+                raise CritterError(f'data/critters, [{key}]: prey "{p}" is not an animal')
     return out
+
+
+def meal_of(prey, age):
+    """Meals one catch is worth: by the prey's size (a young one, less)."""
+    return (prey.size / 6) ** 2 * min(1.0, 0.3 + age / GROWN)
 
 
 KINDS = load()
@@ -239,6 +266,7 @@ ACTIVITY_WORDS = {
     (B.FORAGE, "tree"): "working through the branches for food", B.REST: "sitting quietly",
     (B.FORAGE, "trunk"): "hitching up a trunk, tapping for grubs", (B.FORAGE, "swim"): "dabbling for water plants",
     (B.FORAGE, "wade"): "standing still in the shallows, watching for fish",
+    (B.FORAGE, "hunt"): "watching the ground from a high perch",
     B.FLEE: "flying off", B.FLOCK: "joining the others",
 }
 MAMMAL_WORDS = {
@@ -248,6 +276,7 @@ MAMMAL_WORDS = {
 }
 GROUND_WORDS = {
     (B.FORAGE, "graze"): "grazing", (B.FORAGE, "browse"): "browsing on twigs and leaves",
+    (B.FORAGE, "hunt"): "prowling, nose to the ground",
     B.REST: "lying up in cover", B.FLEE: "bolting", B.FLOCK: "moving with the others",
 }
 
@@ -279,7 +308,7 @@ class Critters:
     ARRAYS = ("alive", "kind", "id", "x", "y", "alt", "ox", "mode", "act", "energy", "age", "life", "hx", "hy",
               "perch", "tx", "ty", "talt", "tox", "sx", "sy", "salt", "sox", "prog", "dist", "timer", "hop",
               "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at", "pose",
-              "broods", "sex")
+              "broods", "sex", "hunt", "meal_at")
 
     def __init__(self, world, capacity=256):
         self.world = world
@@ -297,8 +326,7 @@ class Critters:
         self.alarms = []           # [x, y, until (seconds), reach (tiles), kind index]: calls ringing out
         self.perch_spot = None     # set by the renderer: (plant, seed) -> (dx, alt) art pixels
         self.clock = 0.0           # live seconds
-        k = self.kinds
-        self.diet = np.array([[kd.diet.get(f, 0.0) for f in FOODS] for kd in k], np.float32)
+        self._kind_tables()
         self._scan()
         self.food = self.make * STOCK * 0.5           # the land starts with some food about
         self._scan()
@@ -312,17 +340,29 @@ class Critters:
         old = [k.key for k in self.kinds]
         self.kinds = [KINDS.get(key, k) for key, k in zip(old, self.kinds)] +                      [k for key, k in KINDS.items() if key not in old]
         self.kind_index = {k.key: i for i, k in enumerate(self.kinds)}
-        self.diet = np.array([[kd.diet.get(f, 0.0) for f in FOODS] for kd in self.kinds], np.float32)
+        self._kind_tables()
         for name in ("food", "make"):
             a = getattr(self, name)
             if a.shape[0] < len(FOODS):
                 setattr(self, name, np.concatenate([a, np.zeros((len(FOODS) - a.shape[0],) + a.shape[1:], a.dtype)]))
         if "sex" not in state:                       # (saves from before animals had a sex)
             self.sex = (self.rng.random(len(self.alive)) < 0.5).astype(np.int8)
+        if "hunt" not in state:
+            self.hunt = np.full(len(self.alive), -1, np.int32)
+            self.meal_at = np.full(len(self.alive), -1e9, np.float32)
         for name in self.ARRAYS:
             if not hasattr(self, name):
                 setattr(self, name, np.zeros(len(self.alive), np.int8))
         self.__dict__.pop("_food_of", None)          # (the plants' foods: worked out again)
+
+    def _kind_tables(self):
+        k = self.kinds
+        self.diet = np.array([[kd.diet.get(f, 0.0) for f in FOODS] for kd in k], np.float32)
+        self.prey = np.array([[(kd.prey or {}).get(o.key, 0.0) for o in k] for kd in k], np.float32)  # [hunter, prey]
+        self.sizes = np.array([kd.size for kd in k], np.float32)
+        self.hunter = self.prey.sum(1) > 0
+        self.hunt_reach = np.array([max(HUNT_REACH, round(kd.territory / CELL / 3)) for kd in k])
+        self.cost = np.where(self.hunter, HUNTER_COST, 1.0).astype(np.float32)
 
     # --- the store ---
 
@@ -332,7 +372,8 @@ class Critters:
                 "act": np.int8, "energy": f, "age": f, "life": f, "hx": f, "hy": f, "perch": i, "tx": f, "ty": f,
                 "talt": f, "tox": f, "sx": f, "sy": f, "salt": f, "sox": f, "prog": f, "dist": f, "timer": f,
                 "hop": f, "facing": np.int8, "gut": np.int16, "gut_parent": i, "gut_at": f, "stash": f,
-                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8, "broods": np.int8, "sex": np.int8}
+                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8, "broods": np.int8, "sex": np.int8,
+                "hunt": i, "meal_at": f}
         for name, dt in spec.items():
             old = getattr(self, name, None)
             new = np.zeros(cap, dt)
@@ -367,6 +408,8 @@ class Critters:
         self.gut[s] = -1
         self.facing[s] = 1 if self.rng.random() < 0.5 else -1
         self.bred[s] = -1
+        self.hunt[s] = -1
+        self.meal_at[s] = -1e9
         self.sex[s] = MALE if self.rng.random() < 0.5 else FEMALE
         self._settle(s)
         return s
@@ -458,6 +501,7 @@ class Critters:
         sel = np.isin(self._food_of[sp], (NUTS, CONES)) & mature
         self._nut = _group(cell[sel], slots[sel], n)
         self._biome_cell = self.world.terrain.biome[::CELL, ::CELL]
+        self._homes = {}
 
     def _water_places(self):
         """Where the water birds go (the land and water don't change): open fresh water to
@@ -502,7 +546,14 @@ class Critters:
 
     def _home(self, i):
         """Patches kind i could live in: its biomes, with somewhere to roost (trees; bushes for
-        ground animals; open water for ducks), and for waders, shallows close by."""
+        ground animals; open water for ducks), and for waders, shallows close by. (Worked out
+        once a day.)"""
+        cache = self.__dict__.setdefault("_homes", {})
+        if i not in cache:
+            cache[i] = self._work_out_home(i)
+        return cache[i]
+
+    def _work_out_home(self, i):
         k = self.kinds[i]
         home = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._roosts(k) > 0)
         if k.feeds == "wade":
@@ -540,7 +591,8 @@ class Critters:
         w = self.world
         biome = self._biome_cell
         area = w.width * w.height
-        for i, k in enumerate(self.kinds):
+        for i in sorted(range(len(self.kinds)), key=lambda i: self.hunter[i]):   # (hunters last: prey first)
+            k = self.kinds[i]
             cells = np.flatnonzero(self._home(i))
             if not len(cells):
                 continue
@@ -559,7 +611,22 @@ class Critters:
         if nothing else ate it)."""
         habitat = self._home(i)
         meals = (self.make * self.diet[i][:, None, None]).sum(0)
-        return float(meals[habitat].sum()) / NEED
+        out = float(meals[habitat].sum()) / NEED
+        if self.hunter[i]:                         # and what the prey living there can spare
+            out += float(self._prey_map(i)[habitat].sum()) * PREY_YIELD / (NEED * 0.5)
+        return out
+
+    def _prey_map(self, i):
+        """Per patch: the prey hunter i goes for living there, in meals (by size and liking)."""
+        live = self.living()
+        prey = live[self.prey[i, self.kind[live]] > 0]
+        prey = prey[(self.sizes[self.kind[prey]] <= self.kinds[i].size) | (self.age[prey] < GROWN)]
+        if not len(prey):
+            return np.zeros((self.h, self.w), np.float32)
+        cx = np.clip(self.x[prey].astype(np.int64) // CELL, 0, self.w - 1)
+        cy = np.clip(self.y[prey].astype(np.int64) // CELL, 0, self.h - 1)
+        worth = self.prey[i, self.kind[prey]] * (self.sizes[self.kind[prey]] / 6) ** 2
+        return np.bincount(cy * self.w + cx, worth, self.h * self.w).reshape(self.h, self.w).astype(np.float32)
 
     def territories(self, i):
         """About how many nesting pairs of kind i its habitat has room for."""
@@ -574,26 +641,40 @@ class Critters:
             n = int(room * ARRIVE + self.rng.random())
             if not n:
                 continue
-            score = ((self.food * self.diet[i][:, None, None]).sum(0) * self._home(i)).ravel()
+            score = (self.food * self.diet[i][:, None, None]).sum(0)
+            if self.hunter[i]:
+                score = score + _box(self._prey_map(i), int(self.hunt_reach[i]))
+            score = np.maximum(score * self._home(i), 0).ravel()
             if score.sum() <= 0:
                 continue
             for c in self.rng.choice(len(score), n, p=score / score.sum()):
                 cy, cx = divmod(int(c), self.w)
-                self.add(i, (cx + self.rng.random()) * CELL, (cy + self.rng.random()) * CELL,
-                         GROWN * self.rng.uniform(0.3, 1.5), 0.6, B.wild(1, self.rng)[0])
+                x, y = (cx + self.rng.random()) * CELL, (cy + self.rng.random()) * CELL
+                first = self.add(i, x, y, GROWN * self.rng.uniform(0.3, 1.5), 0.6, B.wild(1, self.rng)[0])
+                if k.territory >= PAIR_TERRITORY:           # wide-ranging kinds settle in as a pair
+                    mate = self.add(i, x + self.rng.normal(0, 2), y + self.rng.normal(0, 2),
+                                    GROWN * self.rng.uniform(1.0, 1.5), 0.6, B.wild(1, self.rng)[0])
+                    self.sex[mate] = 1 - self.sex[first]
+                    self.hx[mate], self.hy[mate] = self.hx[first], self.hy[first]
 
     def _settle(self, s):
         """Put an animal on a perch near its home (how the daily schedule leaves them)."""
         k = self.kinds[self.kind[s]]
         if k.moves == "run":                       # on the ground, beside a bush or a tree
             cover = self.perches_near(self.hx[s], self.hy[s], 1)
-            if cover:
-                p = int(cover[int(self.rng.integers(len(cover)))])
-                st = self.world.store
-                self.x[s] = st.x[p] + self.rng.uniform(-0.3, st.size[p] + 0.3)
-                self.y[s] = st.y[p] + st.size[p] + self.rng.uniform(0.05, 0.5)
-            else:
-                self.x[s], self.y[s] = self.hx[s], self.hy[s]
+            st, t = self.world.store, self.world.terrain
+            self.x[s], self.y[s] = self.hx[s], self.hy[s]
+            for p in self.rng.permutation(cover)[:6] if cover else ():
+                x = st.x[p] + self.rng.uniform(-0.3, st.size[p] + 0.3)
+                y = st.y[p] + st.size[p] + self.rng.uniform(0.05, 0.5)
+                ix, iy = min(t.width - 1, int(x)), min(t.height - 1, int(y))
+                if not t.is_water[iy, ix]:                  # (dry ground beside it, not in the creek)
+                    self.x[s], self.y[s] = x, y
+                    break
+            ix = min(t.width - 1, int(self.x[s])); iy = min(t.height - 1, int(self.y[s]))
+            if t.is_water[iy, ix]:
+                self._aim_ground(s, self.x[s], self.y[s])
+                self.x[s], self.y[s] = self.tx[s], self.ty[s]
             self.mode[s], self.perch[s], self.alt[s], self.ox[s], self.pose[s] = GROUND, -1, 0.0, 0.0, SIT
             return
         if k.roost == "water":                     # out on the water near home
@@ -674,10 +755,12 @@ class Critters:
         self.age[live] += 1
         far = live[~self.realized[live]]
         self._browsed = np.zeros((self.h, self.w), np.float32)
+        self._fear_map()
         if len(far):
             shares = B.think(self.brain[far], self._senses(far, daily=True))
             self._feed_daily(far, shares)
-            self.energy[far] = np.clip(self.energy[far] - COST - COLD_COST * self._cold(far)
+            self._hunt_daily(far, shares)
+            self.energy[far] = np.clip(self.energy[far] - (COST + COLD_COST * self._cold(far)) * self.cost[self.kind[far]]
                                        + REST_SAVE * shares[:, B.REST] - FLEE_COST * shares[:, B.FLEE], 0, 1)
         self._browse_saplings()
         yield
@@ -707,6 +790,87 @@ class Critters:
         for s in gone:
             self._settle(int(s))
 
+    def _fear_map(self):
+        """Per kind and patch: how many hunters of it range over there (weighted by how much
+        they go for it)."""
+        if not self.hunter.any():
+            self._fear = self._prey_food = None
+            return
+        live = self.living()
+        nk = len(self.kinds)
+        fear = np.zeros((nk, self.h, self.w), np.float32)
+        self._prey_food = np.zeros((nk, self.h, self.w), np.float32)
+        for j in np.flatnonzero(self.hunter):
+            self._prey_food[j] = _box(self._prey_map(j), 2) * 4
+        for j in np.flatnonzero(self.hunter):
+            sel = live[self.kind[live] == j]
+            if not len(sel):
+                continue
+            cx = np.clip(self.hx[sel].astype(np.int64) // CELL, 0, self.w - 1)
+            cy = np.clip(self.hy[sel].astype(np.int64) // CELL, 0, self.h - 1)
+            there = _box(np.bincount(cy * self.w + cx, minlength=self.h * self.w).reshape(self.h, self.w).astype(np.float32), int(self.hunt_reach[j]))
+            there /= max(1.0, (self.hunt_reach[j] / HUNT_REACH) ** 2) ** 0.5     # (a far-ranging hunter is spread thin)
+            for i in np.flatnonzero(self.prey[j] > 0):
+                fear[i] += self.prey[j, i] * there
+        self._fear = fear
+
+    def _hunt_daily(self, far, shares):
+        """Hunters away from you catch prey away from you, more where prey is plentiful and out
+        in the open: prey feeding in cover, or keeping watch, is harder to catch (see the module
+        notes)."""
+        if not self.hunter.any():
+            return
+        kinds = self.kind[far]
+        hunters = np.flatnonzero(self.hunter[kinds])
+        preyish = np.flatnonzero(self.prey.sum(0)[kinds] > 0)
+        self.caught_today = {}
+        if not len(hunters) or not len(preyish):
+            return
+        cand = far[preyish]
+        sh = shares[preyish]
+        ccx = np.clip(self.x[cand].astype(np.int64) // CELL, 0, self.w - 1)
+        ccy = np.clip(self.y[cand].astype(np.int64) // CELL, 0, self.h - 1)
+        cover = np.minimum(1.0, self._cover_per_cell[ccy, ccx] / 4)
+        young = self.age[cand] < GROWN
+        open_ = (0.3 + sh[:, B.FORAGE] + 0.5 * sh[:, B.FLOCK]) * (1 - 0.7 * cover) * (1 - 0.6 * sh[:, B.FLEE])
+        vul = open_ * np.where(young, 2.0, 1.0)
+        size_ok = self.sizes[self.kind[cand]]
+        alive = np.ones(len(cand), bool)
+        for j in self.rng.permutation(hunters):
+            s = int(far[j])
+            k = self.kinds[self.kind[s]]
+            if self.energy[s] > 0.85 and self.stash[s] >= k.stash:
+                continue
+            pcx, pcy = int(self.hx[s]) // CELL, int(self.hy[s]) // CELL
+            r = int(self.hunt_reach[self.kind[s]])
+            near = (np.abs(ccx - pcx) <= r) & (np.abs(ccy - pcy) <= r) & alive
+            w = self.prey[self.kind[s], self.kind[cand]] * near * vul * ((size_ok <= k.size) | young)
+            total = float(w.sum())
+            if total <= 0:
+                continue
+            tries = HUNT_TRIES * float(shares[j, B.FORAGE] + WAIT_HUNT * shares[j, B.REST])
+            tries = int(tries) + (self.rng.random() < tries % 1)
+            got = 0.0
+            for _ in range(tries):
+                if self.rng.random() >= HUNT_SUCCESS * total / (total + HUNT_HALF):
+                    continue
+                c = int(self.rng.choice(len(cand), p=w / total))
+                q = int(cand[c])
+                self.alive[q] = False
+                alive[c] = False
+                total -= float(w[c])
+                w[c] = 0.0
+                meals = meal_of(self.kinds[self.kind[q]], float(self.age[q]))
+                eat = min(meals, (1 - self.energy[s]) / MEAL)
+                self.energy[s] += eat * MEAL
+                self.stash[s] = min(k.stash, self.stash[s] + meals - eat)    # the rest cached for later
+                key = self.kinds[self.kind[q]].key
+                self.caught_today[key] = self.caught_today.get(key, 0) + 1
+                got += meals
+                self.got[s] = max(float(self.got[s]), min(1.0, got * 2))
+                if self.energy[s] > 0.85 and self.stash[s] >= k.stash or total <= 0:
+                    break
+
     def _cold(self, slots):
         w = self.world
         tx = np.clip(self.x[slots].astype(np.int64), 0, w.width - 1)
@@ -719,9 +883,14 @@ class Critters:
         cx = np.clip(self.x[slots].astype(np.int64) // CELL, 0, self.w - 1)
         cy = np.clip(self.y[slots].astype(np.int64) // CELL, 0, self.h - 1)
         food = (self.food[:, cy, cx].T * self.diet[self.kind[slots]]).sum(1)
+        pf = getattr(self, "_prey_food", None)
+        if pf is not None:                                   # hunters: prey about counts as food
+            food = food + pf[self.kind[slots], cy, cx]
         x = np.zeros((len(slots), B.NI), np.float32)
         x[:, 0] = 1 - self.energy[slots]
         x[:, 2] = 0.0 if daily else self._off_hours(self.kind[slots])
+        if daily and getattr(self, "_fear", None) is not None:     # hunters about: the danger of the day
+            x[:, 1] = np.minimum(1.0, self._fear[self.kind[slots], cy, cx] / FEAR_SCALE)
         x[:, 3] = self._cold(slots)
         x[:, 4] = food / (food + 2.0)
         cover = np.where(self._ground_kind[self.kind[slots]], self._cover_per_cell[cy, cx], self._trees_per_cell[cy, cx])
@@ -751,12 +920,15 @@ class Critters:
         return np.array([k.roost == "cover" for k in self.kinds])
 
     def _off_hours(self, kinds):
-        """Per animal: 1 in the hours it lies low (night for most; midday for dusk feeders)."""
-        dusk = np.array([k.active == "dusk" for k in self.kinds])[kinds]
-        return np.where(dusk, self._midday(), self._dark()).astype(np.float32)
+        """Per animal: 1 in the hours it lies low (night for most; midday for dusk feeders; the
+        day for owls)."""
+        active = np.array([ACTIVE.index(k.active) for k in self.kinds])[kinds]
+        return np.choose(active, [self._dark(), self._midday(), 1.0 - self._dark()]).astype(np.float32)
 
     def off_hours(self, s):
         k = self.kinds[self.kind[s]]
+        if k.active == "night":
+            return self._dark() < 0.5
         return self._midday() > 0.5 if k.active == "dusk" else self._dark() > 0.5
 
     def _feed_daily(self, slots, shares):
@@ -771,7 +943,7 @@ class Critters:
         got = np.zeros(len(slots), np.float32)
         for i in range(len(self.kinds)):
             sel = kinds == i
-            if not sel.any():
+            if not sel.any() or not self.diet[i].any():
                 continue
             diet = self.diet[i][:, None, None]
             usable = _box((self.food * diet).sum(0), RANGE)             # food it can use, over its range
@@ -954,13 +1126,23 @@ class Critters:
         flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else 0.55)
         danger = np.clip(1 - (d - flight) / flight, 0, 1)
         senses[:, 1] = danger
+        self._threat = {}                                  # prey slot -> where the hunter after it is
+        hunters = act[self.hunter[self.kind[act]] & ((self.act[act] == B.FORAGE) | (self.hunt[act] >= 0))]
+        if len(hunters):
+            D = np.hypot(self.x[act][:, None] - self.x[hunters][None], self.y[act][:, None] - self.y[hunters][None])
+            wary = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]][:, None] * 1.6
+            pd = np.clip(1 - (D - wary) / wary, 0, 1) * (self.prey[self.kind[hunters]][:, self.kind[act]].T > 0)
+            worst, by = pd.max(1), pd.argmax(1)
+            for j in np.flatnonzero(worst > senses[:, 1]):
+                self._threat[int(act[j])] = (float(self.x[hunters[by[j]]]), float(self.y[hunters[by[j]]]))
+            senses[:, 1] = np.maximum(senses[:, 1], worst)
         for a in self.alarms:
             ax, ay, _, reach, _ = a
             heard = np.clip(1 - np.hypot(self.x[act] - ax, self.y[act] - ay) / reach, 0, 1)
             listens = np.array([k.listens for k in self.kinds], np.float32)[self.kind[act]]
             senses[:, 7] = np.maximum(senses[:, 7], heard * listens)
         off = senses[:, 2] > 0.5                           # its hours for lying low (night, or midday)
-        self.energy[act] = np.clip(self.energy[act] - gdt * (COST + COLD_COST * senses[:, 3]), 0, 1)
+        self.energy[act] = np.clip(self.energy[act] - gdt * (COST + COLD_COST * senses[:, 3]) * self.cost[self.kind[act]], 0, 1)
         self.timer[act] -= dt
         # Rethink now if the timer's up, or if something scary just turned up (a reflex).
         urgent = ((senses[:, 1] > 0.6) | (senses[:, 7] > 0.5)) & (self.act[act] != B.FLEE)
@@ -983,6 +1165,10 @@ class Critters:
         prev = int(self.act[s])
         self.act[s] = choice
         self.timer[s] = self.rng.uniform(1.5, 4.0) if k.moves == "fly" else self.rng.uniform(4.0, 10.0)
+        if self.hunter[self.kind[s]]:
+            if choice == B.FORAGE and not self.off_hours(s) and self._chase(s, k, now):
+                return
+            self.hunt[s] = -1
         if k.moves == "run":
             self._start_on_foot(s, k, choice, prev, player, senses, now)
             return
@@ -992,7 +1178,8 @@ class Critters:
             self._dash(s, k, x, y, senses, now)
             return
         if choice == B.FLEE:
-            fx, fy = x - player.x, y - player.y
+            hx_, hy_ = self._threat_xy(s, player)
+            fx, fy = x - hx_, y - hy_
             if senses[7] > senses[1]:                      # running from an alarm call, not you
                 a = min(self.alarms, key=lambda a: (a[0] - x) ** 2 + (a[1] - y) ** 2, default=None)
                 if a is not None:
@@ -1060,6 +1247,77 @@ class Critters:
         gx, gy = self._food_spot(s, x, y)
         self._forage_at(s, k, gx, gy)
 
+    def _threat_xy(self, s, player):
+        """Where the danger is: the hunter after it, if that's what it saw, else you."""
+        return getattr(self, "_threat", {}).get(s, (player.x, player.y))
+
+    def _chase(self, s, k, now):
+        """A hunter near you goes after prey it can see: a fox or cougar stalks, then rushes;
+        a hawk or owl swoops. False if there's nothing to go after."""
+        x, y = float(self.x[s]), float(self.y[s])
+        if now - self.meal_at[s] < EAT_TIME[1] * 2 and self.energy[s] > 0.7:
+            return False                               # (just eaten)
+        q = int(self.hunt[s])
+        if not (q >= 0 and self.alive[q] and self.realized[q]
+                and math.hypot(self.x[q] - x, self.y[q] - y) < CHASE_REACH * 1.5):
+            live = self.living()
+            c = live[self.realized[live] & (self.prey[self.kind[s], self.kind[live]] > 0)]
+            c = c[(self.sizes[self.kind[c]] <= k.size) | (self.age[c] < GROWN)]
+            if k.moves != "fly":                           # (up a tree is safe from a fox)
+                c = c[self.alt[c] < 3]
+            if not len(c):
+                return False
+            d = np.hypot(self.x[c] - x, self.y[c] - y)
+            c, d = c[d < CHASE_REACH], d[d < CHASE_REACH]
+            if not len(c):
+                return False
+            q = int(c[np.argmin(d / self.prey[self.kind[s], self.kind[c]])])
+        self.hunt[s] = q
+        gx, gy = float(self.x[q]), float(self.y[q])
+        if self.mode[q] == FLY:                            # lead it a little
+            gx += (float(self.tx[q]) - gx) * 0.3
+            gy += (float(self.ty[q]) - gy) * 0.3
+        dist = math.hypot(gx - x, gy - y)
+        if k.moves == "fly":
+            self._aim_ground(s, gx, gy)
+            self.talt[s], self.tox[s] = float(self.alt[q]), float(self.ox[q])
+            self.timer[s] = dist / (k.fly_speed * 1.4) + 0.3
+        else:
+            self._ground_target(s, gx, gy)
+            self.timer[s] = 0.6 if dist < 5 else 1.2
+        self._go(s)
+        return True
+
+    def _rush_ends(self, s):
+        """The end of a rush or swoop: a catch, or (more often) a miss."""
+        q = int(self.hunt[s])
+        self.hunt[s] = -1
+        k = self.kinds[self.kind[s]]
+        if q < 0 or not self.alive[q] or math.hypot(self.x[q] - self.x[s], self.y[q] - self.y[s]) > CATCH_REACH:
+            self.timer[s] = min(self.timer[s], 0.4)
+            return
+        if k.moves != "fly" and self.alt[q] >= 3:
+            self.timer[s] = min(self.timer[s], 0.4)        # it made it up a tree
+            return
+        cx = min(self.w - 1, max(0, int(self.x[q]) // CELL))
+        cy = min(self.h - 1, max(0, int(self.y[q]) // CELL))
+        chance = CATCH * (1 - 0.6 * min(1.0, self._cover_per_cell[cy, cx] / 4))
+        if self.act[q] == B.FLEE:
+            chance *= 0.7                                  # it saw it coming
+        if self.rng.random() >= chance:
+            self.timer[s] = min(self.timer[s], 0.4)
+            return
+        self.alive[q] = False
+        meals = meal_of(self.kinds[self.kind[q]], float(self.age[q]))
+        eat = min(meals, (1 - self.energy[s]) / MEAL)
+        self.energy[s] = min(1.0, self.energy[s] + eat * MEAL)
+        self.stash[s] = min(k.stash, self.stash[s] + meals - eat)
+        self.meal_at[s] = self.clock
+        self.act[s] = B.REST
+        self.timer[s] = self.rng.uniform(*EAT_TIME)
+        self.mode[s], self.alt[s], self.pose[s] = GROUND, 0.0, SIT
+        self.world.events.emit("catch", float(self.x[s]), float(self.y[s]), k.key)
+
     def _food_spot(self, s, x, y):
         k = int(self.kind[s])
         cx, cy = int(x) // CELL, int(y) // CELL
@@ -1073,6 +1331,12 @@ class Critters:
         return best
 
     def _forage_at(self, s, k, gx, gy):
+        if k.feeds == "hunt" and k.moves == "fly":        # nothing in sight: watch from a high perch
+            trees = self.perches_near(gx, gy, 1, trees_only=True)
+            if trees:
+                self._perch_on(s, int(trees[int(self.rng.integers(len(trees)))]))
+                self._go(s)
+            return
         if k.feeds in ("swim", "wade"):
             spot = self.water_spot(gx, gy, 4, self._swim if k.feeds == "swim" else self._wade) \
                 or self.water_spot(self.x[s], self.y[s], 6, self._swim if k.feeds == "swim" else self._wade)
@@ -1101,7 +1365,7 @@ class Critters:
         x, y = float(self.x[s]), float(self.y[s])
         w = self.world
         if choice == B.FLEE:
-            tx, ty = player.x, player.y
+            tx, ty = self._threat_xy(s, player)
             if senses[7] > senses[1]:                      # an alarm call, not you
                 a = min(self.alarms, key=lambda a: (a[0] - x) ** 2 + (a[1] - y) ** 2, default=None)
                 if a is not None:
@@ -1194,6 +1458,11 @@ class Critters:
         """A rabbit or deer on its way: a walk, or a run (with a bound in it) when fleeing."""
         fleeing = self.act[s] == B.FLEE
         speed = k.run_speed if fleeing else max(k.hop_speed, k.run_speed * 0.25)
+        q = int(self.hunt[s])
+        if q >= 0:                                         # stalking, then the rush
+            close = math.hypot(self.x[q] - self.x[s], self.y[q] - self.y[s]) < 5
+            speed = k.run_speed * (1.0 if close else 0.35)
+            fleeing = close
         self.prog[s] = min(1.0, self.prog[s] + dt * speed / self.dist[s])
         u = float(self.prog[s])
         self.x[s] = self.sx[s] + (self.tx[s] - self.sx[s]) * u
@@ -1207,6 +1476,9 @@ class Critters:
         self.pose[s] = RUN
         if u >= 1:
             self.mode[s], self.alt[s] = GROUND, 0.0
+            if self.hunt[s] >= 0:
+                self._rush_ends(s)
+                return
             self.pose[s] = GRAZE if self.act[s] == B.FORAGE else SIT
 
     def _on_foot_life(self, s, k, dt, gdt):
@@ -1346,6 +1618,8 @@ class Critters:
             if t >= 1:
                 self.mode[s] = PERCH if self.perch[s] != -1 else GROUND
                 self.alt[s], self.ox[s] = self.talt[s], self.tox[s]
+                if self.hunt[s] >= 0:
+                    self._rush_ends(s)
             return
         if self.act[s] in (B.FORAGE, B.FLOCK):
             self._eat(s, k, gdt)
@@ -1369,6 +1643,8 @@ class Critters:
             self.alt[s] = 1.5 * max(0.0, math.sin(math.pi * min(1.0, (0.25 - min(0.25, self.hop[s])) / 0.25)))
             self.alt[s] = 0.0 if self.hop[s] > 0.25 else self.alt[s]
         elif mode == PERCH:
+            if k.active == "night" and self._dark() > 0.5 and self.rng.random() < dt * 0.03:
+                self.world.events.emit("bird_song", float(self.x[s]), float(self.y[s]), k.key)   # hoo-hoo
             self.hop[s] -= dt
             if self.hop[s] <= 0:                           # shuffle along the branch, look about
                 if self.rng.random() < 0.4:
@@ -1471,6 +1747,15 @@ class Critters:
         k = self.kinds[self.kind[s]]
         a = int(self.act[s])
         mammal = k.group == "mammal"
+        q = int(self.hunt[s])
+        if q >= 0 and self.alive[q]:
+            if k.moves == "fly":
+                return "swooping at something"
+            return "chasing something" if math.hypot(self.x[q] - self.x[s], self.y[q] - self.y[s]) < 5 else "stalking, low and slow"
+        if a == B.REST and self.clock - self.meal_at[s] < EAT_TIME[1]:
+            return "eating its catch"
+        if k.active == "night" and a == B.REST and self.off_hours(s):
+            return "roosting through the day, eyes half shut"
         if k.moves == "run":
             if self.off_hours(s) and a == B.REST:
                 return "lying up for the day" if k.active == "dusk" else "bedded down for the night"

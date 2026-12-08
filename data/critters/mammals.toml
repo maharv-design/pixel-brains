@@ -167,3 +167,101 @@ notes = """The deer of river bottoms and forest edges. Its coat is red-brown in 
 in winter. Alarmed, it snorts, stamps a forefoot and bounds away with its tail held high, \
 flashing white, a signal to other deer to follow. It browses shrubs and young trees, and \
 acorns are a favorite in autumn."""
+
+# --- hunters (PLAN.md 19e) ---
+
+[redfox]
+name = "Red Fox"
+looks = "small orange dog-like animal with a bushy tail"
+group = "mammal"
+moves = "run"
+shape = "canid"
+colors = { back = [196, 98, 42], belly = [236, 232, 222], tail = [178, 86, 38] }
+size = 8
+diet = { berries = 0.6, bugs = 0.4 }
+prey = { cottontail = 1.0, snowshoe = 0.8, redsquirrel = 0.4, robin = 0.3, mallard = 0.4 }
+feeds = "hunt"               # trots along with its nose down, listens, then pounces
+habitat = ["Meadow", "Broadleaf forest", "Prairie", "Dry scrub", "Wetland", "Conifer forest"]
+roost = "cover"
+active = "dusk"
+flight = 9.0
+hop_speed = 1.2
+run_speed = 6.5
+alarm = 0.3                  # a sharp bark
+listens = 0.3
+flock = "never"
+caches = []
+stash = 2                    # buries what it can't eat, to dig up later
+lifespan = [2, 6]
+clutch = 3                   # kits
+nest_days = 20
+density = 0.06
+territory = 150
+notes = """A fox hunts like a cat more than a dog: it stands still with its head cocked, listening \
+for a mouse under the grass, then leaps high and comes down on it with its front paws. It eats \
+rabbits, squirrels, birds' eggs, insects and plenty of berries, and buries what it can't finish. \
+It's most about at dawn and dusk."""
+
+[coyote]
+name = "Coyote"
+looks = "gray-brown wild dog with a black-tipped tail"
+group = "mammal"
+moves = "run"
+shape = "canid"
+colors = { back = [152, 132, 106], belly = [212, 202, 182], tail = [122, 106, 88] }
+size = 10
+diet = { berries = 0.5, bugs = 0.3 }
+prey = { cottontail = 1.0, snowshoe = 0.8, muledeer = 0.5, whitetail = 0.5, redsquirrel = 0.2 }
+feeds = "hunt"               # takes rabbits, and fawns in early summer
+habitat = ["Prairie", "Dry scrub", "Meadow", "Broadleaf forest", "Conifer forest"]
+roost = "cover"
+active = "dusk"
+flight = 12.0
+hop_speed = 1.2
+run_speed = 7.5
+alarm = 0.4                  # yips and a howl
+listens = 0.3
+flock = "never"
+caches = []
+stash = 2
+lifespan = [3, 10]
+clutch = 4                   # pups
+nest_days = 22
+density = 0.04
+territory = 200
+notes = """A clever, wary wild dog of open country. It hunts rabbits and ground squirrels, takes \
+deer fawns in early summer, and eats fruit, insects and carrion. At dusk family groups yip and \
+howl together. Where coyotes hunt, rabbits stay closer to cover."""
+
+[cougar]
+name = "Cougar"
+looks = "big tawny cat with a long tail"
+group = "mammal"
+moves = "run"
+shape = "cat"
+colors = { back = [178, 142, 102], belly = [228, 214, 192], tail = [150, 116, 80] }
+size = 14
+diet = {}
+prey = { muledeer = 1.0, whitetail = 1.0, snowshoe = 0.2, cottontail = 0.1 }
+feeds = "hunt"               # stalks deer from cover and rushes the last few yards
+habitat = ["Conifer forest", "Broadleaf forest", "Alpine", "Dry scrub"]
+roost = "cover"
+active = "dusk"
+flight = 18.0                # rarely seen: it slips away long before you know it's there
+hop_speed = 0.8
+run_speed = 9.0
+alarm = 0.0
+listens = 0.2
+flock = "never"
+caches = []
+stash = 4                    # covers a deer kill with leaves and comes back to it for days
+lifespan = [8, 13]
+clutch = 2                   # kittens
+nest_days = 30
+density = 0.01
+territory = 260
+notes = """The big cat of the western mountains, also called the mountain lion or puma. It hunts \
+deer alone, stalking close under cover and rushing the last few yards. It covers a kill with \
+leaves and comes back to it for days. Cougars are shy and wide-ranging: most hikers never see \
+one, only a track in the mud or a buried kill. Where cougars hunt, deer keep moving and browse \
+less in any one place."""

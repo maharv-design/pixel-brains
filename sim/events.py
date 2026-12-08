@@ -58,6 +58,7 @@ KINDS = {
     "drum": "a woodpecker drums on dead wood in spring (detail: its kind)",
     "peck": "a woodpecker taps at bark for grubs (detail: its kind)",
     "strike": "a heron stabs at a fish (detail: its kind)",
+    "catch": "a hunter catches its prey (detail: the hunter's kind)",
 }
 
 

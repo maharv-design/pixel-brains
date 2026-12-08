@@ -947,8 +947,8 @@ where creatures go about their own lives and deal with each other whether you wa
       off by year 6), woodpeckers 30-39, herons 9-11. Robins, jays, the ground animals and
       the plants stay about where they were. Cost: ~29 ms a sim day, up from ~23.
     - Still to do in 19c:
-      - Owls at night, and hawks and falcons, the first predators of small birds. They need
-        hunting, so build them with the predators (19e).
+      - Owls at night, and hawks and falcons, the first predators of small birds. ✅ Owl and
+        hawks added with the predators (19e); falcons still to come.
       - Migrants that pass through in spring and autumn: build them with the seasonal events
         (4c), which plan bird migration too.
       - Black-backed Woodpecker, the burn specialist that turns up only in fresh burns.
@@ -1020,9 +1020,54 @@ where creatures go about their own lives and deal with each other whether you wa
       - Ducklings trailing the hen.
       - Male birds singing more than females.
 19e. **Predators:**
-    - Fox, coyote, hawk and owl, with a rare cougar or wolf.
-    - They keep plant eaters in check, so population cycles emerge on their own (the
-      predator-prey ups and downs of the Lotka-Volterra model).
+    - Fox, coyote, hawk and owl, with a rare cougar or wolf. ✅ Added (Dec 2026):
+      - **Red Fox:** rabbits, hares, squirrels, birds and lots of berries.
+      - **Coyote:** rabbits, and deer fawns.
+      - **Red-tailed Hawk:** rabbits and squirrels in open country.
+      - **Cooper's Hawk:** small birds in the woods.
+      - **Great Horned Owl:** hunts at night (`active = "night"`) and hoots in the dark.
+      - **Cougar:** rare, shy, takes grown deer.
+    - How hunting works:
+      - A hunter's `prey` lists what it hunts. It takes prey up to its own size, and only
+        the young of anything bigger.
+      - Away from you, each day it catches prey in its range (a third of its territory). It
+        catches more where prey is plentiful and out in the open. Prey feeding under cover,
+        or keeping watch, is harder to catch. Young are easier.
+      - Prey feels the danger: a map of where hunters range feeds the brains' danger
+        input, so prey brains trade feeding against safety, and natural selection can tune
+        that.
+      - Hunters still hunt while resting (a hawk on a perch is watching). They burn energy
+        at half the rate, and can cache leftovers (`stash`).
+      - Wide-ranging newcomers arrive as a male and female pair.
+    - Near you, hunts happen in front of you:
+      - A fox or cougar stalks low and slow, then rushes. A hawk or owl swoops.
+      - Prey sees the hunter coming: it flees and gives alarm calls, and other animals heed
+        them.
+      - A rush ends in a catch about a third of the time (less in cover). Then the hunter
+        sits eating for half a minute.
+      - New event `catch`, with a soft scuffle sound. Squirrels up a tree are safe from foxes.
+    - Fixed along the way: ground animals no longer settle standing in a creek.
+    - 15-year count (Dec 2026):
+      | | Year 15 |
+      |---|---|
+      | Cooper's hawks | 3-5 |
+      | Owls | 1-3 |
+      | Red-tailed hawks | 0-2 (struggling) |
+      | Foxes | 13-18 |
+      | Coyotes | 7-11 |
+      | Cougars | 2-4 |
+      - Prey settles a little lower than before (cottontails 60-110, robins 50-70).
+      - Plants are unchanged.
+      - Cost: ~41 ms a sim day, up from ~29.
+    - Still to do:
+      - Red-tailed hawks often die out and come back: give them more room or prey.
+      - No clear Lotka-Volterra cycles yet. Prey wobbles but doesn't swing. A hare-lynx pair
+        (Canada lynx, planned in 4c) may show it best.
+      - A "landscape of fear" that moves where prey lives, not only how it spends its day
+        (plants would recover where hunters roam).
+      - Wolves.
+      - Tracks, scat and kills to find, for animals you rarely see (the cougar).
+      - Small birds mobbing an owl or hawk.
     - A "landscape of fear": plant eaters avoid open ground where they're hunted, so plants
       recover there (trophic cascades: real, but how strong they are is debated, as with the
       Yellowstone wolves).
@@ -1038,8 +1083,9 @@ the brain page layout (16) first on the list.
   0.3%): few tree generations, and the warning arrives about when they feel dry ground anyway.
   Make it arrive earlier or pay off more clearly so listening can visibly evolve.
 - Network speed (17): ~17 ms a sim day since the arbuscular layer joined (it was ~4 ms).
-- Animal speed (19): the daily animal step is ~29 ms a sim day with 11 kinds (~16 ms without
-  animals). Most of it is the daily food scan over every plant; look at it with the rest.
+- Animal speed (19): the daily animal step is ~41 ms a sim day with 17 kinds, hunters
+  included (~16 ms without animals). The food scan over every plant, feeding (box sums per
+  kind) and arrivals cost the most; look at them with the rest.
 - Mushroom counts: about 330 at year 20, against about 950 before the network existed. Tree
   mushrooms come up only where threads are thick. Check that you still come across them often
   enough while hiking.
