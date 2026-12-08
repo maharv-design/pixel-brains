@@ -2,7 +2,7 @@
 
 One save file (config.SAVE_PATH), written when you quit, every few minutes while you play
 (config.AUTOSAVE_MINUTES) and when you press F5. The next time you start the game it carries
-on from there.
+on from there. F9, pressed twice, deletes it and starts over: a new world and an empty journal.
 
 The journal and the world are kept as two separate parts of the file. The journal is yours
 (it already carries over to a new world), so it's the part that must never be lost: if the
@@ -53,6 +53,16 @@ def save(world, journal, player, settings, path=None):
         f.write(data)
     os.replace(tmp, path)
     return time.perf_counter() - start
+
+
+def delete(path=None):
+    """Delete the saved game (and any half-written one). Returns whether there was one."""
+    path = path or config.SAVE_PATH
+    had = os.path.exists(path)
+    for p in (path, path + ".tmp"):
+        if os.path.exists(p):
+            os.remove(p)
+    return had
 
 
 def load(path=None):

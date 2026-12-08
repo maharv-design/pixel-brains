@@ -18,6 +18,8 @@
     N                   generate a brand new world (your journal carries over)
     F5                  save now (it also saves every few minutes, and when you quit;
                         the next start carries on where you left off: sim/save.py)
+    F9                  delete your save and start over: a new world and an empty journal
+                        (press it twice: the first press only asks)
     I                   show more / fewer details in the inspector
     Esc                 close the journal, or quit
 
@@ -46,6 +48,7 @@ from ui.hud import Hud, date_text
 from ui.inspector import Inspector, describe
 from ui.journal_view import SECTIONS, JournalView
 
+FRESH_START_SECONDS = 5        # F9 twice within this long deletes the save
 SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6]
 PAGE_KEYS = SPEED_KEYS + [pygame.K_7]   # with the journal open, 1-7 turn to its pages
 OVERLAY_CYCLE = [None] + list(OVERLAYS)
@@ -149,6 +152,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         return saving.save(world, journal, player, {"speed": speed_index, "paused": paused,
                                                     "overlay": overlay_index, "zoom": cam.zoom_target})
     autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
+    fresh_start_until = 0.0                # F9 was pressed once: a second press before this starts over
 
     frame = 0
     running = True
@@ -272,6 +276,21 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     inspector.expanded = not inspector.expanded
                 elif event.key == pygame.K_n:
                     world, renderer, player, cam = new_game(screen, random.randrange(1_000_000))
+                elif event.key == pygame.K_F9:
+                    if time.perf_counter() > fresh_start_until:
+                        fresh_start_until = time.perf_counter() + FRESH_START_SECONDS
+                        hud.say("Press F9 again to delete your save and start over (new world, empty journal)")
+                    else:
+                        fresh_start_until = 0.0
+                        if not testing:
+                            saving.delete()
+                        world, renderer, player, cam = new_game(screen, config.SEED)
+                        journal = Journal()
+                        journal.look = lambda w, p: observe(w, p, renderer.plant_art)
+                        book = JournalView()
+                        overlay_index = 0
+                        hud.say("Save deleted: a fresh start")
+                        autosave_at = time.perf_counter() + config.AUTOSAVE_MINUTES * 60
                 elif event.key == pygame.K_F5:
                     took = save_game()
                     hud.say("Game saved" if took is not None else "(Not saving: this is a test run)")
