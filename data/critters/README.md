@@ -22,6 +22,9 @@ or biome that doesn't exist) stops the game with a message saying where.
 | `feeds` | `"ground"` | where it feeds: `ground` (hops about), `bush` (picks berries), `tree` (in the crowns), `graze` or `browse` (plant eaters), `trunk` (clings to trunks and snags), `swim` (dabbles on open fresh water), `wade` (stands in the shallows and along shores; it needs shallows close to home) |
 | `habitat` | `["Meadow", "Conifer forest"]` | biomes it lives in (it also needs trees to roost in) |
 | `roost` | `"tree"` | where it sleeps: `tree` (any), `conifer`, `cover` (on the ground under bushes and trees), or `water` (out on open fresh water: ducks) |
+| `female_colors` | `{ head = [130, 98, 66] }` | how females look different: any colors that change (a brown hen mallard). Leave it out if the sexes look alike |
+| `female_looks` | `"mottled brown duck"` | how a female looks before you know what she is (else `looks`) |
+| `antlers` | `true` | the males grow antlers in summer, carry them through the autumn rut and drop them in late winter |
 | `mixes` | `true` | joins mixed flocks with other kinds that mix (chickadees lead them in winter) |
 | `flight` | `4.0` | tiles: closer than this and it flies off (about half that if you stand still) |
 | `fly_speed`, `hop_speed` | `7.0`, `1.4` | tiles a second: flying (fliers only), pottering about |

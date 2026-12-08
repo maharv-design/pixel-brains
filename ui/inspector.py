@@ -184,17 +184,19 @@ def describe_critter(world, c):
     k = c.kind
     s = c.slot
     phase = world.climate.phase(world.time)
-    img, anchor = _critter_art.get(k, "sit", 1, phase >= 0.72 or phase < 0.06)
     crit = world.critters
+    img, anchor = _critter_art.get(k, "sit", 1, phase >= 0.72 or phase < 0.06,
+                                   crit.sex[s] == 0 and crit.age[s] >= GROWN_DAYS * 0.5, crit.has_antlers(s))
     age = float(crit.age[s])
     energy = float(crit.energy[s])
     looks = "plump and well fed" if energy > 0.65 else "busy feeding" if energy > 0.35 else "thin and hungry"
     return {
-        "title": k.looks[0].upper() + k.looks[1:],
+        "title": crit.looks(s)[0].upper() + crit.looks(s)[1:],
         "subtitle": crit.doing(s).capitalize(),
         "art": _Picture(img, anchor),
         "lines": ["A young one, this year's." if age < GROWN_DAYS else f"Looks {looks}."],
-        "rows": [("Biome", world.terrain.biome_name(int(crit.x[s]), int(crit.y[s]))),
+        "rows": [("Sex", crit.sex_text(s) or "can't tell by looking"),
+                 ("Biome", world.terrain.biome_name(int(crit.x[s]), int(crit.y[s]))),
                  ("Tile", f"{int(crit.x[s])}, {int(crit.y[s])}")],
     }
 

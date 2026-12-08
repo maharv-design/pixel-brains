@@ -57,7 +57,7 @@ from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
 from render.plant_art import Art, PlantArt
 from render.shadows import REACH as SHADOW_REACH, ShadowLayer, sun_for
-from sim.critters import CLIMB, FLY, GRAZE, PERCH, RUN
+from sim.critters import CLIMB, FEMALE, FLY, GRAZE, GROWN, PERCH, RUN
 from sim import critter_brain as CB
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
@@ -1184,7 +1184,8 @@ class Renderer:
                 frame = "swim"
             else:
                 frame = "sit"
-            img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]), winter)
+            img, anchor = self.critter_art.get(kind, frame, int(c.facing[s]), winter,
+                                               c.sex[s] == FEMALE and c.age[s] >= GROWN * 0.5, c.has_antlers(s))
             px, py = mx + float(c.ox[s]), my - float(c.alt[s])
             sx, sy = (px - left) * z, (py - top) * z
             self.blit_at_anchor(img, anchor, sx, sy, z)

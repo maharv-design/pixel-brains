@@ -114,6 +114,9 @@ ROOM = 0.6                     # newcomers come while there are fewer than this 
 LIVE_RANGE = 28                # tiles from you: animals this close act moment to moment
 ALARM_REACH = 12               # tiles an alarm call carries (at alarm = 1)
 ALARM_TIME = 4.0               # seconds animals stay alarmed
+FEMALE, MALE = 0, 1
+ANTLERS = (0.1, 0.85)          # when in the year males carry antlers (grown through summer, shed in late winter)
+RUT = (0.55, 0.72)             # autumn: bucks join the does (the rest of the year they keep apart)
 
 
 class CritterError(ValueError):
@@ -157,6 +160,9 @@ class Kind:
     winter_colors: dict = None # a different coat in winter (snowshoe hare: white)
     bounds: float = 0.0        # art pixels: how high it springs as it runs off (mule deer stot)
     mixes: bool = False        # joins mixed flocks of other kinds that mix (chickadees in winter)
+    female_colors: dict = None # how the females differ (any colors that change: a brown hen mallard)
+    female_looks: str = None   # ...and how she looks before you know what she is
+    antlers: bool = False      # the males grow antlers in summer and drop them in late winter (deer)
 
 
 def load(folder=FOLDER):
@@ -205,6 +211,9 @@ def load(folder=FOLDER):
             for c in (k.winter_colors or {}):
                 if c not in GROUPS[k.group]:
                     bad(f'winter_colors: "{c}" is not one of its colors')
+            for c in (k.female_colors or {}):
+                if c not in k.colors:
+                    bad(f'female_colors: "{c}" is not one of its colors')
             for food in list(k.diet) + list(k.caches):
                 if food not in FOODS:
                     bad(f'"{food}" is not a food: {", ".join(FOODS)}')
@@ -217,6 +226,8 @@ def load(folder=FOLDER):
             k.colors = {c: tuple(v) for c, v in k.colors.items()}
             if k.winter_colors:
                 k.winter_colors = {**k.colors, **{c: tuple(v) for c, v in k.winter_colors.items()}}
+            if k.female_colors:
+                k.female_colors = {**k.colors, **{c: tuple(v) for c, v in k.female_colors.items()}}
             out[key] = k
     return out
 
@@ -268,7 +279,7 @@ class Critters:
     ARRAYS = ("alive", "kind", "id", "x", "y", "alt", "ox", "mode", "act", "energy", "age", "life", "hx", "hy",
               "perch", "tx", "ty", "talt", "tox", "sx", "sy", "salt", "sox", "prog", "dist", "timer", "hop",
               "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at", "pose",
-              "broods")
+              "broods", "sex")
 
     def __init__(self, world, capacity=256):
         self.world = world
@@ -306,6 +317,8 @@ class Critters:
             a = getattr(self, name)
             if a.shape[0] < len(FOODS):
                 setattr(self, name, np.concatenate([a, np.zeros((len(FOODS) - a.shape[0],) + a.shape[1:], a.dtype)]))
+        if "sex" not in state:                       # (saves from before animals had a sex)
+            self.sex = (self.rng.random(len(self.alive)) < 0.5).astype(np.int8)
         for name in self.ARRAYS:
             if not hasattr(self, name):
                 setattr(self, name, np.zeros(len(self.alive), np.int8))
@@ -319,7 +332,7 @@ class Critters:
                 "act": np.int8, "energy": f, "age": f, "life": f, "hx": f, "hy": f, "perch": i, "tx": f, "ty": f,
                 "talt": f, "tox": f, "sx": f, "sy": f, "salt": f, "sox": f, "prog": f, "dist": f, "timer": f,
                 "hop": f, "facing": np.int8, "gut": np.int16, "gut_parent": i, "gut_at": f, "stash": f,
-                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8, "broods": np.int8}
+                "bred": np.int16, "realized": bool, "got": f, "alarm_at": f, "pose": np.int8, "broods": np.int8, "sex": np.int8}
         for name, dt in spec.items():
             old = getattr(self, name, None)
             new = np.zeros(cap, dt)
@@ -354,6 +367,7 @@ class Critters:
         self.gut[s] = -1
         self.facing[s] = 1 if self.rng.random() < 0.5 else -1
         self.bred[s] = -1
+        self.sex[s] = MALE if self.rng.random() < 0.5 else FEMALE
         self._settle(s)
         return s
 
@@ -857,15 +871,20 @@ class Critters:
             # Territories: only so many pairs nest in a home range; the rest wait (floaters).
             cells = (np.clip(self.hy[live].astype(np.int64) // CELL, 0, self.h - 1) * self.w
                      + np.clip(self.hx[live].astype(np.int64) // CELL, 0, self.w - 1))
-            nesting, reach = {}, {}
+            nesting, reach, males = {}, {}, {}
+            grown = self.age[live] >= GROWN
             for i, k in enumerate(self.kinds):
                 sel = (self.kind[live] == i) & (self.bred[live] == year)
                 reach[i] = max(0, round(k.territory / CELL) - 1)
                 nesting[i] = _box(np.bincount(cells[sel], minlength=self.h * self.w).reshape(self.h, self.w).astype(np.float32), reach[i])
+                sel = (self.kind[live] == i) & grown & (self.sex[live] == MALE)
+                males[i] = _box(np.bincount(cells[sel], minlength=self.h * self.w).reshape(self.h, self.w).astype(np.float32), reach[i] + 1)
             busy = {n[1] for n in self.nests}
             for j, s in enumerate(live):
-                if self.age[s] < GROWN or self.energy[s] < 0.55 or int(s) in busy:
+                if self.sex[s] != FEMALE or self.age[s] < GROWN or self.energy[s] < 0.55 or int(s) in busy:
                     continue
+                if males[int(self.kind[s])].flat[int(cells[j])] < 1:
+                    continue                       # no male of her kind about
                 k = self.kinds[self.kind[s]]
                 if self.bred[s] == year:
                     if self.broods[s] >= k.litters:
@@ -1136,6 +1155,8 @@ class Critters:
         if choice == B.FLOCK and k.flock != "never":
             same = self.living()
             same = same[(self.kind[same] == self.kind[s]) & self.realized[same] & (same != s)]
+            if k.antlers and not (RUT[0] <= w.climate.phase(w.time) < RUT[1]) and self.age[s] >= GROWN:
+                same = same[(self.sex[same] == self.sex[s]) | (self.age[same] < GROWN)]   # bucks apart from does
             close = same[np.hypot(self.x[same] - x, self.y[same] - y) < 16] if len(same) else same
             if len(close):
                 self._ground_target(s, float(self.x[close].mean()) + self.rng.normal(0, 2),
@@ -1421,6 +1442,30 @@ class Critters:
                 self.gut_at[s] = self.world.time + self.rng.uniform(0.02, 0.08)
 
     # --- for the inspector ---
+
+    def has_antlers(self, s):
+        k = self.kinds[self.kind[s]]
+        phase = self.world.climate.phase(self.world.time)
+        return bool(k.antlers and self.sex[s] == MALE and self.age[s] >= GROWN * 0.9
+                    and ANTLERS[0] <= phase < ANTLERS[1])
+
+    def sex_text(self, s):
+        """Male or female, if you can tell by looking (else None)."""
+        k = self.kinds[self.kind[s]]
+        male = self.sex[s] == MALE
+        if self.age[s] < GROWN * 0.5:
+            return None                            # (young ones all look alike)
+        if k.antlers:
+            if not male:
+                return "Female (no antlers)"
+            return "Male" if self.has_antlers(s) else "Male (antlers shed for the winter)"
+        if k.female_colors:
+            return "Male" if male else "Female"
+        return None
+
+    def looks(self, s):
+        k = self.kinds[self.kind[s]]
+        return k.female_looks if k.female_looks and self.sex[s] == FEMALE else k.looks
 
     def doing(self, s):
         k = self.kinds[self.kind[s]]

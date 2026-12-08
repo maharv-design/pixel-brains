@@ -998,6 +998,27 @@ where creatures go about their own lives and deal with each other whether you wa
       - Deer sprites look a bit small next to the player: scale them up.
       - Deer wearing their own game trails.
       - Elk, moose and the rest (4c).
+19d2. **Males and females** ✅ (Dec 2026): every animal is male or female (half and half),
+    and only females nest or have young, with a grown male of their kind close by.
+    - Where the real species look different, the art does too:
+      - Bucks grow antlers from late spring, carry them through the autumn rut and drop
+        them in late winter.
+      - The hen mallard is mottled brown with an orange bill.
+      - The female woodpecker has no red patch, and the female robin is paler.
+    - Outside the rut, deer herd by sex: does with the young, bucks apart.
+    - The inspector shows the sex only where you could tell by looking (antlers, colors).
+      Otherwise it says "can't tell by looking".
+    - Data fields: `female_colors`, `female_looks`, `antlers` (data/critters/README.md).
+    - 10-year count: with only females breeding, numbers settle lower but steady, and none
+      die out. Cottontails ~130 (was ~400), mallards ~65 (was ~150), chickadees ~150 (was
+      ~200), robins ~90 (was ~110). Deer, woodpeckers and herons are about the same, and so
+      are the plants.
+    - Later:
+      - Spotted fawns.
+      - Bucks a little bigger than does.
+      - Rutting bucks sparring in autumn.
+      - Ducklings trailing the hen.
+      - Male birds singing more than females.
 19e. **Predators:**
     - Fox, coyote, hawk and owl, with a rare cougar or wolf.
     - They keep plant eaters in check, so population cycles emerge on their own (the

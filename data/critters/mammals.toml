@@ -108,6 +108,7 @@ name = "Mule Deer"
 looks = "gray-brown deer with big ears and a black-tipped tail"
 group = "mammal"
 moves = "run"
+antlers = true               # bucks grow antlers in summer, fight for does in autumn, drop them in late winter
 shape = "deer"
 colors = { back = [142, 120, 96], belly = [214, 204, 184], tail = [234, 230, 222] }
 size = 12
@@ -139,6 +140,7 @@ name = "White-tailed Deer"
 looks = "red-brown deer that raises a white tail as it runs"
 group = "mammal"
 moves = "run"
+antlers = true               # bucks grow antlers in summer, fight for does in autumn, drop them in late winter
 shape = "deer"
 colors = { back = [164, 112, 68], belly = [222, 210, 190], tail = [242, 240, 234] }
 winter_colors = { back = [128, 110, 92] }

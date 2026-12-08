@@ -196,6 +196,9 @@ DEER = {
             ".eeeeeeee..."),
 }
 EYE = (26, 20, 16)
+ANTLER = (206, 186, 150)
+# Antlers, drawn up and back from the eye (dx, dy): a main beam with tines.
+ANTLER_PIXELS = ((-1, -2), (0, -2), (-1, -3), (-2, -3), (1, -3), (-2, -4), (0, -4), (-3, -4))
 LEGS = (40, 36, 34)
 
 
@@ -209,13 +212,16 @@ class CritterArt:
         self.shadow = pygame.Surface((3, 1), pygame.SRCALPHA)
         self.shadow.fill((0, 0, 0, 70))
 
-    def get(self, kind, frame, facing, winter=False):
+    def get(self, kind, frame, facing, winter=False, female=False, antlers=False):
         """(surface, anchor): the anchor is the pixel at the animal's feet."""
         winter = bool(winter and kind.winter_colors)
-        key = (kind.key, frame, facing, winter)
+        female = bool(female and kind.female_colors)
+        key = (kind.key, frame, facing, winter, female, antlers)
         hit = self.cache.get(key)
         if hit is None:
             c = kind.winter_colors if winter else kind.colors
+            if female:
+                c = {**c, **{n: v for n, v in kind.female_colors.items() if kind.female_colors[n] != kind.colors[n]}}
             if kind.shape in ("rabbit", "deer"):
                 colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE,
                           "n": _dark(c["back"], 0.5), "l": _dark(c["back"], 0.62)}
@@ -229,13 +235,23 @@ class CritterArt:
                           "l": c.get("legs", LEGS), "r": c.get("cap", c["head"]), "n": c.get("ring", c["head"])}
                 shape = BIRDS.get(kind.shape, FRAMES)
                 rows = shape.get(frame) or shape["sit"]
-            img = pygame.Surface((len(rows[0]), len(rows)), pygame.SRCALPHA)
+            top = 0
+            if antlers:
+                ey = next(y for y, row in enumerate(rows) if "k" in row)
+                top = max(0, 4 - ey)                       # room above the head for them
+            img = pygame.Surface((len(rows[0]) + (1 if antlers else 0), len(rows) + top), pygame.SRCALPHA)
             for y, row in enumerate(rows):
                 for x, ch in enumerate(row):
                     col = colors.get(ch)
                     if col is not None:
-                        img.set_at((x, y), col)
+                        img.set_at((x, y + top), col)
+            if antlers:
+                ex = rows[ey].index("k")
+                for dx, dy in ANTLER_PIXELS:
+                    px, py = ex + dx, ey + top + dy
+                    if 0 <= px < img.get_width() and 0 <= py < img.get_height():
+                        img.set_at((px, py), ANTLER)
             if facing < 0:
                 img = pygame.transform.flip(img, True, False)
-            hit = self.cache[key] = (img, (img.get_width() // 2, len(rows) - 1))
+            hit = self.cache[key] = (img, (len(rows[0]) // 2, len(rows) + top - 1))
         return hit

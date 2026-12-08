@@ -6,6 +6,7 @@ name = "American Robin"
 looks = "gray-brown bird with an orange breast"
 group = "bird"
 colors = { back = [104, 94, 84], belly = [214, 112, 56], head = [52, 48, 46], wing = [88, 80, 72], beak = [226, 178, 60] }
+female_colors = { belly = [204, 132, 88], head = [92, 86, 80] }   # paler: a washed-out breast, a gray-brown head
 size = 5                     # body length in art pixels
 diet = { bugs = 1.0, berries = 0.9 }
 feeds = "ground"             # hops on open ground near trees, pulling up worms
@@ -89,6 +90,8 @@ name = "Hairy Woodpecker"
 looks = "black and white bird with a red patch, clinging to a trunk"
 group = "bird"
 colors = { back = [32, 32, 34], belly = [228, 226, 218], head = [236, 234, 228], wing = [44, 44, 48], beak = [70, 70, 72], cap = [196, 40, 36] }
+female_colors = { cap = [32, 32, 34] }          # only the male has the red patch
+female_looks = "black and white bird clinging to a trunk"
 size = 6
 shape = "woodpecker"
 diet = { grubs = 1.0, bugs = 0.5, nuts = 0.2, berries = 0.2 }
@@ -117,6 +120,8 @@ name = "Mallard"
 looks = "duck with a shiny green head"
 group = "bird"
 colors = { back = [118, 108, 98], belly = [196, 194, 188], head = [36, 112, 66], wing = [142, 138, 132], beak = [228, 200, 64], ring = [240, 240, 234], legs = [230, 130, 50] }
+female_colors = { back = [120, 90, 60], belly = [152, 120, 84], head = [130, 98, 66], wing = [136, 104, 72], beak = [204, 124, 52], ring = [130, 98, 66] }
+female_looks = "mottled brown duck"             # the hen: brown, to hide on her nest
 size = 8
 shape = "duck"
 diet = { weed = 1.0, seeds = 0.8, bugs = 0.5 }
