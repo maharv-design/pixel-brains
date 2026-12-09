@@ -32,7 +32,7 @@ import numpy as np
 from sim import critter_brain as CB
 from sim import signs as SG
 from sim.critters import (CELL, EVENT_CALL, FEMALE, FLY, GROWN, KINDS, behaviors, event_behavior)
-from sim.journal import REACH, AnimalRecord, Count
+from sim.journal import REACH, RECORDINGS_KEPT, AnimalRecord, Count
 from sim.things import compass
 
 WATCH_REACH = 14.0           # tiles: farther than this you can't make it out
@@ -283,21 +283,31 @@ class Fieldwork:
             return "Nothing calling just now: listen, and press C as soon as you hear one"
         t, e = best
         k = KINDS[e.detail]
-        call = EVENT_CALL[e.kind]
-        words = (k.calls or {}).get(call)
+        words = (k.calls or {}).get(EVENT_CALL[e.kind])
         if words is None:
             return "Too faint to make anything of"
-        tile = (int(e.x), int(e.y))
-        rec = AnimalRecord("call", k.key, date, world.terrain.biome_name(*tile), tile, season_of(world),
-                           words, [event_behavior(k, e.kind)], time=time_of(world))
-        full = journal.note(rec)
+        full = self._keep(world, journal, date, k, e.kind, e.x, e.y, words)
         if full:
             return full
         self.recorded.add(t)
-        d = math.hypot(e.x - player.x, e.y - player.y)
-        where = compass(e.x - player.x, e.y - player.y)
-        off = "close by" if d < 4 else f"to the {where}, about {d:.0f} tiles off"
-        return f"You record {words}, {off} ({len(journal.notebook)} in your notebook)"
+        return self._recorded(player, journal, words, e.x, e.y)
+
+    def _keep(self, world, journal, date, k, event, x, y, words):
+        """A call into the notebook, and into your recordings. Returns a reason it won't go in."""
+        tile = (int(x), int(y))
+        rec = AnimalRecord("call", k.key, date, world.terrain.biome_name(*tile), tile, season_of(world),
+                           words, [event_behavior(k, event)], time=time_of(world), event=event)
+        full = journal.note(rec)
+        if not full:
+            journal.recordings.append(rec)
+            del journal.recordings[:-RECORDINGS_KEPT]
+        return full
+
+    def _recorded(self, player, journal, words, x, y):
+        d = math.hypot(x - player.x, y - player.y)
+        off = "close by" if d < 4 else f"to the {compass(x - player.x, y - player.y)}, about {d:.0f} tiles off"
+        return (f"You record {words}, {off} ({len(journal.notebook)} in your notebook; "
+                f"listen again in the journal, Animals)")
 
 
     # --- counts ---

@@ -4,7 +4,8 @@ All of it is drawn on top of the finished world picture:
   * a color the whole screen is multiplied by (white at noon, warm at dusk, deep blue at night,
     greyer under clouds), with a warm lantern glow around the character at night,
   * rain streaks or snowflakes (snow when it's below freezing where you stand),
-  * a fog haze, and lightning flashes in storms.
+  * fog: soft banks drifting on the wind, thin around you and thicker farther off,
+  * and lightning flashes in storms.
 
 Everything eases toward its target over a second or two, so weather rolls in instead of
 switching. Day and night only show at the live speed: at 1+ days per second it would strobe,
@@ -24,6 +25,11 @@ GOLDEN = (255, 196, 140)
 NIGHT = (58, 70, 118)
 SKY_DARKEN = {CLOUDY: 0.88, RAIN: 0.78, STORM: 0.62, FOG: 0.92}
 SUNNY = {CLOUDY: 0.35, RAIN: 0.15, STORM: 0.05, FOG: 0.15}
+FOG_COLOR = (206, 212, 218)
+FOG_CELL = 8                 # screen pixels per cell of the fog's own (smoothed) picture
+FOG_NEAR = 130               # screen pixels (at the starting zoom, 4) around you where it's thin...
+FOG_FAR = 560                # ...thickening out to here (zoom out and the same ground is fewer pixels)
+FOG_THIN, FOG_THICK = 28, 175   # its alpha close by and far off, in the thickest banks
 
 
 def mix(a, b, t):
@@ -60,6 +66,8 @@ class Atmosphere:
         self.wind = 0.3              # the wind's push on screen (-1 left .. 1 right), set by the renderer
         self._drift = 0.0            # how far the wind has carried rain and snow so far
         self._glow = {}
+        self._fog_noise = None       # two tiling layers of soft noise, the fog's banks
+        self._fog_img = None
 
     # --- state ---
 
@@ -175,8 +183,7 @@ class Atmosphere:
             self.haze.fill((150, 112, 80, int(110 * self.smoke)))
             screen.blit(self.haze, (0, 0))
         if self.fog * shows > 0.02:
-            self.haze.fill((200, 206, 214, int(120 * self.fog * shows)))
-            screen.blit(self.haze, (0, 0))
+            self._fog(screen, self.fog * shows, player_pos, zoom, color)
         if self.rain * shows > 0.02:
             self._rain(screen, self.rain * shows)
         if self.snow * shows > 0.02:
@@ -184,6 +191,46 @@ class Atmosphere:
         if self.flash * shows > 0.01:
             self.haze.fill((235, 240, 255, int(150 * self.flash * shows)))
             screen.blit(self.haze, (0, 0))
+
+    def _noise(self, n, cells, seed):
+        """An n x n tiling field of soft value noise, 0..1, with blobs about n / cells across."""
+        rng = np.random.default_rng(seed)
+        grid = rng.random((cells, cells)).astype(np.float32)
+        f = np.arange(n, dtype=np.float32) * cells / n
+        i0 = f.astype(int)
+        t = f - i0
+        t = t * t * (3 - 2 * t)
+        i1 = (i0 + 1) % cells
+        rows = grid[i0] * (1 - t)[:, None] + grid[i1] * t[:, None]
+        return rows[:, i0] * (1 - t)[None, :] + rows[:, i1] * t[None, :]
+
+    def _fog(self, screen, amount, player_pos, zoom, light):
+        """Fog: two layers of soft banks drifting with the wind at different speeds, thin where
+        you stand and thicker out toward the edges of the view, lit like everything else."""
+        gw, gh = self.w // FOG_CELL + 2, self.h // FOG_CELL + 2
+        if self._fog_noise is None:
+            self._fog_noise = (self._noise(128, 6, 11), self._noise(128, 14, 12))
+        big, small = self._fog_noise
+        drift = self._drift * 6 + self.t * 0.6
+        ys, xs = np.mgrid[0:gh, 0:gw].astype(np.float32)
+        def sample(field, dx, dy, scale):
+            ix = ((xs * scale + dx).astype(int)) % field.shape[1]
+            iy = ((ys * scale + dy).astype(int)) % field.shape[0]
+            return field[iy, ix]
+        banks = 0.65 * sample(big, drift * 1.0, self.t * 0.25, 0.55) + 0.35 * sample(small, drift * 1.8, -self.t * 0.4, 0.9)
+        banks = np.clip((banks - 0.25) / 0.6, 0, 1)
+        px, py = player_pos[0] / FOG_CELL, player_pos[1] / FOG_CELL
+        dist = np.hypot(xs - px, (ys - py) * 1.6) * FOG_CELL * 4 / max(zoom, 0.5)
+        far = np.clip((dist - FOG_NEAR) / (FOG_FAR - FOG_NEAR), 0, 1)
+        far = far * far * (3 - 2 * far)
+        alpha = (FOG_THIN + (FOG_THICK - FOG_THIN) * far * (0.45 + 0.55 * banks)) * amount
+        rgb = [int(c * v / 255) for c, v in zip(FOG_COLOR, light)]   # grey by day, dim blue at night
+        if self._fog_img is None or self._fog_img.get_size() != (gw, gh):
+            self._fog_img = pygame.Surface((gw, gh), pygame.SRCALPHA)
+        self._fog_img.fill((*rgb, 0))
+        pygame.surfarray.pixels_alpha(self._fog_img)[:] = alpha.T.astype(np.uint8)
+        big_img = pygame.transform.smoothscale(self._fog_img, (gw * FOG_CELL, gh * FOG_CELL))
+        screen.blit(big_img, (-FOG_CELL // 2, -FOG_CELL // 2))
 
     def _rain(self, screen, amount):
         n = int(len(self.drops) * amount)

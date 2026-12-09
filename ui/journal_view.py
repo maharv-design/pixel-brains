@@ -190,7 +190,7 @@ class JournalView:
             return self.brains.event(ev)
         if self.mode == "animals":
             if ev.type == pygame.MOUSEWHEEL:
-                return self.animals.move(-ev.y, journal)
+                return self.animals.wheel(-ev.y, pygame.mouse.get_pos(), journal)
             if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 return self.animals.click(ev.pos)
             return False

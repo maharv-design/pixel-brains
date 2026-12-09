@@ -1,5 +1,8 @@
 """The journal's Animals page (PLAN.md 19b): every kind of animal, birds then mammals.
 
+At the top of the list, your notebook: the pages waiting for the lab, and every call you've
+recorded (C), to click and hear again.
+
 The ones the lab has named (from your notebook: animals watched, calls recorded, signs taken)
 get a page: picture, field notes, where and when you've found it, what it eats (from its signs),
 its calls and signs, and its behaviors to witness, filled in as you see them; a map of where
@@ -9,8 +12,8 @@ beside the real numbers. The rest are blank lines, with the records the lab has 
 import numpy as np
 import pygame
 
-from sim.critters import FOODS, KINDS, behaviors
-from sim.journal import NAME_AFTER
+from sim.critters import CALLS, FOODS, KINDS, behaviors
+from sim.journal import NAME_AFTER, NOTEBOOK
 from sim.signs import TYPES
 
 TEXT = (235, 235, 220)
@@ -23,6 +26,8 @@ MAP = 132                     # the range map, pixels a side
 CHART_H = 104
 ROUTE_COLORS = ((255, 214, 120), (140, 200, 255), (230, 140, 200), (150, 220, 150), (240, 160, 110))
 GROUPS = (("bird", "Birds"), ("mammal", "Mammals"))
+BOOK = -1                     # the list's first line: your notebook and recordings
+HOW_WORDS = {"watch": "watched", "call": "recorded", "sign": "took"}
 ACTIVE_WORDS = {"day": "by day", "dusk": "at dawn, dusk and through the night", "night": "at night"}
 FOOD_WORDS = {"bugs": "bugs and worms", "berries": "berries", "seeds": "seeds", "nuts": "acorns", "cones": "conifer cones",
               "fungi": "mushrooms", "grass": "grass and flowers", "browse": "twigs and buds", "grubs": "beetle grubs",
@@ -46,6 +51,16 @@ def _wrap(font, text, width):
     return lines
 
 
+def _event_of(rec):
+    """The sound a recorded call was (sim/events.py), worked out for ones kept before it was saved."""
+    if rec.event:
+        return rec.event
+    k = KINDS[rec.key]
+    call = next((c for c, words in (k.calls or {}).items() if words == rec.what), "song")
+    evs = CALLS.get(call, ("bird_song",))
+    return next((e for e in evs if e.startswith(k.group)), evs[0])
+
+
 def _join(items):
     items = list(items)
     if len(items) <= 1:
@@ -62,15 +77,35 @@ class AnimalPage:
         self._pictures = {}
         self._art = None
         self._maps = {}
+        self._recs = []               # (rect, record): the recordings on screen, to click
+        self._play = None             # (event, kind key): a recording clicked, for main.py to play
+        self.rec_scroll = 0
+
+    def take_play(self):
+        """The recording just clicked, as (event, kind key) for the sound board, once."""
+        play, self._play = self._play, None
+        return play
 
     def order(self):
         return [k for g, _ in GROUPS for k in KINDS.values() if k.group == g]
 
     def move(self, step, journal):
-        self.selected = (self.selected + step) % len(self.order())
+        n = len(self.order()) + 1                              # (and the notebook, at the top)
+        self.selected = (self.selected + 1 + step) % n - 1
         return True
 
+    def wheel(self, step, pos, journal):
+        """The mouse wheel: over the recordings, scroll them; elsewhere, move down the list."""
+        if self.selected == BOOK and self._recs and pos[0] > self._recs[0][0].x:
+            self.rec_scroll = max(0, self.rec_scroll + step)
+            return True
+        return self.move(step, journal)
+
     def click(self, pos):
+        for rect, rec in self._recs:
+            if rect.collidepoint(pos):
+                self._play = (_event_of(rec), rec.key)
+                return True
         for rect, i in self._rows:
             if rect.collidepoint(pos):
                 self.selected = i
@@ -173,6 +208,53 @@ class AnimalPage:
         self._text(screen, "dots: yours, by route;  gray: how many really live here", (x, ly + self.small.get_linesize()),
                    FAINT, self.small)
 
+    def _draw_book(self, screen, rect, journal, px, py, pw):
+        """Your notebook: the pages waiting for the lab, then every call you've recorded."""
+        self._text(screen, "Your notebook", (px, py), TEXT, self.title)
+        y = self._para(screen, "Pages stay here until you study them at the lab (E at its door). Every call "
+                               "you record (C) is also kept below: click one to hear it again.",
+                       px, py + 40, min(pw, 640), DIM, self.small) + 10
+        waiting = journal.notebook
+        self._text(screen, f"Waiting for the lab  ({len(waiting)} of {NOTEBOOK} pages)", (px, y), GOLD, self.small)
+        y += self.small.get_linesize() + 2
+        if not waiting:
+            self._text(screen, "Nothing yet: watch animals (Q), record calls (C) or take signs (E).", (px + 8, y),
+                       FAINT, self.small)
+            y += self.small.get_linesize()
+        for r in waiting[-6:]:
+            y = self._para(screen, f"- {r.line()}, {r.date}, {r.biome.lower()}", px + 8, y, pw - 8, TEXT, self.small)
+        if len(waiting) > 6:
+            self._text(screen, f"  ...and {len(waiting) - 6} earlier", (px + 8, y), FAINT, self.small)
+            y += self.small.get_linesize()
+        y += 12
+        recs = journal.recordings[::-1]                          # newest first
+        self._text(screen, f"Recordings  ({len(recs)})", (px, y), GOLD, self.small)
+        y += self.small.get_linesize() + 4
+        if not recs:
+            self._para(screen, "None yet. When you hear a bird or an animal call, press C straight away.",
+                       px + 8, y, min(pw, 600), FAINT, self.small)
+            return
+        lh = self.small.get_linesize() + 4
+        room = max(1, (rect.bottom - y - 8) // lh)
+        self.rec_scroll = min(self.rec_scroll, max(0, len(recs) - room))
+        mouse = pygame.mouse.get_pos()
+        for n, rec in enumerate(recs[self.rec_scroll:self.rec_scroll + room]):
+            r = pygame.Rect(px, y + n * lh, pw, lh)
+            if r.collidepoint(mouse):
+                glow = pygame.Surface(r.size, pygame.SRCALPHA)
+                glow.fill((255, 240, 150, 30))
+                screen.blit(glow, r)
+            self._recs.append((r, rec))
+            who = KINDS[rec.key].name if journal.knows_animal(rec.key) else "? ? ?"
+            pending = any(p is rec for p in journal.notebook)
+            self._text(screen, ">", (px + 4, r.y + 2), GOLD, self.small)
+            self._text(screen, rec.what, (px + 20, r.y + 2), TEXT, self.small)
+            tail = f"{who}   {rec.date}, {rec.biome.lower()}" + ("   (not studied yet)" if pending else "")
+            self._text(screen, tail, (px + max(260, pw // 2), r.y + 2), DIM, self.small)
+        if len(recs) > room:
+            self._text(screen, f"{self.rec_scroll + 1}-{min(len(recs), self.rec_scroll + room)} of {len(recs)}: "
+                               "scroll for more", (px, rect.bottom - self.small.get_linesize() - 2), FAINT, self.small)
+
     def draw(self, screen, rect, journal, world, list_w):
         x0, y0 = rect.x - 1, rect.y - 1
         kinds = self.order()
@@ -182,7 +264,7 @@ class AnimalPage:
                    (x0 + 14, y0 + 32), DIM, self.small)
 
         # --- the list ---
-        lines = []
+        lines = [("row", f"Your notebook  ({len(journal.notebook)})", BOOK)]
         for g, label in GROUPS:
             sel = [i for i, k in enumerate(kinds) if k.group == g]
             lines.append(("head", f"{label}  {sum(journal.knows_animal(kinds[i].key) for i in sel)}/{len(sel)}", None))
@@ -211,9 +293,14 @@ class AnimalPage:
                 glow.fill((255, 240, 150, 36))
                 screen.blit(glow, r)
                 pygame.draw.rect(screen, (255, 240, 150), r, 1)
-            self._text(screen, text, (x0 + 24, y + 1), TEXT if journal.knows_animal(kinds[i].key) else FAINT)
+            known = i == BOOK or journal.knows_animal(kinds[i].key)
+            self._text(screen, text, (x0 + 24, y + 1), GOLD if i == BOOK else TEXT if known else FAINT)
 
         # --- the page ---
+        self._recs = []
+        if self.selected == BOOK:
+            self._draw_book(screen, rect, journal, x0 + list_w + 20, y0 + 16, rect.w - list_w - 40)
+            return
         k = kinds[self.selected]
         px, py, pw = x0 + list_w + 20, y0 + 16, rect.w - list_w - 40
         e = journal.animals.get(k.key)

@@ -116,6 +116,8 @@ ARRIVE = 0.02                  # newcomers a day, as a share of the room there i
 ROOM = 0.6                     # newcomers come while there are fewer than this share of what the land feeds
 
 OBSERVE_GAP = 0.5              # seconds: the choices of an animal you watch are noted at most this often
+SING_RATE = 0.15              # songs (or drums) a second from a bird resting on a perch
+DAWN_CHORUS = 3.0             # ...this many times as often in the two hours after sunrise
 HISTORY_EVERY = 4              # days between counts of every kind kept in Critters.history
 HISTORY_KEPT = 900             # ...this many (about 30 years)
 LIVE_RANGE = 28                # tiles from you: animals this close act moment to moment
@@ -1052,6 +1054,14 @@ class Critters:
         x[:, 6] = np.minimum(1.0, (same[cells * len(self.kinds) + self.kind[slots]] - 1) / 3)
         return x
 
+    def _sing_rate(self, k):
+        """How often a perched animal sings (or calls, or drums) right now: most of all at dawn."""
+        if k.group == "mammal":
+            return 0.04
+        w = self.world
+        rise = 0.5 - w.climate.day_length(w.time) / 2
+        return SING_RATE * (DAWN_CHORUS if 0 <= (w.time % 1) - rise < 2 / 24 else 1.0)
+
     def _dark(self):
         w = self.world
         tod = w.time % 1.0
@@ -1830,7 +1840,7 @@ class Critters:
                 if self.rng.random() < 0.4:
                     self.facing[s] = -self.facing[s]
                 self.hop[s] = self.rng.uniform(1.0, 4.0)
-            if self.act[s] == B.REST and not self._dark() and self.rng.random() < dt * 0.04:
+            if self.act[s] == B.REST and not self._dark() and self.rng.random() < dt * self._sing_rate(k):
                 phase = self.world.climate.phase(self.world.time)
                 if k.group == "mammal":
                     if self.rng.random() < 0.4:            # a squirrel's rattle: "this tree is mine"

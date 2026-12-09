@@ -49,6 +49,7 @@ LAB_REACH = 2.5              # tiles from the lab door to study samples
 HOURS_PER_SAMPLE = 1         # time at the microscope
 NOTEBOOK = 20                # records the field notebook holds
 NAME_AFTER = 2               # records of one kind of animal before the lab can name it
+RECORDINGS_KEPT = 300       # calls kept to play back (the oldest go)
 CHOICES_KEPT = 600           # choices kept per animal brain reading (the newest)
 CHECK_AFTER = 12             # choices before the lab judges a fitted brain on choices held back
 SIGHTINGS_KEPT = 300         # places you've found each animal (for its page's map)
@@ -253,6 +254,7 @@ class AnimalRecord:
     time: str = ""           # "day", "dusk" or "night"
     choices: list = None     # watched: [(what it sensed, what it chose)] for the lab to fit its brain
     hunters: float = 0.0     # watched: how many hunters of it range where it lives (the lab knows)
+    event: str = ""          # a call: the sound it was (sim/events.py), to play it back
 
     def about(self):
         """What this record is of, before the lab names it: "the gray-brown bird with an orange
@@ -322,6 +324,7 @@ class Journal:
         self.brains_read = 0         # ...how many on the last trip to the lab
         self.binoculars = False      # lent by the lab once it has named an animal (sim/fieldwork.py)
         self.route_counts = []       # Count: your counts along routes, oldest first
+        self.recordings = []         # AnimalRecord: every call you've recorded, oldest first (to play back)
         self.routes = []             # where each route starts (tile)
 
     def __setstate__(self, state):
@@ -331,6 +334,9 @@ class Journal:
         if isinstance(state.get("counts"), list):   # saved before it was renamed route_counts
             state = dict(state); state["route_counts"] = state.pop("counts")
         self.__dict__.update(state)
+        if not self.recordings:                       # (saved before recordings were kept: the calls still about)
+            self.recordings = [r for r in self.notebook + [r for rs in self.pending.values() for r in rs]
+                               if r.how == "call"]
 
     def known(self, key):
         return key in self.entries

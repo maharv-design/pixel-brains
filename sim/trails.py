@@ -15,8 +15,10 @@ How the trails are made:
                  trail. So wherever you find a trail, either way along it leads back to the lab
                  in the end, and signposts at the forks say which way is shortest.
   4. Condition  - near the lab the trail is well kept (bare and clear). Farther out it's rough
-                 (grass grows on it, fallen trees block it now and then). Above the treeline and
-                 out in open, rocky country it fades to a faint trail you follow by its cairns.
+                 (grass grows on it, fallen trees block it now and then). Out in open, brushy
+                 country (scrub, prairie, dunes) it stays a trail, with cairns along it as well,
+                 since bushes hide it from afar. Only up in the mountains, above the treeline
+                 where little grows to hide it, does it fade to a faint trail you follow by its cairns.
 """
 import heapq
 import math
@@ -30,6 +32,10 @@ NONE, KEPT, ROUGH, FAINT = 0, 1, 2, 3
 CONDITION_NAMES = {KEPT: "Trail (well kept)", ROUGH: "Trail (rough)", FAINT: "Faint trail"}
 LAB_SIZE = 3
 KEPT_DISTANCE = 26            # tiles of trail from the lab that are kept clear
+CAIRN_FAINT = 5               # tiles between cairns on a faint mountain trail
+CAIRN_OPEN = 9                # ...and on a trail through open, brushy country
+OPEN_COUNTRY = (SCRUB, PRAIRIE, DUNES)
+VERSION = 2                   # 2: scrub trails stay trails, with cairns (saved worlds catch up on load)
 HEURISTIC = 1.0               # A* estimate per tile still to go (higher: faster, a little less perfect)
 NEIGHBORS8 = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 
@@ -95,6 +101,7 @@ class TrailNetwork:
         # tile-to-tile roughness), so trails curve and wander instead of running dead straight.
         self._noise = fractal_noise(rng, h, w, cells=(12, 6), weights=(1.0, 0.5)) * 2.0 + rng.random((h, w)) * 0.4
         self._flat = None
+        self.version = VERSION
 
         on_trail = np.zeros((h, w), bool)
         own = []                                             # each trail's own stretch (past the last fork)
@@ -457,12 +464,38 @@ class TrailNetwork:
         for y, x in np.argwhere(self.on_trail):
             d = self.distance[y, x]
             b = t.biome[y, x]
-            if b == ALPINE or t.elevation[y, x] >= high or (b == SCRUB and d > 40):
-                self.grid[y, x] = FAINT                      # open country: follow the cairns
+            if b == ALPINE or t.elevation[y, x] >= high:
+                self.grid[y, x] = FAINT                      # the mountains: follow the cairns
             elif d <= KEPT_DISTANCE:
                 self.grid[y, x] = KEPT
             else:
                 self.grid[y, x] = ROUGH
+
+    def _cairn_here(self, x, y, since):
+        c = self.grid[y, x]
+        if c == FAINT:
+            return since >= CAIRN_FAINT
+        return c == ROUGH and self.terrain.biome[y, x] in OPEN_COUNTRY and since >= CAIRN_OPEN
+
+    def refresh(self):
+        """A saved world's trails, brought up to today's rules: the conditions worked out again
+        and any new cairns added (old ones stay). Returns the cairns that are new."""
+        self._set_conditions()
+        new = set()
+        for path in self.paths:
+            since = 99
+            for x, y in path:
+                since += 1
+                if (x, y) in self.cairns:
+                    since = 0
+                elif self.terrain.kind[y, x] == LAND and self._cairn_here(x, y, since):
+                    new.add((x, y))
+                    since = 0
+        new -= {tile for tile, _ in self.log_sites}
+        self.cairns |= new
+        self._grid = self.grid.tolist()
+        self.version = VERSION
+        return new
 
     def _place_cairns_and_logs(self):
         t, rng = self.terrain, self.rng
@@ -474,7 +507,7 @@ class TrailNetwork:
                 water = t.kind[y, x] != LAND
                 since_cairn += 1
                 since_log += 1
-                if c == FAINT and not water and since_cairn >= 5:
+                if not water and self._cairn_here(x, y, since_cairn):
                     self.cairns.add((x, y))
                     since_cairn = 0
                 if (c == ROUGH and not water and t.biome[y, x] in (FOREST, CONIFER)   # (where trees grow)

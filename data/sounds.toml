@@ -11,7 +11,7 @@
 #   limit     most copies playing at once (default 3)
 #
 # [ambient.<layer>]    a looping background sound, faded in and out by audio/ambience.py
-#                      (layers: rain, wind, river, lake, birds, crickets, frogs, fire)
+#                      (layers: rain, wind, river, lake, crickets, frogs, fire)
 #   file      the loop (it should loop without a click)
 #   volume    0..1 at its loudest
 #
@@ -352,10 +352,6 @@ volume = 0.45
 
 [ambient.lake]
 file = "lake.wav"
-volume = 0.3
-
-[ambient.birds]
-file = "birds.wav"
 volume = 0.3
 
 [ambient.crickets]

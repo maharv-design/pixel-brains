@@ -61,7 +61,7 @@ from sim.network import HELP_SAVES, WATER_SAVES, Network, soil_gain
 from sim import brain as B
 from sim import genes as G
 from sim.things import Boulder, Cairn, Lab, Log, Marker, Signpost, Snag
-from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, TrailNetwork, find_lab_site
+from sim.trails import FAINT, KEPT, LAB_SIZE, ROUGH, VERSION as TRAILS_VERSION, TrailNetwork, find_lab_site
 from sim.weather import STORM, Climate
 
 BARE_BED = 0.1           # lake beds poorer than this are bare sand and gravel: open water
@@ -122,8 +122,7 @@ class World:
         # what kind of water it is (0 land, 1 shallow lake: reeds, 2 a level deeper:
         # lilies only, 3 river or deep: nothing),
         # how tall the plant on it is (0 = empty), and whether a thing (boulder, log...) is on it.
-        cond = self.trails.grid
-        self._trail_max = np.where(cond == KEPT, 0, np.where(cond == ROUGH, 1, np.where(cond == FAINT, 2, 99)))
+        self._trail_limits()
         shallow = (t.kind == LAKE) & (t.depth == 1) & bed
         pond = (t.kind == LAKE) & (t.depth == 2) & bed
         # (nothing grows in the sea: these are freshwater plants)
@@ -267,6 +266,16 @@ class World:
         for p in self.plants.values():
             p.species = SPECIES[p.species.key]
         self._species_tables()
+        if getattr(self.trails, "version", 1) < TRAILS_VERSION:     # a world saved under older trail rules
+            for x, y in sorted(self.trails.refresh()):
+                if self.things[y][x] is None and self._occ[y, x] == 0:
+                    self.add_thing(Cairn(x, y, self._thing_id()))
+            self._trail_limits()
+
+    def _trail_limits(self):
+        """Per tile, the tallest plant the trail there lets grow."""
+        cond = self.trails.grid
+        self._trail_max = np.where(cond == KEPT, 0, np.where(cond == ROUGH, 1, np.where(cond == FAINT, 2, 99)))
 
     def _thing_id(self):
         self._next_thing_id -= 1                     # plants count up from 1, things down from -2

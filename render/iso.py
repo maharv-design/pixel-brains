@@ -51,8 +51,9 @@ MEADOW_TINT = (112, 128, 76)     # moist rich ground looks a little green even b
 SNOW = (226, 232, 238)
 TRAIL_DIRT = (200, 176, 132)     # trodden earth, paler than the soil around it
 TRAIL_GRAVEL = (206, 200, 186)   # high up the trail is loose pale gravel
+TRAIL_LIFT = 34                  # a trail is always at least this much paler than the ground beside it
 # Trail look per condition: (half-width in tiles, how strongly it shows, how patchy 0..1)
-TRAIL_STYLE = {KEPT: (0.44, 0.92, 0.15), ROUGH: (0.32, 0.62, 0.45), FAINT: (0.22, 0.38, 0.7)}
+TRAIL_STYLE = {KEPT: (0.44, 0.92, 0.15), ROUGH: (0.34, 0.72, 0.38), FAINT: (0.24, 0.48, 0.6)}
 
 # Ground color of each biome, and how strongly it replaces the plain soil color.
 BIOME_GROUND = {
@@ -315,6 +316,7 @@ class IsoMap:
         t = self.terrain
         high = self.terrain.upsample(((t.biome == ALPINE) | (t.elevation >= LEVELS - 2)).astype(np.float32), SUB)
         trail = np.array(TRAIL_DIRT, np.float32) * (1 - high[..., None]) + np.array(TRAIL_GRAVEL, np.float32) * high[..., None]
+        trail = np.maximum(trail, np.minimum(250, color + TRAIL_LIFT))   # on pale ground: paler still, to show
         color = color * (1 - 0.16 * rim[..., None])
         k = strength[..., None]
         return color * (1 - k) + trail * k

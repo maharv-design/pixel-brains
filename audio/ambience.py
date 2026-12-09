@@ -68,10 +68,6 @@ def lake(s):
     return ramp(s.lake, 0.02, 0.3) * (1 - 0.5 * ramp(s.river, 0, 0.1))
 
 
-def birds(s):
-    return s.day * (0.25 + 0.75 * ramp(s.cover, 0.05, 0.4)) * (1 - s.rain) * ramp(s.temp, -2, 5)
-
-
 def crickets(s):
     return (1 - s.day) * ramp(s.grass, 0.1, 0.5) * ramp(s.temp, 10, 18) * (1 - s.rain)
 
@@ -84,7 +80,7 @@ def fire(s):
     return ramp(s.fire, 0.0, 0.05)
 
 
-LAYERS = {"rain": rain, "wind": wind, "river": river, "lake": lake, "birds": birds,
+LAYERS = {"rain": rain, "wind": wind, "river": river, "lake": lake,
           "crickets": crickets, "frogs": frogs, "fire": fire}
 
 

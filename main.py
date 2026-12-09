@@ -271,6 +271,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                                               pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
                 if book.mouse(event, world, journal):
                     world.events.emit("page")
+                play = book.animals.take_play()
+                if play:
+                    sound.play(*play)               # a recording played back from the journal
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False

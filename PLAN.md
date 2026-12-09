@@ -1125,12 +1125,30 @@ where creatures go about their own lives and deal with each other whether you wa
       - A species page that pools all your readings of one kind, region by region (a
         hierarchical fit: each animal's prior is the average of its kind, not the instinct).
       - Notes on what it ate and when, and how close it let you come, as their own readings.
-19g. **Fictional creatures** (later, Dec 2026, with the fictional plants): a few very rare
-    made-up animals to reward exploring, kept clearly separate from the real ones.
+19g. **Fictional creatures** (set aside, Dec 2026: comes back with the story, Phase 4d, and
+    with the fictional plants; whether the player becomes an alien may change what fits): a
+    few very rare made-up animals to reward exploring, kept clearly separate from the real ones.
 
 **Phase 4b: polish (after the critters, Dec 2026)**
 Time set aside to bug fix, play-test every feature and refine them before the hands-on parts:
 the brain page layout (16) first on the list.
+- Done (Dec 2026):
+  - ✅ Rabbits and hares redrawn: round and hunched with tall ears and a white puff of a tail,
+    so they no longer read as squirrels (render/critter_art.py).
+  - ✅ Bird sounds come only from real birds: the old background birdsong loop (from before
+    the birds existed) is gone, so every song you hear is a bird near you that you can find
+    and record (C). To make up for it, perched birds sing more, most of all in a dawn
+    chorus for two hours after sunrise, and less at midday while they feed.
+  - ✅ Recordings: every call you record is kept to hear again: Journal, Animals, "Your
+    notebook" at the top of the list, which also shows the pages waiting for the lab.
+  - ✅ Fog: soft banks drifting on the wind instead of a flat grey sheet, thin around you
+    and thicker out toward the edges of the view, and dimmed at night (render/atmosphere.py).
+    Later idea: fog that pools in valleys and over water, and lifts as the morning warms.
+  - ✅ Trails: only in the mountains (above the treeline, little to hide it) does a trail fade
+    to faint, cairns only. Through scrub, prairie and dunes it stays a trail, with cairns as
+    well. A trail is always drawn a little paler than the ground beside it, so it shows on
+    tan scrub and sand as well as on dark forest floor. Saved worlds get the new cairns when
+    they load.
 - Network listening (17): after 20 years trees still ignore the drought signal (a shift under
   0.3%): few tree generations, and the warning arrives about when they feel dry ground anyway.
   Make it arrive earlier or pay off more clearly so listening can visibly evolve.
@@ -1168,11 +1186,7 @@ the brain page layout (16) first on the list.
 - Sound bugs (noticed Dec 2026, low priority):
   - Making a new world (N) keeps playing the old world's sounds over the loading screen.
     Stop or fade every channel before building the new world.
-  - Bird chirps sometimes seem to play with no birds in sight (not confirmed). Likely cause:
-    there's a background birdsong loop (`ambient.birds` in data/sounds.toml, from before the
-    birds existed) that plays regardless of the real birds. Check that first, then songs from
-    birds hidden behind trees or just off screen. Tie bird sounds to birds you could see or
-    plausibly hear.
+  - ✅ Bird chirps with no birds in sight: the background birdsong loop is gone (see above).
 
 **Phase 4c: many more species (after the polish, Dec 2026)**
 A big push of new real species, plants and animals, so every walk turns up something new.
