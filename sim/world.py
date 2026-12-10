@@ -54,6 +54,7 @@ from sim.rivers import Rivers
 from sim.water import WaterHealth
 from sim.seedbank import SeedBank
 from sim.shore import Shore
+from sim.ocean import Ocean
 from sim.census import Census
 from sim.waters import Waters
 from sim.varieties import CHECK_EVERY, Varieties
@@ -179,6 +180,7 @@ class World:
         self.seedbank = SeedBank(self)        # seeds waiting in the soil
         self.census = Census()                # plant counts over the years, for the graph
         self.waters = Waters(self)            # names, samples, stepping stones, log jams
+        self.ocean = Ocean(self)              # the sea off the shore: currents, upwelling, plankton
         self.varieties = Varieties(self)      # local varieties and rare forms (sim/varieties.py)
 
         # Births and deaths since the renderer last looked (so it can fade them in and out),
@@ -278,6 +280,8 @@ class World:
             self._trail_limits()
         if "shore" not in state:                            # a world saved before the seashore: work it out
             self._add_shore()
+        if "ocean" not in state:                            # ...or before you could sample the sea
+            self.ocean = Ocean(self)
 
     def _add_shore(self):
         """Give a saved world its seashore (the same one a new world with its seed gets): the
@@ -616,7 +620,7 @@ class World:
         self._temp_offset = self.climate.temp_offset()
         self._check_stress()
         chores = [self._update_rivers, lambda: self.floods.day_steps(self.rng), lambda: self.water.new_day(self),
-                  lambda: self.shore.day_step(self),
+                  lambda: self.shore.day_step(self), lambda: self.ocean.new_day(self),
                   lambda: self.seedbank.day_steps(self.rng), lambda: self.census.record(self),
                   lambda: self.waters.new_day(self.random)]
         if self.day % CHECK_EVERY == 0:

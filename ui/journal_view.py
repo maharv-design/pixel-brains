@@ -4,7 +4,8 @@
                   picture, field notes and what you've learned; the rest are blank lines to fill.
   Animals         every kind of animal, named from your notebook (ui/animal_page.py).
   Field guide     the classifier you've trained from your samples (ui/guide_page.py).
-  Lakes & Rivers  the waters you've tested, with every reading.
+  Waters          the lakes, rivers and sea you've tested: every reading, and the small life
+                  in each jar under the microscope (ui/waters_page.py).
   Brains          the brain inspector: plant brains read at the lab (ui/brain_page.py), and
                   with G, animal brains worked out from what you watched (ui/animal_brain_page.py).
   Underground     the fungus network under the trees: clues, root samples, a map (ui/network_page.py).
@@ -20,13 +21,13 @@ import pygame
 import config
 from sim.journal import CAPACITY, CATEGORIES, NOTEBOOK, RootSample, WaterSample, category, unknown_name
 from ui.animal_page import AnimalPage
-from sim.waters import verdict, words
 from ui.brain_page import BrainPage
 from ui.evo_graph import EvolutionGraph
 from ui.animal_brain_page import AnimalBrainPage
 from ui.guide_page import GuidePage
 from ui.inspector import SPECIAL_HOST_WORDS
 from ui.network_page import NetworkPage
+from ui.waters_page import WatersPage
 from ui.graph import PopulationGraph
 
 TEXT = (235, 235, 220)
@@ -41,7 +42,7 @@ W, H = 1040, 630             # a page (the whole book is TAB taller)
 FOOT = 40                    # the backpack line at the bottom of every page
 LIST_W = 260
 PICTURE = 180
-SECTIONS = [("plants", "Plants"), ("animals", "Animals"), ("guide", "Field guide"), ("waters", "Lakes & Rivers"), ("brains", "Brains"), ("underground", "Underground"),
+SECTIONS = [("plants", "Plants"), ("animals", "Animals"), ("guide", "Field guide"), ("waters", "Waters"), ("brains", "Brains"), ("underground", "Underground"),
             ("web", "Web of plants"),
             ("populations", "Populations")]
 
@@ -103,7 +104,6 @@ class JournalView:
     def __init__(self):
         self.open = False
         self.mode = "plants"         # which page: a key of SECTIONS
-        self.water_sel = 0
         self.selected = 0
         self.scroll = 0
         self.font = pygame.font.Font(None, 19)
@@ -121,6 +121,7 @@ class JournalView:
         self.underground = NetworkPage(self.font, self.small, self.head, self.title)
         self.guide = GuidePage(self.font, self.small, self.head, self.title)
         self.animals = AnimalPage(self.font, self.small, self.head, self.title)
+        self.waters = WatersPage(self.font, self.small, self.head, self.title)
 
     def order(self, world):
         """Species in journal order: by category, then as listed in species.py."""
@@ -139,9 +140,7 @@ class JournalView:
         if self.mode == "animals":
             return self.animals.move(step, journal)
         if self.mode == "waters":
-            n = len(journal.world_waters(world)) if journal else 0
-            self.water_sel = (self.water_sel + step) % n if n else 0
-            return bool(n)
+            return self.waters.move(step, journal, world)
         n = len(world.species_list)
         self.selected = (self.selected + step) % n
         return True
@@ -197,16 +196,13 @@ class JournalView:
         if ev.type == pygame.MOUSEWHEEL:
             return self.move(-ev.y, world, journal)
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            return self.click(ev.pos)
+            return self.waters.click(ev.pos) if self.mode == "waters" else self.click(ev.pos)
         return False
 
     def click(self, pos):
         for rect, i in self._rows:
             if rect.collidepoint(pos):
-                if self.mode == "waters":
-                    self.water_sel = i
-                else:
-                    self.selected = i
+                self.selected = i
                 return True
         return False
 
@@ -240,7 +236,7 @@ class JournalView:
         self._draw_tabs(screen, x0, y0)
         page = pygame.Rect(x0 + 1, y0 + 1, W - 2, H - FOOT)
         if self.mode == "waters":
-            self._draw_waters(screen, journal, world, x0, y0)
+            self.waters.draw(screen, page, journal, world, LIST_W)
         elif self.mode == "web":
             self.web.draw(screen, world, journal, plant_art, dt, page)
         elif self.mode == "populations":
@@ -290,105 +286,9 @@ class JournalView:
         hint = ("drag to move   wheel zoom   click a node   Tab pages   J close" if self.mode == "web" else
                 "Tab pages   J close" if self.mode == "populations" else
                 "W/S move   A/D situation   drag sliders   G plants/animals   Tab pages   J close" if self.mode == "brains" else
+                "W/S water   A/D what's in the jar   Tab pages   J close" if self.mode == "waters" else
                 "W/S move   Tab pages   J close")
         self._text(screen, hint, (x0 + W - 14 - self.small.size(hint)[0], y0 + H - 25), FAINT, self.small)
-
-    def _draw_waters(self, screen, journal, world, x0, y0):
-        waters = journal.world_waters(world)
-        self._text(screen, "Lakes & Rivers", (x0 + 14, y0 + 12), GOLD, self.head)
-        self._text(screen, f"{len(waters)} tested in this world", (x0 + 14, y0 + 32), DIM, self.small)
-        lh = self.font.get_linesize()
-        px, py, pw = x0 + LIST_W + 20, y0 + 16, W - LIST_W - 40
-        self._rows = []
-        if not waters:
-            hint = ("No water tested yet. Point at a lake or river and press E to fill a sample jar, "
-                    "then study it at the lab: you'll learn the water's name and start its record.")
-            for n, line in enumerate(wrap(self.font, hint, pw)):
-                self._text(screen, line, (px, py + 40 + n * lh), DIM)
-            return
-        self.water_sel = min(self.water_sel, len(waters) - 1)
-        top = y0 + 54
-        for n, (body, page) in enumerate(waters[:(H - 100) // lh]):
-            y = top + n * lh
-            rect = pygame.Rect(x0 + 8, y, LIST_W - 16, lh)
-            self._rows.append((rect, n))
-            if n == self.water_sel:
-                glow = pygame.Surface(rect.size, pygame.SRCALPHA)
-                glow.fill((255, 240, 150, 36))
-                screen.blit(glow, rect)
-                pygame.draw.rect(screen, (255, 240, 150), rect, 1)
-            self._text(screen, page.name, (x0 + 24, y + 1))
-
-        body, page = waters[self.water_sel]
-        f = world.waters.facts(body)
-        self._text(screen, page.name, (px, py), TEXT, self.title)
-        kind = ("Lake" if page.kind == "lake" else "River system") + f", {f['size']} tiles of water"
-        self._text(screen, kind, (px, py + 34), DIM)
-        y = py + 60
-        last = page.readings[-1][1]
-        for line in wrap(self.font, verdict(last), pw):
-            self._text(screen, line, (px, y), GOLD)
-            y += lh
-        # The readings, newest first.
-        y += 6
-        cols = [("Sampled", 0), ("Clarity", 150), ("Temp", 215), ("Nutrients", 265), ("Algae", 340), ("Oxygen", 395)]
-        for label, dx in cols:
-            self._text(screen, label, (px + dx, y), DIM, self.small)
-        y += lh
-        for date, r in list(reversed(page.readings))[:7]:
-            wd = words(r)
-            vals = [date.replace("Year ", "Y").replace(" day ", " "), wd["clarity"], wd["temp"], wd["nutrients"],
-                    wd["algae"], wd["oxygen"]]
-            for (label, dx), v in zip(cols, vals):
-                self._text(screen, v, (px + dx, y), TEXT, self.small)
-            y += lh - 2
-        if len(page.readings) > 7:
-            self._text(screen, f"...and {len(page.readings) - 7} older", (px, y), FAINT, self.small)
-            y += lh - 2
-        # What lives in it, and what's muddying it (as it is today).
-        y += 8
-        plants = sorted(f["plants"].items(), key=lambda kv: -kv[1])
-        known = [world.species_list[world.sp_index[k]].name for k, _ in plants if journal.known(k)]
-        unknown = sum(1 for k, _ in plants if not journal.known(k))
-        names = known[:6] + ([f"{len(known) - 6} more"] if len(known) > 6 else [])
-        if unknown:
-            kinds = f"{unknown} kind{'s' if unknown != 1 else ''}"
-            names.append(f"{kinds} you don't know yet" if names else f"{kinds}, none you know yet")
-        grows = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1] if names else ""
-        clues = []
-        if f["fords"]:
-            clues.append(f"{f['fords']} trail ford{'s' if f['fords'] != 1 else ''}"
-                         + (f" ({f['stones']} with stepping stones)" if f["stones"] else " stirring up mud"))
-        if f["bare"] > 0.25:
-            clues.append(f"bare banks ({100 * f['bare']:.0f}% of the shore): cuttings would hold them")
-        if f["burned"]:
-            clues.append("fresh burns upstream washing ash and mud in")
-        if f["jams"]:
-            clues.append(f"{f['jams']} log jam{'s' if f['jams'] != 1 else ''} catching mud, with deep pools")
-        facts = [("Water plants", grows or "none yet"), ("Affected by", "; ".join(clues) or "nothing much: it's left alone"),
-                 ("First tested", page.first_date), ("Samples", str(len(page.readings)))]
-        for label, value in facts:
-            self._text(screen, label, (px, y), DIM)
-            lines = wrap(self.font, value, pw - 120)
-            for n, line in enumerate(lines):
-                self._text(screen, line, (px + 120, y + n * lh))
-            y += lh * max(1, len(lines)) + 2
-        # Every reading so far, as a little chart: is it getting better or worse?
-        if len(page.readings) >= 2:
-            y += 10
-            ch = min(100, y0 + H - 78 - y)
-            if ch > 40:
-                pygame.draw.rect(screen, FAINT, (px, y, pw, ch), 1)
-                rs = [r for _, r in page.readings]
-                n = len(rs)
-                for label, color, vals, lx in (("clarity", (150, 200, 230), [1 - r["mud"] for r in rs], 0),
-                                               ("oxygen", (140, 210, 140), [r["oxygen"] for r in rs], 70),
-                                               ("algae", (200, 210, 90), [r["algae"] for r in rs], 140)):
-                    pts = [(px + 4 + (pw - 8) * k / (n - 1), y + ch - 4 - (ch - 8) * v) for k, v in enumerate(vals)]
-                    pygame.draw.lines(screen, color, False, pts, 2)
-                    self._text(screen, label, (px + lx, y + ch + 4), color, self.small)
-                note = "every sample, oldest to newest"
-                self._text(screen, note, (px + pw - self.small.size(note)[0], y + ch + 4), FAINT, self.small)
 
     def _variety_facts(self, world, journal, sp):
         """The varieties of this species you've identified, and a hint of how many more are out there."""

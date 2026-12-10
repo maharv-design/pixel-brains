@@ -1,0 +1,402 @@
+# The small life in a jar of water: what the lab sees under the microscope (sim/plankton.py).
+# Each [table] is one organism; the table name is its key. Fresh water first, then the sea.
+# How the fields work is in sim/plankton.py. In short: `base` is how many there are in a jar
+# when everything suits it, and the rest say what suits it.
+
+# ---------------------------------------------------------------- fresh water: the algae
+
+[asterionella]
+name = "Asterionella"
+common = "star diatom"
+water = "fresh"
+group = "diatom"
+unit = "mL"
+base = 300
+temp = [2, 16]
+nutr = 0.4
+mud = -0.6
+flow = "lake"
+season = [0.0, 0.25]
+about = "Glassy cells joined in little stars. They bloom in cool, clear lakes in spring, before the water warms."
+
+[navicula]
+name = "Navicula"
+common = "boat diatom"
+water = "fresh"
+group = "diatom"
+unit = "mL"
+base = 120
+temp = [1, 24]
+nutr = 0.2
+mud = 0.2
+about = "Boat-shaped diatoms that glide over stones and mud. In almost every jar of fresh water."
+
+[spirogyra]
+name = "Spirogyra"
+common = "pond silk"
+water = "fresh"
+group = "green alga"
+unit = "mL"
+base = 40
+temp = [12, 28]
+nutr = 0.7
+mud = -0.3
+flow = "still"
+about = "Threads of green alga with their chloroplasts wound in a spiral. The green silk in warm, still shallows."
+
+[volvox]
+name = "Volvox"
+common = "rolling ball alga"
+water = "fresh"
+group = "green alga"
+unit = "mL"
+base = 6
+temp = [14, 26]
+nutr = 0.5
+mud = -0.5
+flow = "lake"
+season = [0.25, 0.55]
+about = "Hollow green balls of hundreds of cells, slowly rolling through the water. Summer lakes."
+
+[microcystis]
+name = "Microcystis"
+common = "blue-green algae"
+water = "fresh"
+group = "cyanobacterium"
+unit = "mL"
+base = 30
+temp = [17, 30]
+nutr = 1.0
+algae = 8.0
+flow = "still"
+harm = "Some Microcystis make a liver toxin: keep dogs out of a green lake."
+about = "Not a true alga but a bacterium that makes food from sunlight. In a warm, rich lake in late summer it turns the water pea-soup green."
+
+# ---------------------------------------------------------------- fresh water: the tiny animals
+
+[paramecium]
+name = "Paramecium"
+common = "slipper animalcule"
+water = "fresh"
+group = "protozoan"
+unit = "mL"
+base = 25
+temp = [6, 28]
+nutr = 0.9
+mud = 0.3
+flow = "still"
+about = "A single cell shaped like a slipper, rowing itself along with thousands of tiny hairs. It eats bacteria, so it's thickest where something is rotting."
+
+[vorticella]
+name = "Vorticella"
+common = "bell animalcule"
+water = "fresh"
+group = "protozoan"
+unit = "mL"
+base = 12
+temp = [4, 26]
+nutr = 0.6
+about = "A little bell on a stalk, fixed to a speck of plant. Touch it and the stalk coils up like a spring."
+
+[keratella]
+name = "Keratella"
+common = "rotifer"
+water = "fresh"
+group = "rotifer"
+unit = "mL"
+base = 3
+temp = [4, 26]
+nutr = 0.4
+flow = "still"
+about = "One of the smallest animals there is, in a spiny armored case, sweeping food in with a crown of beating hairs."
+
+[daphnia]
+name = "Daphnia"
+common = "water flea"
+water = "fresh"
+group = "water flea"
+unit = "L"
+base = 60
+temp = [6, 24]
+nutr = 0.3
+oxygen = 0.45
+mud = -0.5
+flow = "lake"
+about = "A see-through crustacean you can watch the heart beat in. It grazes the algae down: a lake with plenty of water fleas stays clear."
+
+[cyclops]
+name = "Cyclops"
+common = "copepod"
+water = "fresh"
+group = "copepod"
+unit = "L"
+base = 40
+temp = [2, 24]
+nutr = 0.2
+oxygen = 0.35
+flow = "still"
+about = "A tiny crustacean with one red eye in the middle of its head. Females carry two egg sacs like saddlebags."
+
+[mosquito_larva]
+name = "Mosquito larvae"
+common = "wrigglers"
+water = "fresh"
+group = "insect larva"
+unit = "L"
+base = 4
+temp = [14, 30]
+nutr = 0.6
+flow = "still"
+season = [0.2, 0.6]
+score = 3
+about = "They hang head-down from the surface, breathing through a tube in their tail, and wriggle away when a shadow passes."
+
+# ---------------------------------------------------------------- fresh water: from the bed
+# (a scoop of the bottom goes in the jar too: the larger animals there tell you most about
+# how clean the water has been, week after week, not just today)
+
+[mayfly_nymph]
+name = "Mayfly nymphs"
+common = "mayfly"
+water = "fresh"
+group = "insect larva"
+unit = "L"
+base = 8
+temp = [1, 17]
+nutr = -0.3
+oxygen = 0.75
+mud = -0.8
+flow = "river"
+score = 10
+about = "Flat, with feathery gills down their sides that need clean, oxygen-rich water. Finding them means the stream has been healthy for a long while."
+
+[stonefly_nymph]
+name = "Stonefly nymphs"
+common = "stonefly"
+water = "fresh"
+group = "insect larva"
+unit = "L"
+base = 3
+temp = [0, 14]
+nutr = -0.5
+oxygen = 0.85
+mud = -0.9
+flow = "river"
+score = 10
+about = "Two tails, and they cling under stones in cold, fast water. The fussiest of them all: the first to go when a stream is spoiled."
+
+[caddis_larva]
+name = "Caddisfly larvae"
+common = "caddis"
+water = "fresh"
+group = "insect larva"
+unit = "L"
+base = 5
+temp = [1, 20]
+nutr = 0.0
+oxygen = 0.65
+mud = -0.5
+score = 8
+about = "Each builds itself a case of sand grains or bits of twig, glued with silk, and drags it about the bed."
+
+[midge_larva]
+name = "Midge larvae"
+common = "bloodworms"
+water = "fresh"
+group = "insect larva"
+unit = "L"
+base = 6
+temp = [2, 30]
+nutr = 0.7
+oxygen = -0.3
+mud = 0.7
+score = 2
+about = "Red because their blood holds oxygen the way ours does, so they get by in mud where little else can breathe."
+
+[tubifex]
+name = "Tubifex"
+common = "sludge worms"
+water = "fresh"
+group = "worm"
+unit = "L"
+base = 4
+temp = [2, 30]
+nutr = 0.9
+oxygen = -0.5
+mud = 0.9
+score = 1
+about = "Thin red worms living head-down in the mud, tails waving. Lots of them means water short of oxygen."
+
+# ---------------------------------------------------------------- the sea: phytoplankton
+
+[chaetoceros]
+name = "Chaetoceros"
+common = "chain diatom"
+water = "sea"
+group = "diatom"
+unit = "mL"
+base = 900
+temp = [7, 15]
+upwell = 4.0
+about = "Chains of glassy cells bristling with long spines. When cold water wells up in spring they bloom by the million and feed the whole coast."
+
+[thalassiosira]
+name = "Thalassiosira"
+common = "disc diatom"
+water = "sea"
+group = "diatom"
+unit = "mL"
+base = 300
+temp = [5, 14]
+upwell = 2.0
+season = [0.0, 0.3]
+about = "Pillbox-shaped diatoms strung on threads of slime. One of the first to bloom as the days lengthen."
+
+[pseudonitzschia]
+name = "Pseudo-nitzschia"
+common = "needle diatom"
+water = "sea"
+group = "diatom"
+unit = "mL"
+base = 60
+temp = [10, 17]
+upwell = 1.0
+redtide = 3.0
+season = [0.3, 0.7]
+harm = "Pseudo-nitzschia can make domoic acid, which builds up in clams and crabs: the beaches close to shellfish digging when there's a lot."
+about = "Needle-thin diatoms that overlap end to end in long staircases."
+
+[ceratium]
+name = "Ceratium"
+common = "horned dinoflagellate"
+water = "sea"
+group = "dinoflagellate"
+unit = "mL"
+base = 30
+temp = [11, 19]
+redtide = 4.0
+upwell = -0.7
+season = [0.3, 0.75]
+about = "An armored cell with three long horns, spinning along with two whip-like tails. Summer water, when the upwelling eases."
+
+[alexandrium]
+name = "Alexandrium"
+common = "red tide dinoflagellate"
+water = "sea"
+group = "dinoflagellate"
+unit = "mL"
+base = 2
+temp = [12, 20]
+redtide = 12.0
+upwell = -0.8
+harm = "Alexandrium makes saxitoxin: mussels that filter it become poisonous to eat (paralytic shellfish poisoning). It doesn't harm the mussels."
+about = "A small armored cell that blooms in warm, calm spells at the end of summer and can tint the water rusty red."
+
+[noctiluca]
+name = "Noctiluca"
+common = "sea sparkle"
+water = "sea"
+group = "dinoflagellate"
+unit = "L"
+base = 300
+temp = [11, 20]
+redtide = 4.0
+season = [0.3, 0.75]
+about = "A big, see-through bubble of a cell that eats other plankton and glows blue when the water moves: the sparkle in the breaking waves at night."
+
+# ---------------------------------------------------------------- the sea: zooplankton
+
+[calanus]
+name = "Calanus"
+common = "copepod"
+water = "sea"
+group = "copepod"
+unit = "L"
+base = 120
+temp = [6, 15]
+upwell = 2.0
+bloom = 3.0
+about = "Rice-grain crustaceans with long feelers, fat with oil from eating diatoms. The most important animal in the sea that nobody's heard of: food for fish, seabirds and whales."
+
+[acartia]
+name = "Acartia"
+common = "coastal copepod"
+water = "sea"
+group = "copepod"
+unit = "L"
+base = 80
+temp = [9, 20]
+bloom = 1.5
+plume = 1.0
+about = "A small copepod of the near-shore water and river mouths, where the water's a little fresher."
+
+[krill]
+name = "Krill"
+common = "Euphausia pacifica"
+water = "sea"
+group = "krill"
+unit = "L"
+base = 2
+temp = [6, 14]
+upwell = 3.0
+bloom = 2.0
+deep = 2.0
+about = "Shrimp-like and glowing, rising to the surface at night to feed. The gray whales and many seabirds come for them."
+
+[crab_zoea]
+name = "Crab zoea"
+common = "crab larvae"
+water = "sea"
+group = "larva"
+unit = "L"
+base = 15
+temp = [8, 16]
+season = [0.0, 0.3]
+about = "A crab's first form: a see-through speck with a long spine on its head and big eyes, drifting for months before it settles as a tiny crab."
+
+[barnacle_nauplius]
+name = "Barnacle nauplii"
+common = "barnacle larvae"
+water = "sea"
+group = "larva"
+unit = "L"
+base = 40
+temp = [6, 16]
+rocky = 2.0
+season = [0.0, 0.35]
+about = "Barnacle young: triangular swimmers that drift, then glue themselves head-down to a rock for life."
+
+[sea_star_larva]
+name = "Bipinnaria"
+common = "sea star larvae"
+water = "sea"
+group = "larva"
+unit = "L"
+base = 4
+temp = [9, 17]
+rocky = 1.5
+season = [0.15, 0.5]
+about = "A sea star before it's a star: a clear, swimming blob ringed with bands of beating hairs. Nothing like its parents."
+
+[fish_eggs]
+name = "Fish eggs and larvae"
+common = "ichthyoplankton"
+water = "sea"
+group = "larva"
+unit = "L"
+base = 3
+temp = [8, 15]
+upwell = 1.0
+season = [0.0, 0.35]
+about = "Clear beads with an oil droplet and a curled-up fish inside, and newly hatched fry still carrying their yolk."
+
+[pleurobrachia]
+name = "Pleurobrachia"
+common = "sea gooseberry"
+water = "sea"
+group = "jelly"
+unit = "L"
+base = 1
+temp = [7, 15]
+bloom = 1.0
+about = "A comb jelly the size of a grape. Rows of beating plates break the light into rainbows as it swims; two long sticky tentacles fish for copepods."

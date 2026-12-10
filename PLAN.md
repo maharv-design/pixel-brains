@@ -13,6 +13,9 @@ evolution, plant "brains", then critters.
 2. A beautiful, relaxing world to explore: forests creeping into meadows, reeds along rivers,
    cacti on dry hills, all things that *happen* rather than being placed.
 3. A calm hiking/foraging game: the fun is finding something you've never seen before.
+4. **The heart of it:** strengthen people's relationship with the natural world, and leave them
+   more aware that animals are sentient beings, and plants alive and responsive in their own
+   way. Told by the world itself, never by dialogue. See "Why the game exists" below.
 
 **The feel: simple to play, a world that's alive.** The player's side stays small (walk, climb,
 look, forage, study). The depth lives in the world itself: plants, and later animals, react to
@@ -25,6 +28,85 @@ just a visitor in it. That reacting-to-itself part is exactly where the machine 
 > Critters come back in Phase 4 and reuse most of it.
 
 ---
+
+## Why the game exists: the purpose and the story (Dec 2026)
+
+**The purpose.** The game is meant to strengthen people's relationship with the natural world.
+We hope players come away more aware that animals are sentient beings, able to feel pain,
+fear, comfort and something like grief and joy, and that plants, in their own way, sense and
+respond to the world around them. Everything else (the research, the ML, the beauty, the
+calm) serves that.
+
+**How the story is told: without words.** No dialogue, no characters explaining things, no
+narrator telling the player what to feel. The story is told the way the real outdoors tells it:
+through what you see animals do, what you find, what changes when you come back a year later,
+and what you work out for yourself at the lab. The player should arrive at the feeling on their
+own. A conclusion you reach yourself stays with you; one you're told is forgotten.
+
+### Ground rules
+- **Show, never preach.** No guilt meters, no lectures, no "did you know" pop-ups on how
+  animals feel. The journal's notes stay factual, in the voice of field notes ("The doe came
+  back to the place twice that evening"); the player draws the conclusion.
+- **Honest science.** What the game shows matches what's known. Mammals and birds feeling
+  pain, fear and pleasure is well established; the 2024 New York Declaration on Animal
+  Consciousness says there's a realistic possibility of it in all vertebrates and many
+  invertebrates (crabs, octopuses, insects). Plants sense light, touch and damage, warn their
+  neighbors with chemicals and electrical signals, and change how they grow, but they have no
+  nervous system, and whether they feel anything is an open question. So: animals feel,
+  shown plainly; plants respond, shown with wonder, and the game leaves the open question open
+  (as the Underground page already does with the "wood wide web").
+- **No harm mechanics.** The player never hunts, traps, catches or hurts an animal, and
+  research is non-invasive: you can't take a sample of an animal, only watch it (as it is now).
+  That choice is itself part of the message.
+- **Nature isn't sentimental.** Predators hunt and animals die; that stays, because it's true
+  and because both lives matter (the fox is feeding her kits). Shown gently and briefly, never
+  gory, and never with villains.
+- **Calm, no fail state.** Hard moments are rare and quiet, and the world always goes on.
+
+### Ways the world can tell it (ideas, to build over time)
+- **Individuals with lives.** Every animal is already a real individual. Build on it: tell
+  individuals apart by small markings (a notched ear, a scarred fin, a white feather), let the
+  player follow one across seasons and years, and give each a temperament (bold or shy,
+  curious or wary) that its brain really runs on. A life seen from a fox kit to the year it
+  raises its own kits, and to its death in old age, is the story.
+- **Feelings you can see in behavior.** Each one shown by what the animal does, the way a
+  field biologist sees it:
+  - *Fear and calm:* flight when startled, alarm calls, and relaxed animals that groom, preen,
+    bask and doze when nothing threatens them.
+  - *Bonds:* mothers keeping close to their young and calling for a lost one; mates that stay
+    together; a flock waiting for a straggler.
+  - *Play:* young animals chasing, tumbling and wrestling for no reason but play (fox kits,
+    river otters sliding, ravens playing in the wind).
+  - *Pain and healing:* an animal limping after a hunter's near-miss or a bad fall, keeping
+    still, and slowly recovering over days. The player can't fix it with a button; giving it
+    space helps it heal.
+  - *Something like grief:* a doe returning to where her fawn was taken; crows gathering
+    around a dead crow (both seen in the wild). Brief, quiet, never explained.
+- **Trust is learned (where the ML comes in).** Animals learn from experience what the player
+  is. Walk up fast and they flee and stay wary; sit still and watch, keep your distance, and over
+  weeks some individuals let you closer. Their brains really learn this (the same kind of
+  learning already in sim/critter_brain.py), so the player feels the difference between being a
+  threat and being trusted, without a word said.
+- **Your presence has a cost.** Flushing wintering birds makes them burn energy they need;
+  disturbing hauled-out seals makes mothers leave pups. The game shows the effect quietly (a
+  thinner bird, a pup calling), never as a penalty, and the player learns to move gently.
+- **Plants respond.** The brain inspector already shows plants weighing light, water and cold.
+  Add what they do when hurt: a browsed willow growing bitter, a damaged tree's neighbors
+  readying their defenses, leaves turning toward the light, a fern curling at a frost. Wonder,
+  not suffering.
+- **The land's own story, over years.** The world can start a little harmed (an old burn, a
+  muddy creek, trash on the beach, a quiet stretch of coast) and recover as the player learns
+  and cares for it: animals coming back and, slowly, trusting. Found things tell the human side
+  without characters: a faded bird band, an old collar on an aging elk, a rusted fence the
+  deer step around.
+- **The journal as a record of relationships.** Over time a page about an animal becomes a
+  page about *that* animal: when you first saw it, the year it raised young, the winter it got
+  thin, the spring it came back. The player writes the story just by paying attention.
+
+### Checking it works (play-testing)
+Ask testers afterwards, without leading them: did any animal stay with you? What did you notice
+about how they behaved? Did you change how you moved around them? If they talk about individual
+animals as someone rather than something, the game is doing its job.
 
 ## 0. The game: hike, forage, research
 
@@ -1247,6 +1329,24 @@ A big push of new real species, plants and animals, so every walk turns up somet
     now and then, a float, a bottle or an old net, many more after a storm. E carries the
     trash off.
   - Gray whales are left for the seasonal events below.
+- ✅ *Sampling the sea, and the microscope* (Dec 2026; sim/ocean.py, sim/plankton.py,
+  data/plankton.toml, ui/waters_page.py):
+  - E on the sea fills a jar, as for a lake or river. The coast is split into named stretches
+    (Gull Beach, Kelp Point...). A sea jar tells you its warmth, saltiness, clarity,
+    nutrients, oxygen and pH, and the currents when you filled it: the coastal current (south
+    in spring and summer, north in winter) and the tide flooding in or ebbing out.
+  - The sea changes through the year: spring and summer upwelling (cold, rich, low-oxygen,
+    slightly acid water rising from the deep), a diatom bloom after it that feeds the coast
+    (more fish for the seals and gulls), red tides in warm, calm spells at the end of summer,
+    storms clouding the water, and fresher, muddier water off a river's mouth.
+  - Every jar (fresh or sea) goes under the microscope at the lab: about 30 kinds of small life
+    are counted, with a drawing and a note on each. Fresh water gets a score from the animals
+    off the bed (mayflies and stoneflies in clean water, bloodworms and sludge worms in dirty),
+    sea water which plankton lead and a warning about toxin-makers (the shellfish monitoring
+    real scientists do). The journal's "Lakes & Rivers" tab is now "Waters".
+  - Still to do: a microscope view at the lab with the organisms drifting about; the plankton
+    as something the field guide can learn to tell apart (ML); rivers that reach the sea in
+    more worlds (most end in lakes now, so river plumes are rare).
 - *Seasonal events:* things that happen for a few days or weeks a year, so the calendar
   matters and there's a reason to come back to places:
   - Bird migration: flocks passing through in spring and autumn, rare visitors among them.
@@ -1283,7 +1383,7 @@ underground network, the field-guide brain and critters) is in: they then have a
 work with.
 20b. **Inside the lab** (ideas, Dec 2026): walk in through the door, and study at the
     equipment instead of pressing E at the door. Three benches, one per kind of research:
-    - *Water bench*: sample jars, test strips, the readings and charts of the Lakes & Rivers page.
+    - *Water bench*: sample jars, test strips, the readings and charts of the Waters page, and the microscope.
     - *Plant bench*: microscope and pressing table: identifying species and varieties.
     - *Genes bench*: reading brains and genes (the brain inspector, 16), later breeding (21).
     Open question: all three from the start, or unlocked as you go (for example, the genes

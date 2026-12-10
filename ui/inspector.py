@@ -395,6 +395,11 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
                 subtitle = "Running low: a trickle between gravel bars"
             if cond:
                 title, subtitle = "Ford", "The trail wades across: E to lay stepping stones"
+            if t.sea[ty, tx]:
+                k = world.ocean.stretch_at(tx, ty)
+                if k is not None and journal is not None and journal.water_page(world, ("sea", k)):
+                    title = f"The sea off {world.ocean.name(k)}"
+                subtitle = "E to fill a sample jar: currents, plankton"
         elif world.shore.ground_name(tx, ty):
             from sim.shore import tide_words
             title = world.shore.ground_name(tx, ty)

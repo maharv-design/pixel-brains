@@ -8,7 +8,8 @@
     F                   leave a marker (a ribbon on a stick) pointing back the way you came,
                         or pick one back up
     E                   take a sample of the plant you point at (or the one beside you), or
-                        an animal sign (tracks, droppings, feathers...);
+                        an animal sign (tracks, droppings, feathers...), or fill a jar from
+                        a lake, a river or the sea;
                         at the lab door: study the samples in your backpack and your notebook
     Q (hold)            watch the animal you point at (sim/fieldwork.py)
     C                   record the call you just heard
@@ -250,6 +251,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                         world.events.emit("page")
                 elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "brains":
                     book.brains.cycle(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1)
+                elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "waters":
+                    if book.waters.cycle(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1):
+                        world.events.emit("page")
                 elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "guide":
                     if book.guide.bolder(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1, journal):
                         world.events.emit("page")

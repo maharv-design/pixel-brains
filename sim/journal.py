@@ -19,7 +19,10 @@ with how sure it is, and only as well as your samples have taught it.
 
 Water works the same way: point at a lake or river and press E to fill a sample jar. Studying
 it at the lab names that water and adds the reading to its page, so you build up a record of
-how each lake and river is doing over the years.
+how each lake and river is doing over the years. The sea too (sim/ocean.py): a jar from a
+stretch of coast tells you its currents, how salty and cold it is, and whether cold water is
+welling up. Every jar goes under the microscope at the lab, and the small life in it is counted
+(sim/plankton.py): diatoms and copepods, mayfly nymphs and bloodworms, krill and red-tide cells.
 
 Animals (PLAN.md 19b) can't be sampled, so you learn them another way (sim/fieldwork.py):
 watch one (hold Q), record a call you hear (C), or take a sign they've left (E on tracks,
@@ -33,10 +36,13 @@ The journal belongs to you, not the world: a new world (N) has the same species,
 you've learned carries over.
 """
 import math
+import random
+import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from sim import plankton
 from sim.guide import ANIMAL_FEATURES, ANIMAL_GROUPS, UNSURE, Guide
 
 CAPACITY = 8                 # samples the backpack holds
@@ -136,7 +142,7 @@ class BrainReading:
 
 @dataclass
 class WaterSample:
-    body: tuple          # ("lake", id) or ("river", root)
+    body: tuple          # ("lake", id), ("river", root) or ("sea", stretch)
     name: str
     date: str
     tile: tuple
@@ -170,7 +176,7 @@ class RootReading:
 @dataclass
 class WaterPage:
     name: str
-    kind: str            # "lake" or "river"
+    kind: str            # "lake", "river" or "sea"
     first_date: str
     readings: list = field(default_factory=list)   # [(date, reading)], oldest first
 
@@ -543,18 +549,29 @@ class Journal:
     def take_water(self, world, tx, ty, date):
         """Fill a jar from the lake or river here. Returns the message to show."""
         body = world.waters.body_at(tx, ty)
+        sea = body is None and world.terrain.sea[ty, tx]
+        if sea:
+            k = world.ocean.stretch_at(tx, ty)
+            if k is None:
+                return "Nothing to sample here"
+            body = ("sea", k)
         if body is None:
-            return "That's sea water: nothing to learn about the land from it"
-        if world.rivers.dry[ty, tx]:
+            return "Nothing to sample here"
+        if not sea and world.rivers.dry[ty, tx]:
             return "The bed is dry here: nothing to sample"
         if any(isinstance(s, WaterSample) and s.body == body for s in self.backpack):
             return "You already have a jar from this water in your backpack"
         if len(self.backpack) >= CAPACITY:
             return f"Your backpack is full ({CAPACITY} samples): take them back to the lab"
-        name = world.waters.name(body)
-        self.backpack.append(WaterSample(body, name, date, (tx, ty), world.waters.reading(tx, ty)))
+        if sea:
+            name, reading = world.ocean.name(body[1]), world.ocean.reading(world, tx, ty, world.time)
+        else:
+            name = world.waters.name(body)
+            reading = dict(world.waters.reading(tx, ty), kind=body[0], phase=world.climate.phase(world.time))
+        self.backpack.append(WaterSample(body, name, date, (tx, ty), reading))
         known = self.water_page(world, body)
-        where = name if known else ("this lake" if body[0] == "lake" else "this river")
+        where = (f"the sea off {name}" if sea else name) if known else {
+            "lake": "this lake", "river": "this river", "sea": "the sea"}[body[0]]
         return f"You fill a sample jar from {where}  ({len(self.backpack)}/{CAPACITY} in your backpack)"
 
     def study(self, date, species, seed=None, varieties=None):
@@ -573,6 +590,8 @@ class Journal:
                     waters.append(s.name + " (new)")
                 else:
                     waters.append(s.name)
+                rng = random.Random(zlib.crc32(repr((seed, s.tile, s.date)).encode()))   # the microscope
+                s.reading["life"] = plankton.count(s.reading, s.body[0] == "sea", rng)
                 page.readings.append((s.date, s.reading))
                 continue
             if isinstance(s, RootSample):

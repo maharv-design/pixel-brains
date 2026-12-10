@@ -107,6 +107,9 @@ class SeaLife:
         made = np.bincount((y // C.CELL) * self.w + x // C.CELL, a[y, x], n).reshape(self.h, self.w)
         if f == C.SHELLFISH:
             made = made + 0.3 * shore.kelp_near(self.w, self.h, C.CELL)
+        else:                                          # (more after an upwelling: sim/ocean.py)
+            ocean = getattr(self.world, "ocean", None)
+            made = made * (ocean.richness if ocean is not None and ocean.has_sea else 1.0)
         return made
 
     def _sea_home(self, k):
