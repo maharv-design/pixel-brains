@@ -82,6 +82,10 @@ class SeaLife:
         self._edge_sea = t.sea & _touching(shore.shoreline)          # the first strip of sea
         self._crab_ground = (self._shoreline | (shore.rock & ~w._thing_mask))
         self._sea_edge_sand = self._shoreline & ~shore.rock                # wet sand the waves run up
+        # ...and the sand the tide leaves bare below it (the first two strips of sea), away
+        # from the rocks: where the sanderlings run after the waves.
+        first = self._edge_sea & ~_touching(shore.rock)
+        self._swash_sand = self._sea_edge_sand | first | (t.sea & _touching(first) & ~self._edge_sea)
         self._pools = shore.pool.copy()
         n = self.h * self.w
 

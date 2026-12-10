@@ -938,7 +938,7 @@ class Renderer:
         self._draw_wrack(canvas, ix, iy)
         self._draw_flood(canvas, blocks, pos)
         self.life.draw_water(canvas, src, self.now, self._snow_offset or 0.0)
-        self.life.draw_surf(canvas, src, self.now, self.world.shore.tide(self.world.time) if self.speed < 0.5 else 0.5)   # (fast: no strobing)
+        self.life.draw_surf(canvas, src, self.world.shore.wave_clock, self.world.shore.tide(self.world.time) if self.speed < 0.5 else 0.5)   # (fast: no strobing)
         self.shadows.draw(canvas, src, self.atmosphere.shadow_strength(self.world), self.now)
         if self.overlay:
             canvas.fblits([(self.iso.overlay_page(self.overlay, self.world, b), pos[b]) for b in blocks])
@@ -1339,8 +1339,11 @@ class Renderer:
                 frame = "up" if math.sin(now * flap + s) > 0 else "down"
                 sh = self.critter_art.shadow
                 self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
-            elif kind.shape == "sandpiper" and int(c.pose[s]) == RUN and mode != FLY:
-                frame = "run_a" if math.sin(now * 40 + s) > 0 else "run_b"     # (legs a blur)
+            elif kind.shape == "sandpiper" and mode != FLY:
+                if t.sea[min(t.sea.shape[0] - 1, int(y)), min(t.sea.shape[1] - 1, int(x))]:
+                    mx, my = self.iso.world_to_pixel(x, y, t.surface_height(x, y))   # (on sand the tide has bared)
+                run = int(c.pose[s]) == RUN
+                frame = ("run_a" if math.sin(now * 40 + s) > 0 else "run_b") if run else "sit"   # (legs a blur)
             elif kind.shape == "woodpecker" and mode == PERCH:
                 frame = "cling"
             elif kind.shape == "duck" and t.is_water[min(t.is_water.shape[0] - 1, int(y)), min(t.is_water.shape[1] - 1, int(x))]:

@@ -1926,7 +1926,7 @@ class Critters(SeaLife):
         """Where a duck swims, a wader wades, and a sanderling runs the wet sand."""
         if k.feeds == "swim":
             return self._swim
-        return self._sea_edge_sand if k.shape == "sandpiper" else self._wade
+        return self._swash_sand if k.shape == "sandpiper" else self._wade
 
     def _wade_or_swim(self, k, s):
         ix, iy = int(self.x[s]), int(self.y[s])
@@ -1938,10 +1938,7 @@ class Critters(SeaLife):
         shallows: very still, then a slow step or two."""
         self.alt[s] = 0.0
         if k.shape == "sandpiper":
-            if self.act[s] == B.FORAGE:
-                self._scurry(s, k, dt)
-            else:
-                self.pose[s] = SIT                         # resting, or with the flock
+            self._scurry(s, k, dt, feeding=self.act[s] == B.FORAGE)   # (resting: only keeping its feet dry)
             return
         self.hop[s] -= dt
         if self.hop[s] > 0:
@@ -1959,31 +1956,59 @@ class Critters(SeaLife):
         if k.feeds == "wade" and k.shape == "heron" and self.act[s] == B.FORAGE and self.rng.random() < 0.15:
             self.world.events.emit("strike", float(self.x[s]), float(self.y[s]), k.key)   # a stab at a fish
 
-    def _scurry(self, s, k, dt):
-        """A sanderling chasing the waves: a quick run down the wet sand after the backwash,
-        a few jabs at the sand, then a dash back up ahead of the next wave."""
-        if self.hop[s] > 0:                                # stopped, probing the sand
-            self.pose[s] = SIT
-            self.hop[s] -= dt
-            if self.hop[s] <= 0:
-                m = self._sea_edge_sand
-                spot = self.water_spot(float(self.x[s]), float(self.y[s]), 1.6, m)
-                if spot:
-                    self.tx[s], self.ty[s] = spot
-                else:
-                    self.hop[s] = 0.5
-            return
-        dx, dy = float(self.tx[s] - self.x[s]), float(self.ty[s] - self.y[s])
-        d = math.hypot(dx, dy)
-        if d < 0.05:
-            self.hop[s] = self.rng.uniform(0.25, 1.4)
+    def _scurry(self, s, k, dt, feeding=True):
+        """A sanderling chasing the waves (the same waves that are drawn: sim/shore.py): it
+        keeps just above the water's edge, running down the sand after each wave as it slides
+        back, jabbing at the sand there, and dashing back up ahead of the next one as it runs
+        up the beach. Now and then a little run along the shore to a new spot. Resting, it
+        only steps back from the water."""
+        w = self.world
+        shore, t = w.shore, w.terrain
+        x, y = float(self.x[s]), float(self.y[s])
+        sd, wet, water = shore.swash(t, x, y, w.time)
+        keep = 0.15 + 0.3 * ((s * 0.618) % 1.0)           # each bird its own distance from the water
+        e = 0.15                                           # which way is down the beach
+        gx = shore.edge_at(t, x + e, y) - shore.edge_at(t, x - e, y)
+        gy = shore.edge_at(t, x, y + e) - shore.edge_at(t, x, y - e)
+        g = math.hypot(gx, gy)
+        if g < 1e-4:
             self.pose[s] = SIT
             return
-        step = min(d, k.hop_speed * dt)
-        self.x[s] += dx / d * step
-        self.y[s] += dy / d * step
-        if dx - dy != 0:
-            self.facing[s] = 1 if dx - dy > 0 else -1
+        nx, ny = gx / g, gy / g
+        if feeding:
+            gap = sd - (wet - keep)                        # + too low (the water's coming), - too high
+        else:
+            gap = max(0.0, sd - (min(wet, water) - 0.5 - keep))
+        along = 0.0
+        if feeding and self.hop[s] <= 0:                   # off along the shore to a new spot
+            along = (self.tx[s] - x) * -ny + (self.ty[s] - y) * nx
+            if abs(along) < 0.08:
+                along, self.hop[s] = 0.0, self.rng.uniform(0.6, 2.5)
+        if abs(gap) < 0.12 and along == 0.0:               # there: stopped, jabbing at the sand
+            self.pose[s] = SIT
+            if feeding:
+                self.hop[s] -= dt
+                if self.hop[s] <= 0:
+                    side = self.rng.choice((-1.0, 1.0))
+                    d = self.rng.uniform(0.3, 1.2)
+                    self.tx[s], self.ty[s] = x - ny * side * d, y + nx * side * d
+            return
+        rush = feeding and sd > wet - 0.05                 # the wave's at its feet
+        down = max(-1.0, min(1.0, -gap * 5))               # (+: down the beach)
+        side = max(-1.0, min(1.0, along * 5))
+        vx, vy = nx * down - ny * side, ny * down + nx * side
+        v = math.hypot(vx, vy)
+        step = k.hop_speed * (1.3 if rush else 1.0) * min(1.0, v) * dt
+        mx, my = x + vx / v * step, y + vy / v * step
+        m = self._swash_sand
+        ix, iy = int(mx), int(my)
+        if not (0 <= iy < m.shape[0] and 0 <= ix < m.shape[1] and m[iy, ix]):
+            self.pose[s] = SIT                             # (the end of the sand: rocks, or deep water)
+            self.hop[s] = max(self.hop[s], 0.4)
+            return
+        self.x[s], self.y[s] = mx, my
+        if vx - vy != 0:
+            self.facing[s] = 1 if vx - vy > 0 else -1
         self.pose[s] = RUN
 
     def _eat(self, s, k, gdt):

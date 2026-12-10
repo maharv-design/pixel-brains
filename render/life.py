@@ -29,6 +29,7 @@ import pygame
 
 import config
 from render.iso import PAGE, SUB, hash01
+from sim.shore import WAVE_FROM, WAVE_PERIOD, Shore
 from sim.weather import CLEAR, CLOUDY, FOG
 
 GLINT = (226, 240, 252)
@@ -49,8 +50,6 @@ MIST = (226, 230, 232)
 MAX_SHIMMER = 140
 RIVER_SLIDE = 6              # art pixels a river glint slides downstream while it shows
 PALE_LEAF = (226, 236, 204)  # the underside of a leaf, catching the light
-WAVE_PERIOD = 7.0            # seconds from one wave to the next
-WAVE_FROM = 2.6              # tiles out to sea where a wave starts to show
 FOAM = (240, 246, 246)
 FOAM_DIM = (200, 222, 226)
 SEA_COVER = (78, 140, 168)   # the sea over the strand at high tide
@@ -159,17 +158,8 @@ class Life:
         t = renderer.iso.terrain
         if shore is None or not shore.has_sea:
             return None
-        sea, land = t.sea, ~t.is_water
-        field = np.where(sea, 3.5, -3.0).astype(np.float32)
-        ring = sea & _touching(land)
-        out = sea & ~ring
-        field[ring] = 0.5
-        for d in (1.5, 2.5):                                # a few tiles out to sea
-            ring = out & _touching(~out)
-            field[ring] = d
-            out &= ~ring
-        near = land & (t.sea_dist <= 3)
-        field[near] = -(t.sea_dist[near] - 0.5)
+        sea = t.sea
+        field = shore.edge_field(t)                         # (sim/shore.py: the birds go by it too)
         rocky = shore.rock | (sea & _touching(shore.rock))
         return t.upsample(field, SUB).astype(np.float16), np.repeat(np.repeat(rocky, SUB, 0), SUB, 1)
 
@@ -186,8 +176,7 @@ class Life:
             return empty
         r, c = row[ys, xs], col[ys, xs]
         tx, ty = c / SUB, r / SUB
-        # Waves reach the shore a little unevenly along it.
-        ph = 0.12 * np.sin(tx * 0.23) + 0.1 * np.sin(ty * 0.19 + 1.3) + 0.05 * np.sin((tx + ty) * 0.7)
+        ph = Shore.wave_phase(tx, ty)                       # (waves reach the shore a little unevenly)
         return {"sx": (xs + x0).astype(np.int32), "sy": (ys + y0).astype(np.int32), "sd": sd[ys, xs],
                 "sph": ph.astype(np.float32), "shash": hash01(pix[ys, xs], 26), "srock": rocky[r, c]}
 
@@ -325,8 +314,7 @@ class Life:
         water = 1.0 - 2.0 * tide                          # the waterline: a tile up the beach at high tide
         u = (now / WAVE_PERIOD + self.sph[sel]) % 1.0
         # Where the wave's edge is: rolling in, running up the beach, sliding back.
-        front = np.where(u < 0.65, water + WAVE_FROM * (1 - u / 0.65),
-                         np.where(u < 0.8, water - 0.7 * (u - 0.65) / 0.15, water - 0.7 * (1 - (u - 0.8) / 0.2)))
+        front = Shore.wave_front(u, water)
         px = pygame.surfarray.pixels3d(canvas)
         try:
             cur = px[x, y].astype(np.int16)

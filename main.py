@@ -387,6 +387,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         if book.open:
             ix = iy = 0                     # reading, not walking
         player.update(dt, ix, iy, world)
+        world.shore.roll_waves(dt)                   # (real time: the drawing and the sanderlings follow them)
         if speed_index == 0 and not paused:
             world.critters.live(dt, player)          # the animals near you, moment to moment
         else:

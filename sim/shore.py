@@ -43,6 +43,9 @@ WRACK = {
     "bottle": (0.03, 0.04, None),
     "net": (0.03, 0.04, None),
 }
+WAVE_PERIOD = 7.0              # seconds from one wave to the next
+WAVE_FROM = 2.6                # tiles out to sea where a wave starts to show
+RUN_UP = 0.7                   # tiles a wave runs up the beach past the waterline
 LITTER = ("float", "bottle", "net")
 SHELLS = ("a razor clam's shell", "a cockle shell", "a moon snail's shell", "half a mussel shell",
           "a sand dollar, bleached white", "a limpet shell")
@@ -175,6 +178,69 @@ class Shore:
     def pools_out(self, time):
         """Are the pools out of the water (low enough to see into)?"""
         return tide(time) < 0.5
+
+    # --- the waves (drawn by render/life.py; the sanderlings run after them) ---
+
+    @property
+    def wave_clock(self):
+        """Real seconds of waves so far (the drawing and the birds both go by this)."""
+        return getattr(self, "_wave_clock", 0.0)
+
+    def roll_waves(self, dt):
+        self._wave_clock = self.wave_clock + dt
+
+    def edge_field(self, terrain):
+        """Per tile: tiles out to sea from the shoreline (negative: up the beach), for the few
+        tiles either side of it. Blended between tile centres (Terrain.upsample, edge_at)."""
+        f = getattr(self, "_edge", None)
+        if f is None:
+            t = terrain
+            sea, land = t.sea, ~t.is_water
+            f = np.where(sea, 3.5, -3.0).astype(np.float32)
+            ring = sea & _touching(land)
+            out = sea & ~ring
+            f[ring] = 0.5
+            for d in (1.5, 2.5):                            # a few tiles out to sea
+                ring = out & _touching(~out)
+                f[ring] = d
+                out &= ~ring
+            near = land & (t.sea_dist <= 3)
+            f[near] = -(t.sea_dist[near] - 0.5)
+            self._edge = f
+        return f
+
+    def edge_at(self, terrain, x, y):
+        """edge_field at a point (tile coordinates), blended the same way as the drawing."""
+        f = self.edge_field(terrain)
+        h, w = f.shape
+        fx, fy = min(max(x - 0.5, 0.0), w - 1.0), min(max(y - 0.5, 0.0), h - 1.0)
+        i, j = min(int(fx), w - 2), min(int(fy), h - 2)
+        ax, ay = fx - i, fy - j
+        top = f[j, i] * (1 - ax) + f[j, i + 1] * ax
+        bottom = f[j + 1, i] * (1 - ax) + f[j + 1, i + 1] * ax
+        return float(top * (1 - ay) + bottom * ay)
+
+    @staticmethod
+    def wave_phase(x, y):
+        """How far behind a wave reaches this bit of the shore (waves come in a little unevenly)."""
+        return 0.12 * np.sin(x * 0.23) + 0.1 * np.sin(y * 0.19 + 1.3) + 0.05 * np.sin((x + y) * 0.7)
+
+    @staticmethod
+    def wave_front(u, water):
+        """Where a wave's edge is (in edge_field units) at point u (0..1) of its cycle: rolling
+        in from out at sea (u < 0.65), running up the beach, then sliding back down."""
+        return np.where(u < 0.65, water + WAVE_FROM * (1 - u / 0.65),
+                        np.where(u < 0.8, water - RUN_UP * (u - 0.65) / 0.15,
+                                 water - RUN_UP * (1 - (u - 0.8) / 0.2)))
+
+    def swash(self, terrain, x, y, time):
+        """At a point on the beach right now: (its edge_field value, the wet edge, the waterline).
+        The wet edge is where the water stops: the wave's edge while one runs up the beach,
+        otherwise the waterline."""
+        water = 1.0 - 2.0 * tide(time)
+        u = (self.wave_clock / WAVE_PERIOD + float(self.wave_phase(x, y))) % 1.0
+        front = float(self.wave_front(u, water))
+        return self.edge_at(terrain, x, y), (front if u >= 0.65 else water), water
 
     # --- washed up ---
 
