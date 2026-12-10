@@ -57,6 +57,10 @@ volume = 0.25
 files = ["sample_1.wav", "sample_2.wav"]
 volume = 0.5
 
+[events.pick_up]
+files = ["sample_2.wav"]
+volume = 0.45
+
 [events.water_sample]
 files = ["water_sample.wav"]
 volume = 0.5
@@ -301,6 +305,48 @@ files = ["scurry_1.wav", "scurry_2.wav"]
 volume = 0.35
 cooldown = 0.3
 
+[events."bird_song:gull"]
+files = ["gull_call.wav", "gull_mew.wav"]
+volume = 0.3
+cooldown = 5.0
+limit = 1
+
+[events."bird_alarm:gull"]
+files = ["gull_alarm.wav"]
+volume = 0.4
+cooldown = 2.0
+limit = 1
+
+[events."bird_flush:gull"]
+files = ["gull_mew.wav"]
+volume = 0.3
+cooldown = 2.0
+limit = 1
+
+[events."bird_song:sanderling"]
+files = ["sanderling_call.wav"]
+volume = 0.25
+cooldown = 4.0
+limit = 1
+
+[events."bird_alarm:sanderling"]
+files = ["sanderling_alarm.wav"]
+volume = 0.3
+cooldown = 2.0
+limit = 1
+
+[events."mammal_call:harborseal"]
+files = ["seal_grunt.wav"]
+volume = 0.3
+cooldown = 6.0
+limit = 1
+
+[events."mammal_call:porpoise"]
+files = ["porpoise_puff.wav"]
+volume = 0.3
+cooldown = 3.0
+limit = 1
+
 [events.mammal_call]
 files = ["squirrel_rattle.wav"]
 volume = 0.3
@@ -353,6 +399,10 @@ volume = 0.45
 [ambient.lake]
 file = "lake.wav"
 volume = 0.3
+
+[ambient.surf]
+file = "surf.wav"
+volume = 0.45
 
 [ambient.crickets]
 file = "crickets.wav"

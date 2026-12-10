@@ -247,6 +247,22 @@ def describe_sign(world, sign, journal=None, player=None):
     }
 
 
+def describe_wrack(world, wr, player=None):
+    """Something the sea washed up (sim/shore.py)."""
+    from sim.shore import tide_words
+    words = wr.words()
+    lines = [words[0].upper() + words[1:] + "."]
+    if wr.kind == "kelp":
+        lines.append("Sand hoppers live under it: gulls and crabs come to eat them.")
+    elif wr.kind == "driftwood":
+        lines.append("Storms carry whole trees down the rivers and out to sea, and back.")
+    elif wr.litter:
+        far = player is not None and math.hypot(wr.x + 0.5 - player.x, wr.y + 0.5 - player.y) > REACH + 0.5
+        lines.append("Walk up to it and press E to carry it off." if far else "Press E to carry it off.")
+    return {"title": wr.name(), "subtitle": wr.age_text(world.time), "lines": lines,
+            "rows": [("Tide", tide_words(world.time)), ("Tile", f"{wr.x}, {wr.y}")]}
+
+
 def describe_unknown(world, plant_art, plant, journal, player):
     """A plant your field guide can't name: only what you can see for yourself, and how to find out more."""
     art = plant_art.get(plant)
@@ -284,6 +300,8 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
         return describe_critter(world, plant, journal, player)
     if plant is not None and getattr(plant, "sign", False):
         return describe_sign(world, plant, journal, player)
+    if plant is not None and getattr(plant, "wrack", False):
+        return describe_wrack(world, plant, player)
     if plant is not None and plant.species is None:
         return describe_thing(world, plant_art, plant, journal)
     guide = None
@@ -377,6 +395,15 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
                 subtitle = "Running low: a trickle between gravel bars"
             if cond:
                 title, subtitle = "Ford", "The trail wades across: E to lay stepping stones"
+        elif world.shore.ground_name(tx, ty):
+            from sim.shore import tide_words
+            title = world.shore.ground_name(tx, ty)
+            out = world.shore.pools_out(world.time)
+            if world.shore.pool[ty, tx]:
+                subtitle = ("Clear water left by the tide: look for sea stars" if out
+                            else "Under the waves: come back at low tide")
+            else:
+                subtitle = "Bare rock the waves wash over: mussels and barnacles" if out else "The waves break over it"
         else:
             title, subtitle = t.biome_name(tx, ty), f"{t.kind_name(tx, ty)}, nothing growing"
             from sim.care import bank_tile
@@ -389,7 +416,11 @@ def describe(world, plant_art, plant, tile, journal=None, player=None):
         elif world.day - world.fires.burned_day[ty, tx] < 180:
             subtitle = f"Burned {int(world.day - world.fires.burned_day[ty, tx])} days ago"
         looks = world.water.describe(tx, ty)                 # how the water looks: clear, muddy, green
-        rows = [("Elevation", f"level {t.elevation[ty, tx]}"),
+        tide_row = []
+        if world.shore.has_sea and world.terrain.sea_dist[ty, tx] <= 3:
+            from sim.shore import tide_words
+            tide_row = [("Tide", tide_words(world.time))]
+        rows = tide_row + [("Elevation", f"level {t.elevation[ty, tx]}"),
                 ("Temp now", f"{world.temperature_now(tx, ty):.0f} °C"),
                 ("Temp average", f"{t.temperature[ty, tx]:.0f} \N{DEGREE SIGN}C"),
                 ("Tile", f"{tx}, {ty}")]

@@ -1,0 +1,62 @@
+# The shore animals: the small life of the tide line and the tide pools. They come out as the
+# tide goes down and hide while it's in (active = "tide"). sim/critter_sea.py moves them.
+
+[shorecrab]
+name = "Purple Shore Crab"
+looks = "small dark crab at the water's edge"
+group = "shore"
+moves = "scuttle"            # sideways over the wet sand and rock, into the water when scared
+shape = "crab"
+colors = { back = [96, 58, 94], belly = [168, 128, 150] }
+size = 4
+diet = { shellfish = 1.0, weed = 0.3 }
+feeds = "shore"              # picks at seaweed and the tiny things on the rocks
+habitat = ["Sea"]
+roost = "shore"              # under a rock at the water's edge
+active = "tide"
+flight = 3.0
+hop_speed = 0.6
+run_speed = 2.2              # fast, sideways
+alarm = 0.0
+listens = 0.2
+flock = "never"
+caches = []
+lifespan = [2, 4]
+clutch = 4
+nest_days = 30
+density = 2.0
+territory = 2
+notes = """A small, purple-backed crab that lives under the rocks at the water's edge. As the \
+tide goes down it comes out to pick at the film of seaweed on the rocks, and scuttles sideways \
+under a stone or into the water the moment a shadow falls on it. Gulls and herons eat a lot of \
+them. Turn over a rock at low tide and you'll find a few, then put it back the way it was."""
+
+[ochrestar]
+name = "Ochre Sea Star"
+looks = "orange or purple star in a tide pool"
+group = "shore"
+moves = "still"              # clings to the rock; moves so slowly you can't see it move
+shape = "seastar"
+colors = { back = [206, 106, 44], belly = [222, 150, 90] }
+female_colors = { back = [128, 62, 128], belly = [162, 98, 150] }   # (the purple ones: not a sex, but a mix)
+size = 5
+diet = { shellfish = 1.0 }
+feeds = "shore"              # wraps itself round a mussel and pulls it open, very slowly
+habitat = ["Sea"]
+roost = "pool"
+active = "tide"
+flight = 0.5
+hop_speed = 0.02
+alarm = 0.0
+listens = 0.0
+flock = "never"
+caches = []
+lifespan = [10, 20]
+clutch = 2
+nest_days = 60
+density = 1.5
+territory = 2
+notes = """A big, stiff sea star, orange or purple, clinging to the rock in the tide pools. It \
+eats mussels: it wraps its arms round one and pulls, for hours, until the shell gives. By eating \
+the mussels it keeps room on the rocks for everything else, so where the sea stars are healthy \
+the whole shore is richer. Look, but leave it on its rock."""

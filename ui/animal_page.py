@@ -25,7 +25,8 @@ PICTURE = 150
 MAP = 132                     # the range map, pixels a side
 CHART_H = 104
 ROUTE_COLORS = ((255, 214, 120), (140, 200, 255), (230, 140, 200), (150, 220, 150), (240, 160, 110))
-GROUPS = (("bird", "Birds"), ("mammal", "Mammals"))
+GROUPS = (("bird", "Birds"), ("mammal", "Mammals"), ("shore", "Shore life"))
+GROUP_WORD = {"bird": "Bird", "mammal": "Mammal", "shore": "Shore life"}
 BOOK = -1                     # the list's first line: your notebook and recordings
 HOW_WORDS = {"watch": "watched", "call": "recorded", "sign": "took"}
 ACTIVE_WORDS = {"day": "by day", "dusk": "at dawn, dusk and through the night", "night": "at night"}
@@ -306,7 +307,7 @@ class AnimalPage:
         e = journal.animals.get(k.key)
         if e is None:
             self._text(screen, "? ? ?", (px, py), FAINT, self.title)
-            self._text(screen, "Bird" if k.group == "bird" else "Mammal", (px, py + 34), DIM)
+            self._text(screen, GROUP_WORD[k.group], (px, py + 34), DIM)
             y = py + 66
             waiting = journal.pending.get(k.key, [])
             if waiting:
@@ -324,7 +325,7 @@ class AnimalPage:
         screen.blit(pic, (box.centerx - pic.get_width() // 2, box.bottom - pic.get_height()))
         tw = pw - PICTURE - 12
         self._text(screen, k.name, (px, py), TEXT, self.title)
-        self._text(screen, ("Bird: " if k.group == "bird" else "Mammal: ") + k.looks, (px, py + 34), DIM)
+        self._text(screen, GROUP_WORD[k.group] + ": " + k.looks, (px, py + 34), DIM)
         y = self._para(screen, " ".join(k.notes.split()), px, py + 60, tw, TEXT, self.small)
         y = max(y + 10, py + PICTURE + 10)
 

@@ -30,6 +30,7 @@ KINDS = {
     "dig": "you dug a root sample",
     "stones": "you laid stepping stones at a ford",
     "jam_clear": "you cleared a log jam",
+    "pick_up": "you carried off trash the sea washed up",
     "cutting": "you planted a cutting on a bank",
     "marker_place": "you left a marker",
     "marker_take": "you picked a marker back up",

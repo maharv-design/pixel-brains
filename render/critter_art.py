@@ -133,6 +133,84 @@ BIRDS = {
                  "....www....",
                  "...www....."),
     },
+    "gull": {                           # white head and belly, gray back, black wingtips
+        "sit": ("......hh.",
+                ".....hhhk",
+                "ttaawwee.",
+                ".aawweee.",
+                "...eeee..",
+                "....l.l.."),
+        "up": ("...ttww.....",
+               ".....www....",
+               "..taaaaehhk.",
+               "....eeee....",
+               "............"),
+        "down": ("............",
+                 "..taaaaehhk.",
+                 "....eeee....",
+                 ".....www....",
+                 "...ttww....."),
+    },
+    "sandpiper": {                      # small, round, a short black bill; legs a blur as it runs
+        "sit": ("..hh..",
+                ".hhhkk",
+                "taawe.",
+                ".aeee.",
+                "..l.l."),
+        "run_a": ("..hh..",
+                  ".hhhkk",
+                  "taawe.",
+                  ".aeee.",
+                  ".l...l"),
+        "run_b": ("..hh..",
+                  ".hhhkk",
+                  "taawe.",
+                  ".aeee.",
+                  "...ll."),
+        "up": FLY_UP, "down": FLY_DOWN,
+    },
+}
+# Sea and shore animals (sim/critter_sea.py): a back, e belly, t tail, k eye, n nose, l legs.
+SEA = {
+    "seal": {                           # hauled out banana-shaped, head and tail up; in the sea just a head
+        "sit": ("........aa..",
+                "t......aaakn",
+                "taa..aaaaee.",
+                ".aaaaaaaee..",
+                "..eeeeeee..."),
+        "swim": (".aa.",
+                 "aakn",
+                 ".ee."),
+    },
+    "porpoise": {                       # a dark back and fin rolling over, then just the back
+        "sit": ("....a....",
+                "...aa....",
+                ".aaaaaa..",
+                "aaaaaaaa."),
+        "swim": (".........",
+                 ".........",
+                 "..aaaa...",
+                 ".aaaaaa.."),
+    },
+    "crab": {                           # eyes on stalks, a wide shell, claws, legs out to the sides
+        "sit": (".k.k.",
+                "aaaaa",
+                "eaaae",
+                "l.l.l"),
+        "run_a": (".k.k.",
+                  "aaaaa",
+                  "eaaae",
+                  ".l.l."),
+        "run_b": (".k.k.",
+                  "aaaaa",
+                  "eaaae",
+                  "l.l.l"),
+    },
+    "seastar": {                        # five stiff arms, flat on the rock
+        "sit": ("..a..",
+                "aaeaa",
+                ".a.a."),
+    },
 }
 # Mammals (squirrels): a back, e belly, t tail, k eye, n nose.
 MAMMAL = {
@@ -375,6 +453,10 @@ class CritterArt:
                 colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE,
                           "n": _dark(c["back"], 0.5), "l": _dark(c["back"], 0.62)}
                 rows = {"rabbit": RABBIT, "deer": DEER, "canid": CANID, "cat": CAT}[kind.shape][frame]
+            elif kind.shape in SEA:
+                colors = {"a": c["back"], "e": c["belly"], "t": c.get("tail", _dark(c["back"])), "k": EYE,
+                          "n": _dark(c["back"], 0.5), "l": _dark(c["back"], 0.62)}
+                rows = SEA[kind.shape].get(frame) or SEA[kind.shape]["sit"]
             elif kind.group == "mammal":
                 colors = {"a": c["back"], "e": c["belly"], "t": c["tail"], "k": EYE, "n": _dark(c["back"], 0.55)}
                 rows = MAMMAL[frame]

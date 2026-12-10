@@ -53,6 +53,7 @@ from sim.flood import Floods
 from sim.rivers import Rivers
 from sim.water import WaterHealth
 from sim.seedbank import SeedBank
+from sim.shore import Shore
 from sim.census import Census
 from sim.waters import Waters
 from sim.varieties import CHECK_EVERY, Varieties
@@ -93,6 +94,8 @@ class World:
         t.rocks[max(0, ly - 2):ly + LAB_SIZE + 3, max(0, lx - 2):lx + LAB_SIZE + 2] = False
         self.trails = TrailNetwork(t, self.rng, (lx, ly))
         self._lake_bottoms(seed)
+        self.shore = Shore(t, seed)                  # rocky points, tide pools, the tide, what washes up
+        t.shore = self.shore                         # (so the inspector can say "Tide pool")
         self.fertility = self.terrain.fertility      # 0 (poor) .. 1 (rich)
         self.moisture = self.terrain.moisture        # 0 (dry) .. 1 (wet)
         # Plain-list copies: faster than numpy for one-tile-at-a-time lookups in the rules.
@@ -127,6 +130,8 @@ class World:
         pond = (t.kind == LAKE) & (t.depth == 2) & bed
         # (nothing grows in the sea: these are freshwater plants)
         self._water_kind = np.where(t.wall | t.sea, 3, np.where(~t.is_water, 0, np.where(shallow, 1, np.where(pond, 2, 3)))).astype(np.int8)
+        self._water_kind[self.shore.rock] = 3        # (bare rock on the points: nothing grows)
+        self._shore_rock = self.shore.rock.tolist()
         self._occ = np.zeros((height, width), np.int8)
         self._plant_mask = np.zeros((height, width), bool)       # tiles a plant stands on
         self.shade = np.zeros((height, width), np.float32)      # 0 full sun .. 1 deep shade
@@ -147,7 +152,7 @@ class World:
         self.markers = []
         self.stones = []                  # stepping stones you've laid at fords
         self.jams = []                    # log jams in the creeks
-        for y, x in np.argwhere(t.rocks):
+        for y, x in np.argwhere(t.rocks | self.shore.boulders):
             self.add_thing(Boulder(int(x), int(y), self._thing_id()))
         self.lab = self.add_thing(Lab(lx, ly, self._thing_id(), LAB_SIZE))
         self._place_trail_things()
@@ -271,6 +276,26 @@ class World:
                 if self.things[y][x] is None and self._occ[y, x] == 0:
                     self.add_thing(Cairn(x, y, self._thing_id()))
             self._trail_limits()
+        if "shore" not in state:                            # a world saved before the seashore: work it out
+            self._add_shore()
+
+    def _add_shore(self):
+        """Give a saved world its seashore (the same one a new world with its seed gets): the
+        plants on the new bare rock die back."""
+        t = self.terrain
+        self.shore = Shore(t, self.seed)
+        t.shore = self.shore
+        for wr in self.shore.wrack.values():          # (washed up lately, not on day 0)
+            wr.day += self.time
+        self._water_kind[self.shore.rock] = 3
+        self._shore_rock = self.shore.rock.tolist()
+        for y, x in np.argwhere(self.shore.rock):
+            p = self.grid[y][x]
+            if p is not None and p.id in self.plants:
+                self.remove_plant(p)
+        for y, x in np.argwhere(self.shore.boulders):
+            if self.things[y][x] is None:
+                self.add_thing(Boulder(int(x), int(y), self._thing_id()))
 
     def _trail_limits(self):
         """Per tile, the tallest plant the trail there lets grow."""
@@ -467,6 +492,8 @@ class World:
             return False
         if self.SP_HOSTED[self.sp_index[species.key]] and not self._host[self.sp_index[species.key], ty, tx]:
             return False
+        if self._shore_rock[ty][tx]:
+            return False                                 # bare rock at the sea
         salt = self._salt[ty][tx]
         if salt > species.salt + 0.25 or (species.salt >= 0.6 and salt <= 0.1):
             return False                                 # too salty here, or not seaside enough
@@ -589,6 +616,7 @@ class World:
         self._temp_offset = self.climate.temp_offset()
         self._check_stress()
         chores = [self._update_rivers, lambda: self.floods.day_steps(self.rng), lambda: self.water.new_day(self),
+                  lambda: self.shore.day_step(self),
                   lambda: self.seedbank.day_steps(self.rng), lambda: self.census.record(self),
                   lambda: self.waters.new_day(self.random)]
         if self.day % CHECK_EVERY == 0:

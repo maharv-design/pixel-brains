@@ -11,6 +11,9 @@
   insects   - midges dancing in little clouds over the water at dusk (lit up gold against the
               low sun; the fish rise to them more often then), and dragonflies darting and
               hovering over the water on warm sunny days.
+  surf      - on the seashore, waves roll in, break white, run up the beach and slide back;
+              the tide moves the waterline, covering the strand and the tide pools at high
+              tide and baring wet sand and rock at low tide.
   mist      - on calm, cool mornings soft mist lies on the lakes and rivers around sunrise and
               burns off as the sun climbs.
 
@@ -46,7 +49,23 @@ MIST = (226, 230, 232)
 MAX_SHIMMER = 140
 RIVER_SLIDE = 6              # art pixels a river glint slides downstream while it shows
 PALE_LEAF = (226, 236, 204)  # the underside of a leaf, catching the light
+WAVE_PERIOD = 7.0            # seconds from one wave to the next
+WAVE_FROM = 2.6              # tiles out to sea where a wave starts to show
+FOAM = (240, 246, 246)
+FOAM_DIM = (200, 222, 226)
+SEA_COVER = (78, 140, 168)   # the sea over the strand at high tide
+WET_ROCK = (70, 68, 66)
+BARE_SAND = (150, 136, 106)  # sand the tide has just left
 BUTTERFLY_COLORS = [(246, 244, 236), (246, 214, 80), (236, 150, 60), (180, 200, 250)]
+
+
+def _touching(mask):
+    out = np.zeros_like(mask)
+    out[1:] |= mask[:-1]
+    out[:-1] |= mask[1:]
+    out[:, 1:] |= mask[:, :-1]
+    out[:, :-1] |= mask[:, 1:]
+    return out & ~mask
 
 
 def shade_px(color, f):
@@ -58,9 +77,12 @@ class Life:
         self.r = renderer
         self.rng = random.Random(renderer.world.seed + 99)
         self._flow = self._downstream(renderer.iso.terrain)
+        self._shore_field = self._shore_distance(renderer)
         self._wp = {}                # page -> its water points
         self._ver = -1
-        self._blocks, self._fblocks = {}, {}
+        self._blocks, self._fblocks, self._sblocks = {}, {}, {}
+        self.sx = self.sy = self.sd = self.sph = self.shash = np.zeros(0, np.float32)
+        self.srock = np.zeros(0, bool)
         self.gx = self.gy = self.phase = self.speed = self.freeze = self.fdx = self.fdy = np.zeros(0, np.float32)
         self.is_river = np.zeros(0, bool)
         self.fx = self.fy = self.ftile = self.fphase = np.zeros(0, np.float32)
@@ -126,7 +148,48 @@ class Life:
         out["fx"], out["fy"] = (fxs + x0).astype(np.int32), (fys + y0).astype(np.int32)
         out["ftile"] = tiles[fys, fxs]
         out["fphase"] = hash01(pix[fys, fxs], 25)
+        out.update(self._surf_points(pg, x0, y0, pix, row, col, has))
         return out
+
+    def _shore_distance(self, renderer):
+        """Per sample: tiles out to sea from the shoreline (negative: up the beach), near the
+        sea only (None if there's no sea)."""
+        world = renderer.world
+        shore = getattr(world, "shore", None)
+        t = renderer.iso.terrain
+        if shore is None or not shore.has_sea:
+            return None
+        sea, land = t.sea, ~t.is_water
+        field = np.where(sea, 3.5, -3.0).astype(np.float32)
+        ring = sea & _touching(land)
+        out = sea & ~ring
+        field[ring] = 0.5
+        for d in (1.5, 2.5):                                # a few tiles out to sea
+            ring = out & _touching(~out)
+            field[ring] = d
+            out &= ~ring
+        near = land & (t.sea_dist <= 3)
+        field[near] = -(t.sea_dist[near] - 0.5)
+        rocky = shore.rock | (sea & _touching(shore.rock))
+        return t.upsample(field, SUB).astype(np.float16), np.repeat(np.repeat(rocky, SUB, 0), SUB, 1)
+
+    def _surf_points(self, pg, x0, y0, pix, row, col, has):
+        """The page's pixels near the sea's edge, where waves break and the tide comes and goes."""
+        empty = {"sx": np.zeros(0, np.int32), "sy": np.zeros(0, np.int32), "sd": np.zeros(0, np.float32),
+                 "sph": np.zeros(0, np.float32), "shash": np.zeros(0, np.float32), "srock": np.zeros(0, bool)}
+        if self._shore_field is None:
+            return empty
+        field, rocky = self._shore_field
+        sd = field[row, col].astype(np.float32)
+        ys, xs = np.nonzero(has & (sd > -1.6) & (sd < WAVE_FROM + 1.2))
+        if not len(ys):
+            return empty
+        r, c = row[ys, xs], col[ys, xs]
+        tx, ty = c / SUB, r / SUB
+        # Waves reach the shore a little unevenly along it.
+        ph = 0.12 * np.sin(tx * 0.23) + 0.1 * np.sin(ty * 0.19 + 1.3) + 0.05 * np.sin((tx + ty) * 0.7)
+        return {"sx": (xs + x0).astype(np.int32), "sy": (ys + y0).astype(np.int32), "sd": sd[ys, xs],
+                "sph": ph.astype(np.float32), "shash": hash01(pix[ys, xs], 26), "srock": rocky[r, c]}
 
     def _keep_up(self):
         """Join the points of the loaded pages into flat arrays (when the loaded pages change)."""
@@ -143,13 +206,14 @@ class Life:
             if pts is None:
                 pts = self._wp[k] = self._page_points(k)
             parts.append(pts)
-        self._blocks, self._fblocks = {}, {}
-        n = nf = 0
+        self._blocks, self._fblocks, self._sblocks = {}, {}, {}
+        n = nf = ns = 0
         for k, pts in zip(keys, parts):
-            m, mf = len(pts["gx"]), len(pts["fx"])
-            self._blocks[k], self._fblocks[k] = (n, n + m), (nf, nf + mf)
-            n, nf = n + m, nf + mf
-        for name in ("gx", "gy", "phase", "speed", "freeze", "is_river", "wtile", "fdx", "fdy", "fx", "fy", "ftile", "fphase"):
+            m, mf, ms = len(pts["gx"]), len(pts["fx"]), len(pts["sx"])
+            self._blocks[k], self._fblocks[k], self._sblocks[k] = (n, n + m), (nf, nf + mf), (ns, ns + ms)
+            n, nf, ns = n + m, nf + mf, ns + ms
+        for name in ("gx", "gy", "phase", "speed", "freeze", "is_river", "wtile", "fdx", "fdy", "fx", "fy", "ftile", "fphase",
+                     "sx", "sy", "sd", "sph", "shash", "srock"):
             arrs = [pts[name] for pts in parts]
             setattr(self, name, np.concatenate(arrs) if arrs else np.zeros(0, np.float32))
 
@@ -244,6 +308,45 @@ class Life:
                 if hit and hit[1] > hit[0]:
                     parts.append(np.arange(*hit))
         return np.concatenate(parts) if parts else np.zeros(0, np.int64)
+
+    def draw_surf(self, canvas, src, now, tide):
+        """The sea's edge: the tide's waterline and the waves breaking on it (tide 0..1)."""
+        if self._shore_field is None:
+            return
+        sel = self._visible(src, self._sblocks)
+        if not len(sel):
+            return
+        x = self.sx[sel] - src.left
+        y = self.sy[sel] - src.top
+        cw, ch = canvas.get_size()
+        ok = (x >= 0) & (x < cw) & (y >= 0) & (y < ch)
+        sel, x, y = sel[ok], x[ok], y[ok]
+        sd, hsh, rock = self.sd[sel], self.shash[sel], self.srock[sel]
+        water = 1.0 - 2.0 * tide                          # the waterline: a tile up the beach at high tide
+        u = (now / WAVE_PERIOD + self.sph[sel]) % 1.0
+        # Where the wave's edge is: rolling in, running up the beach, sliding back.
+        front = np.where(u < 0.65, water + WAVE_FROM * (1 - u / 0.65),
+                         np.where(u < 0.8, water - 0.7 * (u - 0.65) / 0.15, water - 0.7 * (1 - (u - 0.8) / 0.2)))
+        px = pygame.surfarray.pixels3d(canvas)
+        try:
+            cur = px[x, y].astype(np.int16)
+            covered = (sd < 0) & (sd > water)                 # high tide: sea over the strand
+            bare = (sd >= 0) & (sd < water)                   # low tide: wet sand and rock out of the water
+            out = cur.copy()
+            out[covered] = (cur[covered] * 0.35 + np.array(SEA_COVER) * 0.65).astype(np.int16)
+            bared = np.where(rock[bare, None], np.array(WET_ROCK), np.array(BARE_SAND))
+            out[bare] = (cur[bare] * 0.2 + bared * 0.8).astype(np.int16)
+            out[bare & (hsh < 0.12)] = np.minimum(255, out[bare & (hsh < 0.12)] + 22)   # a sheen of water
+            near = np.clip(1 - (front - water) / WAVE_FROM, 0, 1)    # 0 far out .. 1 at the shore
+            crest = (np.abs(sd - front) < 0.08 + 0.1 * near) & (u < 0.65) & (hsh < 0.45 + 0.55 * near)
+            behind = (sd > front) & (sd < front + 0.15 + 0.45 * near) & (u < 0.65) & (hsh < 0.15 + 0.45 * near)
+            run = (u >= 0.65) & (sd < water) & (sd > front) & (hsh < np.where(u < 0.8, 0.75, 0.4))
+            edge = (u >= 0.65) & (np.abs(sd - front) < 0.07)
+            out[behind | (run & ~edge)] = FOAM_DIM
+            out[crest | edge] = FOAM
+            px[x, y] = out.astype(np.uint8)
+        finally:
+            del px
 
     def draw_water(self, canvas, src, now, snow_offset):
         """Glints and rings on the water, painted on the art-resolution canvas."""

@@ -499,7 +499,11 @@ class Terrain:
         if k == RIVER:
             rivers = getattr(self, "rivers", None)      # (set by the world: how full it is today)
             return (rivers.flow_name(tx, ty) if rivers is not None else None) or "River"
-        if self.beach[ty, tx]:
+        shore = getattr(self, "shore", None)            # (set by the world: rocky points, tide pools)
+        named = shore.ground_name(tx, ty) if shore is not None else None
+        if named:
+            return named
+        if self.beach[ty, tx] or (shore is not None and shore.strand[ty, tx]):
             return "Beach"
         if self.elevation[ty, tx] >= config.TERRAIN_LEVELS - 2:
             return "Rocky peak"

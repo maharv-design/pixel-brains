@@ -231,6 +231,62 @@ def lake(rng, s=12.0):
     return x * (0.25 + 0.75 * slow(s, 4) ** 3)
 
 
+def surf(rng, s=14.0):
+    """Waves breaking on a beach: two slow swells a loop, each a rising roar, a crash and a long
+    hiss of foam running back."""
+    n = n_of(s)
+    t = np.arange(n) / n
+    swell = np.zeros(n)
+    for k, at in enumerate((0.05, 0.55)):
+        u = (t - at) % 1.0
+        swell += np.where(u < 0.08, (u / 0.08) ** 2, np.exp(-(u - 0.08) * 9))
+    roar = noise(s, 60, 1200, rng, -1.0)
+    hiss = noise(s, 1500, 8000, rng, -0.2)
+    return roar * (0.25 + 0.75 * swell) + 0.35 * hiss * np.roll(swell, n_of(0.6)) ** 2
+
+
+def gull(rng, n=3):
+    """A mewing keeow, then a few laughing kyows: falling, reedy whistles."""
+    x = np.zeros(n_of(0.4 + 0.32 * n))
+    for k in range(n + 1):
+        f = rng.uniform(1300, 1600) * (1.15 if k == 0 else 1.0)
+        d = 0.45 if k == 0 else 0.22
+        part = sum(whistle(f * h, f * h * 0.72, d, 1 / h) for h in (1, 2, 3))
+        place(x, part * 0.6, n_of(0 if k == 0 else 0.4 + (k - 1) * 0.3))
+    return x
+
+
+def gull_alarm(rng):
+    """Short, barking ha-ha-ha."""
+    x = np.zeros(n_of(0.7))
+    for k in range(3):
+        f = rng.uniform(1100, 1300)
+        place(x, sum(whistle(f * h, f * h * 0.85, 0.1, 1 / h) for h in (1, 2, 3)) * 0.6, n_of(k * 0.2))
+    return x
+
+
+def twick(rng, n=2, gap=0.12, d=0.06):
+    """A sanderling: sharp, liquid little notes."""
+    x = np.zeros(n_of(gap * n + 0.1))
+    for k in range(n):
+        f = rng.uniform(3800, 4400)
+        place(x, whistle(f * 1.1, f * 0.8, d, 0.7), n_of(k * gap))
+    return x
+
+
+def seal_grunt(rng):
+    """A low grunt and a snort."""
+    x = np.zeros(n_of(1.0))
+    place(x, tone(110, 0.35, 0.25, (1.0, 0.6, 0.4, 0.3)) * 0.5 + burst(0.35, 80, 600, 0.03, 0.2, rng) * 0.4, 0)
+    place(x, burst(0.18, 300, 3000, 0.01, 0.08, rng) * 0.5, n_of(0.5))
+    return x
+
+
+def puff(rng):
+    """A porpoise breathing: one short, sharp puff."""
+    return burst(0.2, 400, 5000, 0.005, 0.06, rng) * 0.7
+
+
 def flush(rng):
     """Wings whirring off: a few soft fast noise beats."""
     x = np.zeros(n_of(0.45))
@@ -492,9 +548,12 @@ def all_sounds(rng):
         "splash.wav": lambda: splash(rng),
         "hawk_scream.wav": lambda: scream(rng), "kek.wav": lambda: kek(rng), "owl_hoot.wav": lambda: hoot(rng),
         "fox_bark.wav": lambda: bark(rng), "coyote_yips.wav": lambda: yips(rng), "scuffle.wav": lambda: scuffle(rng),
+        "gull_call.wav": lambda: gull(rng), "gull_mew.wav": lambda: gull(rng, 0), "gull_alarm.wav": lambda: gull_alarm(rng),
+        "seal_grunt.wav": lambda: seal_grunt(rng),
+        "sanderling_call.wav": lambda: twick(rng), "sanderling_alarm.wav": lambda: twick(rng, 5, 0.07, 0.04), "porpoise_puff.wav": lambda: puff(rng),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
-             "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire}
+             "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire, "surf.wav": surf}
     for name, f in loops.items():
         out[name] = (lambda f=f: f(rng))
     return out, set(loops)

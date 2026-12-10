@@ -270,3 +270,66 @@ deer alone, stalking close under cover and rushing the last few yards. It covers
 leaves and comes back to it for days. Cougars are shy and wide-ranging: most hikers never see \
 one, only a track in the mud or a buried kill. Where cougars hunt, deer keep moving and browse \
 less in any one place."""
+
+# --- the sea (PLAN.md, The beach and the sea): sim/critter_sea.py moves them ---
+
+[harborseal]
+name = "Harbor Seal"
+looks = "round gray animal with spots, at the water's edge"
+group = "mammal"
+moves = "swim"               # swims and dives in the sea, hauls out on the rocks to rest
+shape = "seal"
+colors = { back = [118, 116, 110], belly = [176, 170, 158], tail = [96, 92, 88] }
+size = 12
+diet = { seafish = 1.0, shellfish = 0.2 }
+feeds = "sea"
+habitat = ["Sea"]
+roost = "shore"              # hauls out on rocks and quiet beaches, mostly at low tide and at night
+flight = 9.0                 # shy out of the water: lollops back in if you come near
+hop_speed = 0.8
+run_speed = 1.6              # clumsy on land, fast in the water
+alarm = 0.3
+listens = 0.7                # when one goes in, they all go in
+flock = "always"             # hauls out in loose groups
+caches = []
+lifespan = [20, 30]
+clutch = 1                   # one pup, born in spring on the rocks
+nest_days = 40               # pups swim within hours, and nurse for a month
+density = 0.25
+territory = 4
+calls = { call = "a low grunt and a snort", alarm = "a splash as it slips in" }
+notes = """A round, spotted seal of quiet coves and rocky points. At low tide and at night it \
+hauls out on the rocks to rest, lying banana-shaped with head and tail held up, and slips back \
+into the sea at the first sign of trouble. In the water you see only a round head watching you, \
+then it's gone, diving for fish for many minutes. Pups are born in spring on the rocks and can \
+swim almost at once."""
+
+[porpoise]
+name = "Harbor Porpoise"
+looks = "small dark fin rolling over in the sea"
+group = "mammal"
+moves = "swim"               # never leaves the sea
+shape = "porpoise"
+colors = { back = [58, 62, 70], belly = [168, 170, 172], tail = [48, 52, 60] }
+size = 14
+diet = { seafish = 1.0 }
+feeds = "sea"
+habitat = ["Sea"]
+roost = "sea"                # out past the surf
+flight = 14.0                # shy of anything that comes near
+hop_speed = 1.4
+run_speed = 3.0
+alarm = 0.1
+listens = 0.4
+flock = "always"             # in twos and threes
+caches = []
+lifespan = [8, 15]
+clutch = 1
+nest_days = 40
+density = 0.04
+territory = 10
+calls = { call = "a sharp puff as it breathes" }
+notes = """The smallest whale of these waters, rarely longer than a person. It hunts small \
+fish just past the surf in twos and threes, and you seldom see more than a small dark fin \
+rolling over, once, twice, then gone. On a calm day you can hear it breathe: a short, sharp \
+puff, like a sneeze."""

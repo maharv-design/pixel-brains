@@ -38,6 +38,7 @@ class Surroundings:
         kind = _around(t.kind, tx, ty)
         self.river = float(np.mean(kind == RIVER)) if kind.size else 0.0
         self.lake = float(np.mean(kind == LAKE)) if kind.size else 0.0
+        self.sea = float(t.sea_dist[ty, tx]) if 0 <= ty < t.height and 0 <= tx < t.width else 999.0   # tiles to the sea
         occ = _around(world._occ, tx, ty)
         self.cover = float(np.mean(occ >= 3)) if occ.size else 0.0    # bushes and trees
         self.grass = float(np.mean((occ >= 1) & (occ <= 2))) if occ.size else 0.0
@@ -65,7 +66,12 @@ def river(s):
 
 
 def lake(s):
-    return ramp(s.lake, 0.02, 0.3) * (1 - 0.5 * ramp(s.river, 0, 0.1))
+    return ramp(s.lake, 0.02, 0.3) * (1 - 0.5 * ramp(s.river, 0, 0.1)) * ramp(s.sea, 3, 8)   # (the surf drowns it out)
+
+
+def surf(s):
+    """Waves on the beach: loud at the water's edge, carrying a long way inland."""
+    return ramp(18 - s.sea, 0, 16) ** 1.5
 
 
 def crickets(s):
@@ -80,7 +86,7 @@ def fire(s):
     return ramp(s.fire, 0.0, 0.05)
 
 
-LAYERS = {"rain": rain, "wind": wind, "river": river, "lake": lake,
+LAYERS = {"rain": rain, "wind": wind, "river": river, "lake": lake, "surf": surf,
           "crickets": crickets, "frogs": frogs, "fire": fire}
 
 

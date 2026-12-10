@@ -19,6 +19,9 @@ flush_1.wav
 flush_2.wav
 fox_bark.wav
 frogs.wav
+gull_alarm.wav
+gull_call.wav
+gull_mew.wav
 hawk_scream.wav
 hooves_1.wav
 hooves_2.wav
@@ -35,6 +38,7 @@ owl_hoot.wav
 page_1.wav
 page_2.wav
 peck.wav
+porpoise_puff.wav
 quack_1.wav
 quack_2.wav
 rain.wav
@@ -43,9 +47,12 @@ robin_alarm.wav
 robin_song.wav
 sample_1.wav
 sample_2.wav
+sanderling_alarm.wav
+sanderling_call.wav
 scuffle.wav
 scurry_1.wav
 scurry_2.wav
+seal_grunt.wav
 splash.wav
 squirrel_chatter.wav
 squirrel_rattle.wav
@@ -72,6 +79,7 @@ step_water_2.wav
 step_water_3.wav
 stones.wav
 study.wav
+surf.wav
 thunder_1.wav
 thunder_2.wav
 tick.wav

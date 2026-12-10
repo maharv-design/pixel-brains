@@ -275,3 +275,63 @@ notes = """A big owl that hunts at night. Soft-edged feathers make its flight si
 can find a rabbit in the dark by sound alone. You hear it more than see it: a deep "hoo, hoo-hoo, \
 hoo, hoo" at dusk, in winter most of all, when owls nest. By day it roosts close against a trunk, \
 and if the small birds find it, they mob it with alarm calls."""
+
+# --- the sea shore (PLAN.md, The beach and the sea) ---
+
+[gull]
+name = "Western Gull"
+looks = "big white bird with a dark gray back"
+group = "bird"
+colors = { back = [92, 98, 108], belly = [240, 240, 236], head = [244, 244, 240], wing = [80, 86, 96], beak = [232, 196, 60] }
+shape = "gull"
+size = 9
+diet = { shellfish = 1.0, seafish = 0.7, fish = 0.4, bugs = 0.3, berries = 0.1 }
+feeds = "wade"               # walks the tideline and the shallows, picking at whatever the sea left
+habitat = ["Dunes", "Sea"]
+roost = "shore"              # stands about on the beach and the rocks, all facing into the wind
+flight = 6.0                 # used to people, up to a point
+fly_speed = 5.5
+hop_speed = 0.7
+alarm = 0.7                  # a loud, laughing alarm the whole beach hears
+listens = 0.5
+flock = "always"             # loose crowds on the shore
+caches = []
+lifespan = [5, 20]
+clutch = 3
+nest_days = 40
+density = 1.2
+territory = 6                # nests close together on the rocks
+calls = { song = "a long, laughing kyow-kyow-kyow", alarm = "a sharp, barking ha-ha-ha", call = "a mewing keeow" }
+notes = """The big gull of the coast. It walks the tideline picking over the kelp for sand \
+hoppers, cracks crabs and mussels open by dropping them on the rocks, and follows anything that \
+might be food. Young gulls are mottled brown for their first few years. On a still day you hear \
+them from far up the beach: a long, laughing call, the sound of the sea shore."""
+
+[sanderling]
+name = "Sanderling"
+looks = "small pale gray-and-white bird running at the water's edge"
+group = "bird"
+colors = { back = [176, 174, 170], belly = [246, 246, 242], head = [214, 212, 208], wing = [150, 148, 146], beak = [34, 34, 36], legs = [30, 30, 32] }
+shape = "sandpiper"
+size = 4
+diet = { shellfish = 1.0, bugs = 0.4 }
+feeds = "wade"               # runs the wet sand after each wave, jabbing for sand crabs and worms
+habitat = ["Dunes", "Sea"]
+roost = "shore"              # rests in a tight flock up on the dry sand, many on one leg
+flight = 5.0                 # the whole flock lifts, swings out over the water and lands further on
+fly_speed = 7.0
+hop_speed = 2.4              # tiles a second, running: a blur of legs
+alarm = 0.4
+listens = 0.8
+flock = "always"
+caches = []
+lifespan = [3, 10]
+clutch = 4
+nest_days = 30
+density = 2.0
+territory = 2
+calls = { song = "a sharp, liquid twick-twick", alarm = "a thin, hurried kip-kip-kip" }
+notes = """A small, pale sandpiper that lives on open sand beaches. It runs down after each \
+wave as it slides back, jabs its black bill into the wet sand for tiny crabs and worms, then \
+races back up the beach just ahead of the next one, legs a blur, like a wind-up toy. Flocks \
+rest together up on the dry sand and fly off low over the water as one, flashing white."""

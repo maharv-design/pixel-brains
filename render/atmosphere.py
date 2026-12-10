@@ -72,6 +72,7 @@ class Atmosphere:
     # --- state ---
 
     def update(self, dt, world, player, speed):
+        dt = max(0.0, dt)                               # (a clock that stepped back blends nothing)
         self.t += dt
         self._drift += dt * self.wind
         k = 1 - math.exp(-1.2 * dt)                     # about a second to blend

@@ -54,24 +54,36 @@ import config
 from sim import critter_brain as B
 from sim import signs as SG
 from sim.terrain import BIOME_NAMES
+from sim.critter_sea import DIVE, SEA_MOVES, SeaLife, sea_behaviors
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "critters")
 CELL = 4                       # tiles per food patch (a side)
-FOODS = ("bugs", "berries", "seeds", "nuts", "cones", "fungi", "grass", "browse", "grubs", "fish", "weed")
-BUGS, BERRIES, SEEDS, NUTS, CONES, FUNGI, GRASS, BROWSE, GRUBS, FISH, WEED = range(len(FOODS))
-FEEDS = ("ground", "bush", "tree", "graze", "browse", "trunk", "swim", "wade", "hunt")
+FOODS = ("bugs", "berries", "seeds", "nuts", "cones", "fungi", "grass", "browse", "grubs", "fish", "weed",
+         "seafish", "shellfish")
+BUGS, BERRIES, SEEDS, NUTS, CONES, FUNGI, GRASS, BROWSE, GRUBS, FISH, WEED, SEAFISH, SHELLFISH = range(len(FOODS))
+# (seafish: fish out in the sea; shellfish: mussels, barnacles and sand hoppers along the shore, sim/shore.py)
+FEEDS = ("ground", "bush", "tree", "graze", "browse", "trunk", "swim", "wade", "hunt", "sea", "shore")
 # (trunk: clings to trunks and snags, digging out grubs; swim: dabbles on open water;
-#  wade: stands in the shallows or on the shore, watching for fish)
-ROOSTS = ("tree", "conifer", "cover", "water")   # cover: under a bush (ground animals); water: out on the water
-ACTIVE = ("day", "dusk", "night")   # day: rests at night; dusk: feeds dawn, dusk and night, lies up at
+#  wade: stands in the shallows or on the shore, watching for fish; sea: hunts fish out in the sea;
+#  shore: picks over the shore at the water's edge and in the tide pools)
+ROOSTS = ("tree", "conifer", "cover", "water", "shore", "sea", "pool")
+# (cover: under a bush (ground animals); water: out on the water; shore: on the land at the sea's edge
+#  (gulls; seals haul out there); sea: out at sea (porpoises); pool: in a tide pool (sea stars))
+ACTIVE = ("day", "dusk", "night", "tide")   # tide: out at low tide, hidden while the tide is in   # day: rests at night; dusk: feeds dawn, dusk and night, lies up at
                                     # midday; night: hunts in the dark, roosts by day (owls)
 FLOCKS = ("never", "winter", "always")
-GROUPS = {"bird": ("back", "belly", "head", "wing", "beak"), "mammal": ("back", "belly", "tail")}   # (their colors)
-MOVES = ("fly", "climb", "run")   # fly: birds; climb: on the ground and up trees (squirrels); run: ground only
+GROUPS = {"bird": ("back", "belly", "head", "wing", "beak"), "mammal": ("back", "belly", "tail"),
+          "shore": ("back", "belly")}   # (their colors; shore: crabs, sea stars and the like)
+MOVES = ("fly", "climb", "run", "swim", "scuttle", "still")
+# (fly: birds; climb: on the ground and up trees (squirrels); run: ground only; swim: in the sea
+#  (seals haul out on the shore); scuttle: at the water's edge (crabs); still: stays put (sea stars):
+#  sim/critter_sea.py)
 GROUND, PERCH, FLY = range(3)  # where an animal is: on the ground, up in a plant, on the move (flying;
                                # for a climber, running and climbing)
 SIT, RUN, CLIMB, GRAZE = range(4)   # (the pose of an animal that doesn't fly, for drawing)
-SHAPES = ("bird", "squirrel", "rabbit", "deer", "woodpecker", "duck", "heron", "raptor", "owl", "canid", "cat")   # which sprite it's drawn with
+SHAPES = ("bird", "squirrel", "rabbit", "deer", "woodpecker", "duck", "heron", "raptor", "owl", "canid", "cat",
+          "gull", "sandpiper", "seal", "porpoise", "crab", "seastar")
+HABITATS = ("Sea",)            # habitats that aren't biomes   # which sprite it's drawn with
 CALLS = {"song": ("bird_song",), "alarm": ("bird_alarm", "mammal_alarm"), "call": ("mammal_call",),
          "drum": ("drum",)}            # a kind's calls, and the events (sim/events.py) that sound them
 SNAG_PERCH = -10               # perch values at or below this: on a snag (SNAG_PERCH - its id), not a plant
@@ -87,10 +99,10 @@ REST_SAVE = 0.12               # resting saves this much a day (at full rest)
 FLEE_COST = 0.25               # flying off from things all day costs this
 # Food: what each plant makes in a day, at its best season (meals), and how long it keeps.
 MAKES = {BUGS: 0.035, BERRIES: 0.5, SEEDS: 0.02, NUTS: 1.6, CONES: 0.25, FUNGI: 0.4, GRASS: 0.02, BROWSE: 0.15,
-         GRUBS: 0.04, FISH: 0.025, WEED: 0.06}
+         GRUBS: 0.04, FISH: 0.025, WEED: 0.06, SEAFISH: 0.004, SHELLFISH: 0.25}
 KEEPS = {BUGS: 0.5, BERRIES: 0.97, SEEDS: 0.985, NUTS: 0.98, CONES: 0.985, FUNGI: 0.85, GRASS: 0.9, BROWSE: 0.95,
-         GRUBS: 0.97, FISH: 0.8, WEED: 0.9}
-ON_GROUND = np.array([1, 0.3, 1, 1, 0.5, 1, 1, 1, 0.5, 1, 1], np.float32)   # how much of each food is down on the ground
+         GRUBS: 0.97, FISH: 0.8, WEED: 0.9, SEAFISH: 0.8, SHELLFISH: 0.9}
+ON_GROUND = np.array([1, 0.3, 1, 1, 0.5, 1, 1, 1, 0.5, 1, 1, 1, 1], np.float32)   # how much of each food is down on the ground
 WEED_FORMS = ("lily", "emergent", "reed")   # water plants: duck food
 GRUBS_IN = {"tree": 1.0, "snag": 8.0, "log": 4.0}   # beetle grubs: a grown tree has a few, dead wood many
 SEA_FISH = 0.4                 # fish in the sea shallows, against fresh water (herons fish the shore too)
@@ -223,14 +235,15 @@ def load(folder=FOLDER):
                 bad(f'moves should be one of {", ".join(MOVES)}')
             if (k.moves == "fly") != (k.fly_speed > 0):
                 bad("a flier needs fly_speed (and only fliers have one)")
-            if k.moves in ("climb", "run") and k.run_speed <= 0:
+            if k.moves in ("climb", "run", "swim", "scuttle") and k.run_speed <= 0:
                 bad(f"a {k.moves} animal needs run_speed")
             if k.roost not in ROOSTS:
                 bad(f'roost should be one of {", ".join(ROOSTS)}')
             if k.active not in ACTIVE:
                 bad(f'active should be one of {", ".join(ACTIVE)}')
             if k.shape is None:
-                k.shape = {"fly": "bird", "climb": "squirrel", "run": "rabbit"}[k.moves]
+                k.shape = {"fly": "bird", "climb": "squirrel", "run": "rabbit", "swim": "seal", "scuttle": "crab",
+                           "still": "seastar"}[k.moves]
             if k.feeds in ("trunk", "swim", "wade") and k.moves != "fly":
                 bad(f'only birds can feed "{k.feeds}"')
             if k.shape not in SHAPES:
@@ -248,8 +261,8 @@ def load(folder=FOLDER):
                 if food not in FOODS:
                     bad(f'"{food}" is not a food: {", ".join(FOODS)}')
             for b in k.habitat:
-                if b not in BIOME_NAMES:
-                    bad(f'habitat "{b}" is not a biome: {", ".join(BIOME_NAMES)}')
+                if b not in BIOME_NAMES and b not in HABITATS:
+                    bad(f'habitat "{b}" is not a biome: {", ".join(BIOME_NAMES + list(HABITATS))}')
             for c in GROUPS[k.group]:
                 if c not in k.colors:
                     bad(f'colors needs "{c}"')
@@ -316,7 +329,7 @@ class Critter:
         raise AttributeError(name)
 
 
-class Critters:
+class Critters(SeaLife):
     ARRAYS = ("alive", "kind", "id", "x", "y", "alt", "ox", "mode", "act", "energy", "age", "life", "hx", "hy",
               "perch", "tx", "ty", "talt", "tox", "sx", "sy", "salt", "sox", "prog", "dist", "timer", "hop",
               "facing", "gut", "gut_parent", "gut_at", "stash", "bred", "realized", "got", "alarm_at", "pose",
@@ -484,6 +497,8 @@ class Critters:
             GRUBS: 0.7 + 0.3 * _bump(phase, 0.05, 0.2, 0.6, 0.75),
             FISH: 0.5 + 0.5 * _bump(phase, 0.05, 0.2, 0.65, 0.8),
             WEED: 0.2 + 0.8 * _bump(phase, 0.05, 0.15, 0.6, 0.75),     # green water plants spring to autumn
+            SEAFISH: 0.7 + 0.3 * _bump(phase, 0.1, 0.25, 0.6, 0.8),      # (herring and smelt run in summer)
+            SHELLFISH: 0.8 + 0.2 * _bump(phase, 0.05, 0.2, 0.65, 0.8),
         }
         young_tree = self._tree_of[sp] & (st.age[slots] < w.SP_MATURE[sp] * 0.6)   # (within reach of a deer)
         for f in range(len(FOODS)):
@@ -498,7 +513,7 @@ class Critters:
                 sel, weight = self._weed_of[sp], None
             elif f == GRUBS:
                 sel, weight = self._tree_of[sp] & mature, None
-            elif f == FISH:
+            elif f in (FISH, SEAFISH, SHELLFISH):
                 sel, weight = np.zeros(len(sp), bool), None
             else:
                 sel = (self._food_of[sp] == f) & mature
@@ -508,6 +523,8 @@ class Critters:
                 made = made + self._dead_wood(n)
             elif f == FISH:
                 made = made + self._fish(n)
+            elif f in (SEAFISH, SHELLFISH):
+                made = made + self._shore_food(f, n)
             made = made * MAKES[f] * season[f]
             self.make[f] = made
             self.food[f] = np.minimum(self.food[f] * KEEPS[f] + made, np.maximum(made * STOCK, self.food[f] * KEEPS[f]))
@@ -548,6 +565,7 @@ class Critters:
             return np.bincount((y // CELL) * self.w + x // CELL, minlength=n).reshape(self.h, self.w)
         self._swim_per_cell = per_cell(fresh)
         self._wade_per_cell = per_cell(self._wade)
+        self._sea_places()
 
     def _fish(self, n):
         """Fish in the shallows, patch by patch: more where the water is healthy (water.life)."""
@@ -566,7 +584,8 @@ class Critters:
 
     def _roosts(self, k):
         """Per patch: places kind k can roost or lie up."""
-        return {"cover": self._cover_per_cell, "water": self._swim_per_cell}.get(k.roost, self._trees_per_cell)
+        return {"cover": self._cover_per_cell, "water": self._swim_per_cell, "shore": self._shoreline_per_cell,
+                "sea": self._deep_per_cell, "pool": self._pool_per_cell}.get(k.roost, self._trees_per_cell)
 
     def _home(self, i):
         """Patches kind i could live in: its biomes, with somewhere to roost (trees; bushes for
@@ -577,9 +596,18 @@ class Critters:
             cache[i] = self._work_out_home(i)
         return cache[i]
 
+    def _habitat_cells(self, k):
+        """Patches of the biomes (or the sea) it lives in."""
+        out = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat if b in BIOME_NAMES])
+        if "Sea" in k.habitat:
+            out |= self._sea_per_cell > 0
+        return out
+
     def _work_out_home(self, i):
         k = self.kinds[i]
-        home = np.isin(self._biome_cell, [BIOME_NAMES.index(b) for b in k.habitat]) & (self._roosts(k) > 0)
+        if k.moves in SEA_MOVES:
+            return self._habitat_cells(k) & self._sea_home(k)
+        home = self._habitat_cells(k) & (self._roosts(k) > 0)
         if k.feeds == "wade":
             home &= _box((self._wade_per_cell > 0).astype(np.float32), 1) > 0
         if k.feeds == "swim" and k.roost != "water":
@@ -684,6 +712,14 @@ class Critters:
     def _settle(self, s):
         """Put an animal on a perch near its home (how the daily schedule leaves them)."""
         k = self.kinds[self.kind[s]]
+        if k.moves in SEA_MOVES:
+            self._settle_sea(s, k)
+            return
+        if k.roost == "shore":                     # a gull: standing on the shore near home
+            spot = self.water_spot(self.hx[s], self.hy[s], 8, self._shoreline)
+            self.x[s], self.y[s] = spot if spot else (self.hx[s], self.hy[s])
+            self.mode[s], self.perch[s], self.alt[s], self.ox[s], self.pose[s] = GROUND, -1, 0.0, 0.0, SIT
+            return
         if k.moves == "run":                       # on the ground, beside a bush or a tree
             cover = self.perches_near(self.hx[s], self.hy[s], 1)
             st, t = self.world.store, self.world.terrain
@@ -834,9 +870,10 @@ class Critters:
         kinds = self.kind[live]
         mammal = np.array([k.group == "mammal" for k in self.kinds])[kinds]
         owl = np.array([k.shape == "owl" for k in self.kinds])[kinds]
-        p_tracks = np.where(mammal, SG.TRACKS_A_DAY, 0.0)
-        p_scat = np.where(mammal, SG.SCAT_A_DAY, 0.0)
-        p_other = np.where(owl, SG.PELLETS_A_DAY, np.where(mammal, 0.0, SG.FEATHERS_A_DAY * molt))
+        sea = np.array([k.moves in SEA_MOVES for k in self.kinds])[kinds]   # (nothing left at sea)
+        p_tracks = np.where(mammal & ~sea, SG.TRACKS_A_DAY, 0.0)
+        p_scat = np.where(mammal & ~sea, SG.SCAT_A_DAY, 0.0)
+        p_other = np.where(owl, SG.PELLETS_A_DAY, np.where(mammal | sea, 0.0, SG.FEATHERS_A_DAY * molt))
         r = self.rng.random(len(live))
         for i in np.flatnonzero(r < p_tracks + p_scat + p_other):
             s = int(live[i])
@@ -1085,10 +1122,16 @@ class Critters:
         """Per animal: 1 in the hours it lies low (night for most; midday for dusk feeders; the
         day for owls)."""
         active = np.array([ACTIVE.index(k.active) for k in self.kinds])[kinds]
-        return np.choose(active, [self._dark(), self._midday(), 1.0 - self._dark()]).astype(np.float32)
+        return np.choose(active, [self._dark(), self._midday(), 1.0 - self._dark(), self._tide_in()]).astype(np.float32)
+
+    def _tide_in(self):
+        """1 while the tide is in (the shore animals that come out at low tide are hidden)."""
+        return float(self.world.shore.tide(self.world.time) > 0.55)
 
     def off_hours(self, s):
         k = self.kinds[self.kind[s]]
+        if k.active == "tide":
+            return self._tide_in() > 0.5
         if k.active == "night":
             return self._dark() < 0.5
         return self._midday() > 0.5 if k.active == "dusk" else self._dark() > 0.5
@@ -1250,14 +1293,14 @@ class Critters:
         k = int(self.kind[s])
         cx, cy = int(self.hx[s]) // CELL, int(self.hy[s]) // CELL
         best, score = None, -1.0
-        habitat = [BIOME_NAMES.index(b) for b in self.kinds[k].habitat]
+        habitat = self._habitat_cells(self.kinds[k])
         for _ in range(8):
             nx = cx + int(self.rng.integers(-reach, reach + 1))
             ny = cy + int(self.rng.integers(-reach, reach + 1))
             roost = self._roosts(self.kinds[k])
             if not (0 <= nx < self.w and 0 <= ny < self.h) or roost[ny, nx] == 0:
                 continue
-            v = float((self.food[:, ny, nx] * self.diet[k]).sum()) * (1.0 if self._biome_cell[ny, nx] in habitat else 0.3)
+            v = float((self.food[:, ny, nx] * self.diet[k]).sum()) * (1.0 if habitat[ny, nx] else 0.3)
             if v > score:
                 best, score = (nx, ny), v
         if best is not None:
@@ -1336,7 +1379,7 @@ class Critters:
     def _live_tracks(self, act):
         """Mammals walking near you on snow or mud leave a line of prints as they go."""
         last = self.__dict__.setdefault("_track_tile", {})
-        mammal = self._mammal_of[self.kind[act]]
+        mammal = self._mammal_of[self.kind[act]] & ~np.array([k.moves in SEA_MOVES for k in self.kinds])[self.kind[act]]
         for s in act[mammal & (self.alt[act] < 0.5)].tolist():
             t = (int(self.x[s]), int(self.y[s]))
             if last.get(s) == t:
@@ -1361,6 +1404,9 @@ class Critters:
         if k.moves == "run":
             self._start_on_foot(s, k, choice, prev, player, senses, now)
             return
+        if k.moves in SEA_MOVES:
+            self._start_sea(s, k, choice, player, senses, now)
+            return
         x, y = float(self.x[s]), float(self.y[s])
         w = self.world
         if choice == B.FLEE and k.moves == "climb":
@@ -1379,7 +1425,7 @@ class Critters:
             trees = self.perches_near(gx, gy, 1, trees_only=True)
             spot = None
             if k.feeds == "swim" or (k.feeds == "wade" and (not trees or self.rng.random() < 0.5)):
-                spot = self.water_spot(gx, gy, 6, self._swim if k.feeds == "swim" else self._wade)
+                spot = self.water_spot(gx, gy, 6, self._feed_water(k))
             if spot:
                 self._aim_water(s, spot)
             elif trees:
@@ -1400,6 +1446,14 @@ class Critters:
             if self.mode[s] == GROUND and self._swim[int(y), int(x)] and self.rng.random() < 0.85:
                 return                                     # already out on the water
             spot = self.water_spot(x, y, 5, self._swim)
+            if spot:
+                self._aim_water(s, spot)
+                self._go(s)
+            return
+        if (choice == B.REST or self.off_hours(s)) and k.roost == "shore":   # a gull: stands on the shore
+            if self.mode[s] == GROUND and self._shoreline[int(y), int(x)] and self.rng.random() < 0.85:
+                return
+            spot = self.water_spot(x, y, 5, self._shoreline)
             if spot:
                 self._aim_water(s, spot)
                 self._go(s)
@@ -1528,8 +1582,8 @@ class Critters:
                 self._go(s)
             return
         if k.feeds in ("swim", "wade"):
-            spot = self.water_spot(gx, gy, 4, self._swim if k.feeds == "swim" else self._wade) \
-                or self.water_spot(self.x[s], self.y[s], 6, self._swim if k.feeds == "swim" else self._wade)
+            spot = self.water_spot(gx, gy, 4, self._feed_water(k)) \
+                or self.water_spot(self.x[s], self.y[s], 6, self._feed_water(k))
             if spot:
                 self._aim_water(s, spot)
                 if math.hypot(self.tx[s] - self.x[s], self.ty[s] - self.y[s]) > 2.5 or self.mode[s] == PERCH:
@@ -1786,6 +1840,13 @@ class Critters:
     def _move(self, s, dt, gdt, now):
         k = self.kinds[self.kind[s]]
         mode = self.mode[s]
+        if k.moves in SEA_MOVES:
+            self._move_sea(s, k, dt, gdt)
+            return
+        if k.shape == "sandpiper" and (mode != GROUND or not self._wade_or_swim(k, s)):
+            self.pose[s] = SIT                             # (only runs on the wet sand)
+        if k.shape in ("gull", "sandpiper") and mode == GROUND and not self._dark() and self.rng.random() < dt * 0.025:
+            self.world.events.emit("bird_song", float(self.x[s]), float(self.y[s]), k.key)   # the laughing call
         if mode == FLY and k.moves == "climb":
             self._climber_moves(s, k, dt)
             return
@@ -1861,19 +1922,31 @@ class Critters:
                 w._sprout(np.array([w.store.sp[p]]), np.array([tx]), np.array([ty]), parents=np.array([p]))
             self.gut[s] = -1
 
+    def _feed_water(self, k):
+        """Where a duck swims, a wader wades, and a sanderling runs the wet sand."""
+        if k.feeds == "swim":
+            return self._swim
+        return self._sea_edge_sand if k.shape == "sandpiper" else self._wade
+
     def _wade_or_swim(self, k, s):
         ix, iy = int(self.x[s]), int(self.y[s])
-        m = self._swim if k.feeds == "swim" else self._wade
+        m = self._feed_water(k)
         return 0 <= iy < m.shape[0] and 0 <= ix < m.shape[1] and m[iy, ix]
 
     def _paddle(self, s, k, dt):
         """A duck drifting and paddling about on the water, or a heron standing in the
         shallows: very still, then a slow step or two."""
         self.alt[s] = 0.0
+        if k.shape == "sandpiper":
+            if self.act[s] == B.FORAGE:
+                self._scurry(s, k, dt)
+            else:
+                self.pose[s] = SIT                         # resting, or with the flock
+            return
         self.hop[s] -= dt
         if self.hop[s] > 0:
             return
-        m = self._swim if k.feeds == "swim" else self._wade
+        m = self._feed_water(k)
         a = self.rng.uniform(0, 2 * math.pi)
         step = self.rng.uniform(0.2, 0.6) * k.hop_speed
         nx, ny = self.x[s] + math.cos(a) * step, self.y[s] + math.sin(a) * step
@@ -1883,8 +1956,35 @@ class Critters:
                 self.facing[s] = 1 if (nx - self.x[s]) - (ny - self.y[s]) > 0 else -1
             self.x[s], self.y[s] = nx, ny
         self.hop[s] = self.rng.uniform(0.6, 1.8) if k.feeds == "swim" else self.rng.uniform(2.5, 7.0)
-        if k.feeds == "wade" and self.act[s] == B.FORAGE and self.rng.random() < 0.15:
+        if k.feeds == "wade" and k.shape == "heron" and self.act[s] == B.FORAGE and self.rng.random() < 0.15:
             self.world.events.emit("strike", float(self.x[s]), float(self.y[s]), k.key)   # a stab at a fish
+
+    def _scurry(self, s, k, dt):
+        """A sanderling chasing the waves: a quick run down the wet sand after the backwash,
+        a few jabs at the sand, then a dash back up ahead of the next wave."""
+        if self.hop[s] > 0:                                # stopped, probing the sand
+            self.pose[s] = SIT
+            self.hop[s] -= dt
+            if self.hop[s] <= 0:
+                m = self._sea_edge_sand
+                spot = self.water_spot(float(self.x[s]), float(self.y[s]), 1.6, m)
+                if spot:
+                    self.tx[s], self.ty[s] = spot
+                else:
+                    self.hop[s] = 0.5
+            return
+        dx, dy = float(self.tx[s] - self.x[s]), float(self.ty[s] - self.y[s])
+        d = math.hypot(dx, dy)
+        if d < 0.05:
+            self.hop[s] = self.rng.uniform(0.25, 1.4)
+            self.pose[s] = SIT
+            return
+        step = min(d, k.hop_speed * dt)
+        self.x[s] += dx / d * step
+        self.y[s] += dy / d * step
+        if dx - dy != 0:
+            self.facing[s] = 1 if dx - dy > 0 else -1
+        self.pose[s] = RUN
 
     def _eat(self, s, k, gdt):
         cx = min(self.w - 1, max(0, int(self.x[s]) // CELL))
@@ -1935,6 +2035,8 @@ class Critters:
 
     def doing(self, s):
         k = self.kinds[self.kind[s]]
+        if k.moves in SEA_MOVES:
+            return self._sea_doing(s, k)
         a = int(self.act[s])
         mammal = k.group == "mammal"
         q = int(self.hunt[s])
@@ -1960,6 +2062,12 @@ class Critters:
             return "curled up in its nest for the night" if mammal else "roosting for the night"
         if k.feeds == "swim" and self.mode[s] == GROUND and a == B.REST:
             return "floating quietly"
+        if k.roost == "shore" and self.mode[s] == GROUND and a in (B.REST, B.FLOCK):
+            return "standing on the shore with the others" if a == B.FLOCK else "standing on the shore, resting"
+        if k.shape == "gull" and a == B.FORAGE and self.mode[s] == GROUND:
+            return "walking the tideline, picking at things"
+        if k.shape == "sandpiper" and a == B.FORAGE and self.mode[s] == GROUND:
+            return "running after the waves, probing the sand" if self.pose[s] == RUN else "jabbing at the wet sand"
         if self.mode[s] == FLY and a != B.FLEE:
             if k.moves == "climb":
                 return "climbing" if self.pose[s] == CLIMB else "bounding along"
@@ -2023,7 +2131,15 @@ def event_behavior(k, event):
 def behaviors(k):
     """Everything this kind can be seen (or heard) doing, as Critters.doing() and its calls
     put it: the checklist on its journal page."""
+    if k.moves in SEA_MOVES:
+        return sea_behaviors(k)
     out = []
+    if k.shape == "gull":
+        out += ["walking the tideline, picking at things", "standing on the shore, resting",
+                "standing on the shore with the others"]
+    if k.shape == "sandpiper":
+        out += ["running after the waves, probing the sand", "jabbing at the wet sand",
+                "standing on the shore, resting", "standing on the shore with the others"]
     if k.feeds == "hunt":
         out += ["swooping at something"] if k.moves == "fly" else ["stalking, low and slow", "chasing something"]
         out += ["making a kill", "eating its catch"]
@@ -2038,7 +2154,7 @@ def behaviors(k):
         words = MAMMAL_WORDS if k.group == "mammal" else ACTIVITY_WORDS
         if k.roost == "water":
             out.append("asleep on the water, head tucked under a wing")
-        elif k.active != "night":
+        elif k.active != "night" and k.roost != "shore":
             out.append("curled up in its nest for the night" if k.group == "mammal" else "roosting for the night")
         if k.feeds == "swim":
             out.append("floating quietly")
@@ -2049,8 +2165,10 @@ def behaviors(k):
         phrase = words.get((a, k.feeds)) or words.get(a)
         if phrase and phrase not in out:
             out.append(phrase)
-    if k.feeds == "wade":
+    if k.feeds == "wade" and k.shape == "heron":
         out.append("stabbing at a fish")
+    if k.shape == "sandpiper":
+        out = [o for o in out if "watching for fish" not in o]
     for c in (k.calls or {}):
         out.append(call_behavior(k, c))
     return out

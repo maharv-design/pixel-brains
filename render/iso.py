@@ -49,6 +49,9 @@ ALGAE = (92, 138, 48)             # an algae bloom
 RIVERBED = (140, 138, 128)        # a dried-up river's gravel and cobbles
 MEADOW_TINT = (112, 128, 76)     # moist rich ground looks a little green even before plants arrive
 SNOW = (226, 232, 238)
+SHORE_ROCK = (108, 102, 96)      # grey-brown rock on the rocky points
+TIDE_POOL = (60, 118, 124)        # a tide pool in the rock: clear water over weed and stones
+WET_SAND = (168, 152, 120)       # the beach where the tide comes up
 TRAIL_DIRT = (200, 176, 132)     # trodden earth, paler than the soil around it
 TRAIL_GRAVEL = (206, 200, 186)   # high up the trail is loose pale gravel
 TRAIL_LIFT = 34                  # a trail is always at least this much paler than the ground beside it
@@ -210,7 +213,37 @@ class IsoMap:
             k = (np.clip(1 - (t.wall_dist - 1) / 3.5, 0, 1) * (t.wall_dist > 0) * 0.6)[..., None]
             color = color * (1 - k) + np.array(SCREE) * k
         beach = t.beach[..., None].astype(float)
-        return color * (1 - beach) + np.array(SAND) * beach
+        color = color * (1 - beach) + np.array(SAND) * beach
+        shore = getattr(self.world, "shore", None)
+        if shore is not None and shore.has_sea:       # the seashore: dark rock on the points, pools in it,
+            k = shore.strand[..., None] * 0.35         # and damp, darker sand where the tide comes up
+            color = color * (1 - k) + np.array(WET_SAND) * k
+            color = np.where(shore.rock[..., None], np.array(SHORE_ROCK, float), color)   # (crisp: _shore_rock)
+        return color
+
+    def _shore_rock(self, color):
+        """The rocky points drawn crisp, not blended into the sand: lumpy dark rock, and round
+        tide pools sunk in it."""
+        shore = getattr(self.world, "shore", None)
+        if shore is None or not shore.rock.any():
+            return color
+        rock = np.repeat(np.repeat(shore.rock, SUB, 0), SUB, 1)
+        pool = np.repeat(np.repeat(shore.pool, SUB, 0), SUB, 1)
+        n_y, n_x = rock.shape
+        jj, ii = np.nonzero(rock)
+        lump = hash01((jj // 2) * 65536 + ii // 2, 31)          # rock in knobs a couple of samples across,
+        top = (jj % 2 == 0) & (ii % 2 == 0)                      # each lit on its upper-left corner
+        speck = hash01(jj * 65536 + ii, 32)
+        wet = np.repeat(np.repeat(shore.shoreline, SUB, 0), SUB, 1)[jj, ii]   # darker where the sea wets it
+        f = (0.72 + 0.4 * lump + np.where(top, 0.12, 0) + np.where(speck < 0.1, -0.2, 0)
+             - np.where(wet, 0.14, 0)).astype(np.float32)
+        c = np.array(SHORE_ROCK, np.float32)[None, :] * f[:, None]
+        fy = (jj % SUB + 0.5) / SUB - 0.5                        # where in its tile the sample is
+        fx = (ii % SUB + 0.5) / SUB - 0.5
+        inside = pool[jj, ii] & (np.hypot(fx, fy) < 0.36 + 0.06 * hash01(jj * 7 + ii, 33))
+        c[inside] = np.array(TIDE_POOL, np.float32) * (0.9 + 0.2 * speck[inside, None])
+        color[jj, ii] = c
+        return color
 
     def _prepare_samples(self):
         """Heights, colors and lighting for every sample (numpy, all at once; compact types,
@@ -221,6 +254,7 @@ class IsoMap:
         river = t.upsample((t.kind == RIVER).astype(np.float32), SUB)
         tile_colors = self._tile_colors()
         color = t.upsample(tile_colors, SUB)
+        color = self._shore_rock(color)
         self.is_wall_s = None
         if t.wall.any():                              # rock walls: a sheer step at the tile's edge
             ws = np.repeat(np.repeat(t.wall, SUB, 0), SUB, 1)

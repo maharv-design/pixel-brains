@@ -72,6 +72,15 @@ def _use(world, journal, player, pointed, tile, date):
         from sim.fieldwork import take_sign
         msg, event = take_sign(world, journal, player, pointed, date)
         return msg, 0, (event, pointed.x, pointed.y) if event != "nothing" else ("nothing",)
+    if getattr(pointed, "wrack", False):
+        if not tile_reach(player, pointed.x, pointed.y):
+            return "Too far away: walk closer", 0, ("nothing",)
+        if not pointed.litter:
+            return f"You turn over the {pointed.name().lower()} and leave it where the sea put it", 0, ("nothing",)
+        world.shore.carry_off(pointed.x, pointed.y)
+        n = world.shore.litter_found
+        return (f"You carry off the {pointed.name().lower()} ({n} piece{'s' if n != 1 else ''} of trash "
+                f"cleared off the beaches so far)"), 0, ("pick_up", pointed.x, pointed.y)
     # A plant (or a fungus in season) under the mouse: take a sample, as before.
     if pointed is not None and getattr(pointed, "species", None) is not None:
         target, why = forage_target(world, player, pointed)

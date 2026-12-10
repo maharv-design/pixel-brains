@@ -52,6 +52,7 @@ import pygame
 import config
 from render.atmosphere import Atmosphere
 from render.critter_art import CritterArt
+from sim.critter_sea import DIVE, SEA_MOVES
 from render.fire_fx import FireFx
 from render.life import Life
 from render.iso import BH, LEVELS, PAGE, TH, TW, IsoMap
@@ -934,8 +935,10 @@ class Renderer:
         self._draw_scorch(canvas, blocks, pos)
         self._draw_snow(canvas, blocks, pos, dt)
         self._draw_signs(canvas, ix, iy)
+        self._draw_wrack(canvas, ix, iy)
         self._draw_flood(canvas, blocks, pos)
         self.life.draw_water(canvas, src, self.now, self._snow_offset or 0.0)
+        self.life.draw_surf(canvas, src, self.now, self.world.shore.tide(self.world.time) if self.speed < 0.5 else 0.5)   # (fast: no strobing)
         self.shadows.draw(canvas, src, self.atmosphere.shadow_strength(self.world), self.now)
         if self.overlay:
             canvas.fblits([(self.iso.overlay_page(self.overlay, self.world, b), pos[b]) for b in blocks])
@@ -1053,6 +1056,31 @@ class Renderer:
             if -8 < x < cw + 8 and -8 < y < ch + 8:
                 art = self._sign_picture(sg)
                 draws.append((art, (round(x) - art.get_width() // 2, round(y) - art.get_height() // 2)))
+        if draws:
+            canvas.fblits(draws)
+
+    def _draw_wrack(self, canvas, ix, iy):
+        """What the sea washed up along the beach (sim/shore.py): shells, kelp, driftwood, trash."""
+        wrack = self.world.shore.wrack
+        if not wrack:
+            return
+        cw, ch = canvas.get_size()
+        art = self.__dict__.setdefault("_wrack_art", {})
+        spots = self.__dict__.setdefault("_wrack_spots", {})
+        if len(spots) > 3 * len(wrack) + 300:
+            spots.clear()
+        h = self.world.terrain.ground_height
+        draws = []
+        for key, wr in wrack.items():
+            p = spots.get(key)
+            if p is None:
+                p = spots[key] = self.iso.world_to_pixel(wr.x + 0.5, wr.y + 0.5, h(wr.x + 0.5, wr.y + 0.5))
+            x, y = p[0] - ix, p[1] - iy
+            if -12 < x < cw + 12 and -8 < y < ch + 8:
+                img = art.get((wr.kind, wr.look % 4))
+                if img is None:
+                    img = art[(wr.kind, wr.look % 4)] = _wrack_picture(wr.kind, wr.look % 4)
+                draws.append((img, (round(x) - img.get_width() // 2, round(y) - img.get_height() // 2)))
         if draws:
             canvas.fblits(draws)
 
@@ -1282,7 +1310,19 @@ class Renderer:
                 continue
             kind = c.kinds[c.kind[s]]
             mode = int(c.mode[s])
-            if kind.moves == "run":                   # a rabbit or deer: standing, grazing, running, lying up
+            if kind.moves in SEA_MOVES:               # (sim/critter_sea.py)
+                if int(c.pose[s]) == DIVE or (kind.active == "tide" and not self.world.shore.pools_out(self.world.time)):
+                    continue                          # under the water, or under a rock
+                iy_, ix_ = min(t.sea.shape[0] - 1, int(y)), min(t.sea.shape[1] - 1, int(x))
+                if t.sea[iy_, ix_]:
+                    mx, my = self.iso.world_to_pixel(x, y, t.surface_height(x, y))
+                if kind.moves == "swim":
+                    frame = ("swim" if math.sin(now * 2.5 + s) > 0 else "sit") if kind.shape == "porpoise" else                         ("swim" if t.sea[iy_, ix_] else "sit")
+                elif kind.moves == "scuttle" and mode == FLY:
+                    frame = "run_a" if math.sin(now * 20 + s) > 0 else "run_b"
+                else:
+                    frame = "sit"
+            elif kind.moves == "run":                   # a rabbit or deer: standing, grazing, running, lying up
                 pose = int(c.pose[s])
                 if pose == RUN:
                     frame = "run_a" if math.sin(now * (14 if kind.shape == "rabbit" else 9) + s) > 0 else "run_b"
@@ -1299,6 +1339,8 @@ class Renderer:
                 frame = "up" if math.sin(now * flap + s) > 0 else "down"
                 sh = self.critter_art.shadow
                 self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
+            elif kind.shape == "sandpiper" and int(c.pose[s]) == RUN and mode != FLY:
+                frame = "run_a" if math.sin(now * 40 + s) > 0 else "run_b"     # (legs a blur)
             elif kind.shape == "woodpecker" and mode == PERCH:
                 frame = "cling"
             elif kind.shape == "duck" and t.is_water[min(t.is_water.shape[0] - 1, int(y)), min(t.is_water.shape[1] - 1, int(x))]:
@@ -1365,4 +1407,46 @@ class Renderer:
         if tile is None:
             return None, None
         return (self.world.thing_at(*tile) or self.world.critters.sign_at(*tile)
-                or self.world.plant_at(*tile)), tile
+                or self.world.shore.at(*tile) or self.world.plant_at(*tile)), tile
+
+
+def _wrack_picture(kind, look):
+    """A tiny picture of something washed up (art pixels)."""
+    img = pygame.Surface((13, 5), pygame.SRCALPHA)
+    dot = img.set_at
+    flip = look % 2 == 1
+    def at(x, y, c):
+        dot((12 - x if flip else x, y), c)
+    if kind == "shell":
+        c = [(238, 228, 214), (226, 196, 182), (214, 206, 190), (244, 240, 230)][look]
+        at(6, 2, c); at(7, 2, c); at(6, 3, tuple(int(v * 0.8) for v in c))
+    elif kind == "kelp":
+        stalk, bulb = (92, 78, 36), (118, 98, 44)
+        for x, y in ((1, 3), (2, 3), (3, 2), (4, 2), (5, 3), (6, 3), (7, 2)):
+            at(x, y, stalk)
+        at(8, 2, bulb); at(9, 2, bulb); at(8, 1, bulb)
+        for x, y in ((10, 1), (11, 2), (10, 3), (11, 4), (12, 1)):
+            at(x, y, (76, 66, 30))
+    elif kind == "driftwood":
+        top, under = (190, 184, 172), (140, 132, 120)
+        for x in range(1, 12):
+            at(x, 2, top)
+            at(x, 3, under)
+        at(2, 1, top); at(11, 1, (170, 162, 150)); at(0, 3, under)
+    elif kind == "float":
+        o = (230, 122, 48)
+        for x, y in ((5, 2), (6, 2), (7, 2), (5, 3), (6, 3), (7, 3), (6, 1)):
+            at(x, y, o)
+        at(6, 1, (250, 190, 130)); at(7, 3, (170, 84, 30))
+    elif kind == "bottle":
+        g = (96, 150, 110)
+        for x in range(4, 9):
+            at(x, 2, g)
+        at(9, 2, (70, 112, 82)); at(5, 1, (200, 232, 210))
+    elif kind == "net":
+        n = (70, 128, 126)
+        for x in range(3, 10):
+            at(x, 1 + (x % 2), n)
+            at(x, 3 - (x % 2), n)
+        at(10, 2, (230, 120, 50))
+    return img

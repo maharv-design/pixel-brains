@@ -498,7 +498,7 @@ Each ends with something you can run and look at.
       yucca. On the driest knolls grasses knit only a thin sod and shrubs keep their distance.
       New forms (cactus, yucca) and a "Cacti & succulents" journal category. (This replaced a
       first-try desert, which felt too lush and too big.)
-    Still to do: waves and surf on the shore, wind-rippled dunes, region-specific weather (coastal
+    Still to do: wind-rippled dunes, region-specific weather (coastal
     fog, plains thunderstorms and wind), the regions named in the inspector, and smoother frames
     where dense grass sways (~1,300 swaying plants on screen in lush meadow).
 6h. ✅ **Snowpack and rivers that run low** (Dec 2026, sim/rivers.py): every tile keeps its own
@@ -1232,18 +1232,27 @@ A big push of new real species, plants and animals, so every walk turns up somet
 - *Seasonal plants:* huckleberries (berry season in the mountains, a magnet for bears and
   birds), and more plants that come and go with the year: spring ephemerals that flower
   under bare trees and vanish by summer, and late-summer bloomers.
-- *The beach and the sea* (expands the coast and dunes):
-  - Animals: gulls on the beach, crabs in the sand and tide line, sea stars in tide pools,
-    seals hauled out on rocks, and dolphins or porpoises you sometimes spot from shore.
-  - Things washed up: shells, kelp, driftwood, and now and then random debris (a float,
-    a bottle, an old net), new after each storm.
-  - Needs: waves and surf, tide pools, rocky points (some already listed under the coast's
-    "still to do").
+- ✅ *The beach and the sea* (Dec 2026; sim/shore.py, sim/critter_sea.py):
+  - The tide: two a day, bigger and smaller over two weeks (spring and neap tides). The
+    inspector says where it's at near the sea. Waves roll in, run up the sand and wash back
+    (render/life.py), a tile further up the beach at high tide; you hear the surf from well
+    inland.
+  - Rocky points with boulders, and tide pools in the rock you can see into at low tide.
+  - Animals: Western gulls walk the tideline and stand about on the shore, flocks of
+    sanderlings run after the waves on the wet sand, harbor seals swim,
+    dive for fish and haul out on the rocks (pups born in spring by the usual breeding),
+    harbor porpoises roll past out at sea, purple shore crabs come out at low tide and
+    scuttle into the water, ochre sea stars sit in the pools. A "Shore life" journal page.
+  - Washed up: shells, kelp (sand hoppers under it feed the gulls and crabs), driftwood and,
+    now and then, a float, a bottle or an old net, many more after a storm. E carries the
+    trash off.
+  - Gray whales are left for the seasonal events below.
 - *Seasonal events:* things that happen for a few days or weeks a year, so the calendar
   matters and there's a reason to come back to places:
   - Bird migration: flocks passing through in spring and autumn, rare visitors among them.
   - Gray whales passing offshore in spring and autumn (spouts on the horizon).
-  - Seals pupping on the beach in spring and early summer.
+  - Seals pupping on the beach in spring and early summer (pups are born now; still to do: a
+    pupping beach that fills up for a few weeks).
   - Away from the sea, still to think through: monarch butterflies passing in late summer,
     salmon runs up the rivers in autumn (bears and eagles come to the river), elk bugling
     in autumn, a mass bloom after a wet spring, mushroom flushes after autumn rain.
