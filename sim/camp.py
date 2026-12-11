@@ -15,11 +15,11 @@ sitting still, which is how you see the most.
 While you sit:
   * the animals are far less wary of someone sitting still (sim/critters.py), so they come
     closer and carry on with their lives;
-  * after a while the screen goes quiet (main.py): no status text, just the world, so you can
-    leave the game running and look in now and then;
-  * the camp log notes what happened: the animals that came by (and how close), what you heard,
-    the sun going down or coming up, the tide turning, the weather. It's shown when you're back
-    (any key) and when you get up.
+  * the camp log notes what happens, on the left of the screen: the animals that came by (and
+    how close), what you heard, the sun going down or coming up, the tide turning, the weather;
+  * after a while with no key pressed the screen goes quiet (main.py): no text at all, just the
+    world, so you can leave the game running and look in now and then. A key brings it all back
+    (the mouse doesn't, so a nudge of the desk won't).
 """
 import math
 import random
@@ -125,9 +125,8 @@ class CampLog:
         """The log as lines of text."""
         c = world.critters
         hours = (world.time - self.start) * 24
-        span = f"{_clock(self.start)} to {_clock(world.time)}"
         long_ = f"{int(hours)} h {int(hours * 60) % 60:02d} min" if hours >= 1 else f"{max(1, int(hours * 60))} min"
-        lines = [f"While you sat: {long_} ({span})"]
+        lines = [f"Sitting {long_}  (since {_clock(self.start)})"]
         by_kind = {}
         for key, closest, doing, slot in self.seen.values():
             k = by_kind.setdefault(key, [0, 99.0, doing])
@@ -158,7 +157,7 @@ class CampLog:
         for t, text in self.notes[-6:]:
             lines.append(f"{_clock(t)}  {text}")
         if len(lines) == 1:
-            lines.append("A quiet spell: nothing came close.")
+            lines.append("Nothing has come close yet.")
         return lines
 
 

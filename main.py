@@ -9,9 +9,9 @@
                         or pick one back up
     B                   make camp where you stand (your chair, and a ring for a fire), or pack it up
                         again; E on the chair to sit (walk to get up), E on the fire to light it.
-                        Sit a while and the screen goes quiet: leave it running and look in now
-                        and then. Any key brings the camp log: what happened while you sat
-                        (sim/camp.py)
+                        While you sit, the camp log on the left notes what comes by. Sit a while
+                        and the screen goes quiet: leave it running and look in now and then;
+                        any key brings it back (sim/camp.py)
     E                   take a sample of the plant you point at (or the one beside you), or
                         an animal sign (tracks, droppings, feathers...), or fill a jar from
                         a lake, a river or the sea;
@@ -231,12 +231,10 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     fresh_start_until = 0.0                # F9 was pressed once: a second press before this starts over
     last_input = time.perf_counter()       # (sitting with no input for a while: the screen goes quiet)
     quiet = False
+    woke = False                           # a key just woke the quiet screen: it doesn't also walk you off
 
     def get_up():
-        """Out of the chair: the camp log of what happened while you sat."""
-        lines = camp_of(world).stand(world, player, journal)
-        if lines:
-            hud.show_panel(lines)
+        camp_of(world).stand(world, player, journal)
         world.events.emit("stand", player.x, player.y)
 
     frame = 0
@@ -246,18 +244,18 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
 
         # --- input ---
         for event in pygame.event.get():
-            if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL) or (
+            if quiet:                            # the screen has gone quiet: only a key brings it back
+                if event.type == pygame.KEYDOWN:
+                    quiet, woke = False, True
+                    last_input = time.perf_counter()
+                    continue                     # (that key only woke the screen)
+                if event.type != pygame.QUIT:
+                    continue                     # (the mouse is ignored: a nudge of the desk won't wake it)
+            elif event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL) or (
                     event.type == pygame.MOUSEMOTION and max(map(abs, event.rel)) > 3):
-                last_input = time.perf_counter()
-                if quiet:                        # back from a quiet spell: what happened meanwhile
-                    quiet = False
-                    log = camp_of(world).log
-                    if log is not None:
-                        hud.show_panel(log.summary(world, journal))
-                    if event.type == pygame.KEYDOWN:
-                        continue                 # (that key only woke the screen)
-                elif event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
-                    hud.dismiss()                # (a key or a click puts away the message and the camp log)
+                last_input = time.perf_counter()  # (busy with the mouse or keys: not quiet yet)
+                if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+                    hud.dismiss()                # (a key or a click puts away the message)
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
@@ -429,6 +427,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
         if book.open:
             ix = iy = 0                     # reading, not walking
+        if woke:                            # (until the key that woke the screen is let go)
+            woke = bool(ix or iy)
+            ix = iy = 0
         if player.sitting and (ix or iy):
             get_up()                        # walking off: out of the chair
         player.update(dt, ix, iy, world)
@@ -485,7 +486,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         elif not quiet:
             inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
             hud.draw_watch(screen, fieldwork.status(world))
-            hud.draw_panel(screen)
+            log = camp_of(world).log if player.sitting else None
+            if log is not None:
+                hud.draw_camp_log(screen, log.summary(world, journal))
         pygame.display.flip()
 
         frame += 1

@@ -11,7 +11,6 @@ TEXT = (235, 235, 220)
 DIM = (175, 175, 160)
 NEWS = (255, 236, 160)
 NEWS_SECONDS = 6
-PANEL_SECONDS = 25           # the camp log stays up this long
 
 
 def date_text(world):
@@ -25,7 +24,6 @@ class Hud:
         self.big = pygame.font.Font(None, 28)
         self._news = None            # (text, real time it appeared)
         self._last_log = None
-        self._panel = None           # (lines, real time it appeared): the camp log
         self.small = pygame.font.Font(None, 20)
 
     def _text(self, screen, text, pos, color=TEXT, font=None):
@@ -100,36 +98,32 @@ class Hud:
         pygame.draw.rect(screen, (50, 52, 60), (x, y + 20, w, 6))
         pygame.draw.rect(screen, NEWS if progress < 1 else (140, 210, 140), (x, y + 20, round(w * min(1, progress)), 6))
 
-    def show_panel(self, lines):
-        """The camp log (sim/camp.py), on a panel for a while."""
-        self._panel = (lines, time.perf_counter())
-
     def dismiss(self):
-        """Any key or click: put away the message and the camp log."""
+        """Any key or click: put away the message in the middle of the screen."""
         self._news = None
-        self._panel = None
 
-    def draw_panel(self, screen):
-        if self._panel is None:
+    def draw_camp_log(self, screen, lines):
+        """While you sit: the camp log (sim/camp.py), part of the screen on the left, kept up
+        to date as things happen."""
+        if not lines:
             return
-        lines, at = self._panel
-        lines = lines + ["", "(any key or click to close)"]
-        age = time.perf_counter() - at
-        if age > PANEL_SECONDS:
-            self._panel = None
-            return
+        lines = lines[:14] + ["", "Walk or E to get up"]
         lh = self.small.get_linesize() + 1
-        w = max(self.small.size(line)[0] for line in lines) + 28
-        h = lh * len(lines) + 20
-        x, y = (config.WINDOW_W - w) // 2, 150
-        alpha = int(215 * min(1.0, (PANEL_SECONDS - age) / 1.5))
+        w = 360
+        shown = []
+        for line in lines:                                   # (too long for the panel: cut short)
+            while line and self.small.size(line)[0] > w - 24:
+                line = line[:-4] + "..."
+            shown.append(line)
+        h = lh * len(shown) + 18
+        x, y = 10, 96
         box = pygame.Surface((w, h), pygame.SRCALPHA)
-        box.fill((18, 20, 26, alpha))
-        pygame.draw.rect(box, (255, 240, 150, alpha // 3), box.get_rect(), 1)
+        box.fill((18, 20, 26, 170))
+        pygame.draw.line(box, (255, 240, 150, 120), (0, 0), (0, h), 2)
         screen.blit(box, (x, y))
-        for n, line in enumerate(lines):
-            color = NEWS if n == 0 else DIM if line.startswith(("   ", "(")) else TEXT
-            self._text(screen, line, (x + 14, y + 10 + n * lh), color, self.small)
+        for n, line in enumerate(shown):
+            color = NEWS if n == 0 else DIM if line.startswith("   ") or n == len(shown) - 1 else TEXT
+            self._text(screen, line, (x + 12, y + 9 + n * lh), color, self.small)
 
     def draw_quiet(self, screen, world):
         """Sitting still a while: just the world, and the time, faintly in a corner."""
