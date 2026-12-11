@@ -79,6 +79,11 @@ SHADE_FAR = {(2, 0): 0.4, (2, 1): 0.25, (2, -1): 0.25, (-2, 0): 0.1, (0, 2): 0.1
 
 CHORE_BUDGET = 0.004      # seconds per frame for the day's chores (each one runs whole)
 
+SNOW_DEEP_AT = -0.75      # deg C (a tile's temperature now): the snow lies thick enough to bury the low plants
+SNOW_BURIES = 0.5         # today's snow cover above which the low plants are buried (drawn hidden)
+SAND_BARE = 4             # tiles from the sea: the sand this close is beach (bare, shifting), not dune
+SNOWFIELD = 0.55          # share of the year under snow past which the summer is too short for much
+
 class World:
     def __init__(self, width=config.MAP_W, height=config.MAP_H, seed=config.SEED):
         self.width = width
@@ -190,8 +195,12 @@ class World:
         self.changed_things = []
 
         self.fairy_rings = []                 # [x, y, radius]: rare, slowly widening rings of mushrooms
+        self.wear = np.zeros((height, width), np.float32)   # 0..1: ground worn by your camp spots (sim/camp.py)
+        self.wear_version = 0
         self._ring_mask = np.zeros((height, width), bool)
         self._place_fairy_rings(np.random.default_rng(seed * 17 + 9))
+        self._out_of_sight()
+        self._snow_tables()
         self._scatter_starting_plants()
         self.added.clear()
         self.store.born[:self.store.n] = -1               # the starting plants are updated from day 0
@@ -248,6 +257,8 @@ class World:
         self.SP_COLD = self.SP_TEMP - self.SP_RANGE - 6              # far colder than it can stand
         self.SP_SHADE = col(lambda s: s.shade)
         self.SP_SALT = col(lambda s: s.salt)
+        self.SP_SAND = self.SP_SALT >= 0.8                            # the sand plants: beachgrass, beach pea, sea rose
+        self.SP_TENDER = np.clip((self.SP_TEMP - 8) / 8, 0, 1)        # warm-country plants: snow and cold harm them most
         self.SP_DECIDUOUS = col(lambda s: s.leaves == "deciduous", bool)
         # How much shade it casts: trees by size (worked out from growth), bushes a little.
         self.SP_CANOPY = col(lambda s: s.form_info.canopy)
@@ -257,6 +268,8 @@ class World:
         along with the world (or new plants would reuse the ids of living ones after a load)."""
         state = dict(self.__dict__)
         state["_plant_next_id"] = Plant._next_id
+        for name in ("snow", "snow_season"):                # (worked out again on loading)
+            state.pop(name, None)
         return state
 
     def __setstate__(self, state):
@@ -282,6 +295,46 @@ class World:
             self._add_shore()
         if "ocean" not in state:                            # ...or before you could sample the sea
             self.ocean = Ocean(self)
+        if "wear" not in state:                             # ...or before camp spots wore the ground
+            self.wear = np.zeros((self.height, self.width), np.float32)
+            self.wear_version = 0
+        self._out_of_sight()                                # (and before the ground behind walls was let be)
+        self._snow_tables()
+
+    def _snow_tables(self):
+        """The snow the plants feel: `snow_season`, the share of an ordinary year a tile lies
+        under snow (up high, most of it: too short a summer for much to grow), and `snow`,
+        today's cover (0..1, the same snowline that's drawn: render/iso.py)."""
+        t = self.terrain
+        land = ~t.is_water & ~t.wall
+        days = np.zeros(t.temperature.shape, np.float32)
+        for d in range(config.DAYS_PER_YEAR):
+            days += t.temperature + self.climate.seasonal_offset(d + 0.5) < SNOW_DEEP_AT
+        self.snow_season = np.where(land, days / config.DAYS_PER_YEAR, 0).astype(np.float32)
+        self._snow_today()
+
+    def _snow_today(self):
+        c, t = self.climate, self.terrain
+        off = c.temp_offset() + c.snow_bias(self.day + 0.5)
+        cover = np.clip((0.5 - t.temperature - off) / 2.5, 0, 1)
+        self.snow = np.where(~t.is_water & ~t.wall, cover, 0).astype(np.float32)
+
+    def _out_of_sight(self):
+        """The ground hidden behind the rock walls (terrain.hidden) is no man's land: nothing
+        grows there (and anything that did, in a world saved before, is gone)."""
+        hid = self.terrain.hidden
+        if not hid.any():
+            return
+        self._water_kind[hid] = 3
+        for y, x in np.argwhere(hid).tolist():
+            self._water[y][x] = True
+        gone = {id(p): p for y, x in np.argwhere(hid & (self._occ > 0)).tolist()
+                if (p := self.grid[y][x]) is not None}
+        for p in gone.values():
+            self.remove_plant(p)
+        signs = getattr(getattr(self, "critters", None), "signs", {})   # (tracks left on a rock wall, in a world saved before)
+        for key in [k for k in signs if self.terrain.wall[k[1], k[0]] or hid[k[1], k[0]]]:
+            del signs[key]
 
     def _add_shore(self):
         """Give a saved world its seashore (the same one a new world with its seed gets): the
@@ -364,7 +417,12 @@ class World:
                 water = np.where(moist < species.water_min, 0, water)    # too dry for it
             temp = np.maximum(0, 1 - np.abs(self.terrain.temperature[ty, tx] - species.temp) / species.temp_range)
             light = 1 - shade * (1 - species.shade)
-            lucky = rng.random(tries) < (soil * water * temp * light) ** 2
+            sandy = species.salt >= 0.8
+            dunes = self.terrain.dunes[ty, tx]
+            beach = self.terrain.beach[ty, tx] | (dunes & (self.terrain.sea_dist[ty, tx] <= SAND_BARE))
+            sand = np.where(beach, 0.04 if sandy else 0.003, np.where(dunes, 0.15 if sandy else 0.02, 1.0))
+            summer = np.clip((0.7 - self.snow_season[ty, tx]) / 0.15, 0, 1) ** 2   # (snowfields: next to nothing)
+            lucky = rng.random(tries) < (soil * water * temp * light) ** 2 * sand * summer
             placed = 0
             for x, y in zip(tx[lucky].tolist(), ty[lucky].tolist()):
                 if self.grid[y][x] is None and self._can_take(species, x, y):
@@ -568,6 +626,11 @@ class World:
         "budding", "turning", "autumn", "bare" or "dormant". Uses the season's temperature where it stands (not the day's weather,
         so it doesn't flicker), so trees up the mountain turn earlier and leaf out later."""
         kind = plant.species.leaves
+        h = plant.species.height
+        if h <= 2 and not plant.species.form_info.tree:          # low plants buried under the snow
+            snow = self.snow[plant.y, plant.x]
+            if snow > SNOW_BURIES if h <= 1 else snow >= 1 and self.snow_season[plant.y, plant.x] > 0.3:
+                return "hidden"
         if kind == "evergreen" and plant.species.bloom != "autumn":
             return "green"
         t = self._temp[plant.y][plant.x] + self.climate.seasonal_offset(self.time)
@@ -618,6 +681,7 @@ class World:
         self.events.emit("new_day")
         self.climate.start_day(self.day)
         self._temp_offset = self.climate.temp_offset()
+        self._snow_today()
         self._check_stress()
         chores = [self._update_rivers, lambda: self.floods.day_steps(self.rng), lambda: self.water.new_day(self),
                   lambda: self.shore.day_step(self), lambda: self.ocean.new_day(self),
@@ -629,6 +693,9 @@ class World:
             chores.append(self._grow_fairy_rings)
         chores += [self._weather_events, self._update_logs, self._shade_steps, self.network.day_steps,
                    self.critters.day_steps]
+        if getattr(self, "camp", None) is not None:      # your camp spots wear the ground, or heal
+            from sim.camp import camp_of
+            chores.append(lambda: camp_of(self).day_step(self))
         if self.day % 4 == 0:                           # these change slowly: every few days is plenty
             chores += [self._update_hosts, self._spore_rain, lambda: self.fires.seed_rain(self.rng)]
         self._chores = chores
@@ -1053,6 +1120,21 @@ class World:
             if len(f):                                     # frost (hardened off: much less harm)
                 j = i[f]
                 dies[j] |= rand(len(j)) < np.where(young[j], 0.02, 0.001) * eff[j, B.HARDEN] ** -1.5
+        # Under the snow: most plants wait it out, kept from the worst cold by the snow above
+        # them; the young and the warm-country plants don't all make it. And where the snow
+        # lies most of the year, there isn't summer enough to live on.
+        snow = self.snow[py, px]
+        season = self.snow_season[py, px]
+        frail = np.where(young, 3.0, 1.0)
+        risk = (snow * 0.004 * (0.25 + self.SP_TENDER[sp]) * np.where(self.SP_TREE[sp] & ~young, 0.1, 1.0)
+                + 0.08 * np.clip((season - SNOWFIELD + 0.05) / 0.2, 0, 1)) * frail   # (past the treeline: trees too)
+        # Sand shifts and buries: near the water most of all, and only the sand plants hold on.
+        t = self.terrain
+        dunes = t.dunes[py, px]
+        beach = t.beach[py, px] | (dunes & (t.sea_dist[py, px] <= SAND_BARE))
+        risk += np.where(beach, np.where(self.SP_SAND[sp], 0.01, 0.03),
+                         np.where(dunes, np.where(self.SP_SAND[sp], 0.004, 0.008), 0.0))
+        dies |= rand(len(slots)) < risk
         for slot, natural in zip(slots[dies].tolist(), old_age[dies].tolist()):
             p = st.objs[slot]
             self.remove_plant(p)
@@ -1138,8 +1220,10 @@ class World:
         wk = self._water_kind[ty, tx]
         occ = self._occ[ty, tx]
         floating = self.SP_FLOATING[sp]
+        worn = self.wear[ty, tx]                         # (a camp spot: packed ground, only low grass)
         ok = ((~self._thing_mask[ty, tx] | (self._log_mask[ty, tx] & self.SP_ON_LOG[sp]))
               & (h <= self._trail_max[ty, tx]) & (occ < h) & self._host[sp, ty, tx]
+              & ((worn < 0.45) | (h <= 1)) & (worn < 0.85)
               & np.where(floating, wk == 2, (wk == 0) | ((wk == 1) & self.SP_AQUATIC[sp])
                          | ((wk == 2) & self.SP_DEEP[sp])))
         temp = self.terrain.temperature[ty, tx]
@@ -1157,7 +1241,7 @@ class World:
         salt = self.terrain.salt[ty, tx]                 # salt spray: only the tough ones near the sea
         ok &= (salt <= self.SP_SALT[sp] + 0.25) & ((self.SP_SALT[sp] < 0.6) | (salt > 0.1))
         chance = (np.maximum(0.01, soil * water * warm) * light
-                  * np.where(occ > 0, config.OVERGROW_CHANCE, 1.0) * chance_scale)
+                  * np.where(occ > 0, config.OVERGROW_CHANCE, 1.0) * chance_scale * (1 - worn))
         # Fresh ash and flood mud are good seedbeds; fire followers (fireweed) need the ash.
         burn = self.fires.recent(tx, ty, self.day)
         silt = self.floods.recent_silt(tx, ty, self.day)
@@ -1168,6 +1252,17 @@ class World:
         if pref.any():
             clear = self.water.clear_mean[ty, tx]
             chance = np.where((wk > 0) & (pref != 0), chance * np.clip(1 + pref * (clear - 0.7) * 2.5, 0.2, 1.8), chance)
+        # Snow: nothing takes under today's snow, and up where the snow lies most of the year the
+        # summer is too short for much to grow at all.
+        chance = chance * (1 - self.snow[ty, tx]) * np.clip((0.7 - self.snow_season[ty, tx]) / 0.15, 0, 1) ** 2
+        # Sand: bare and shifting, near the water most of all. Only the sand plants take there.
+        t = self.terrain
+        dunes = t.dunes[ty, tx]
+        beach = t.beach[ty, tx] | (dunes & (t.sea_dist[ty, tx] <= SAND_BARE))
+        if beach.any() or dunes.any():
+            sandy = self.SP_SAND[sp]
+            chance = chance * np.where(beach, np.where(sandy, 0.04, 0.003),
+                                       np.where(dunes, np.where(sandy, 0.15, 0.02), 1.0))
         sparse = self._sparse[ty, tx]
         if sparse.any():
             occ_p = np.pad(self._occ, 1)

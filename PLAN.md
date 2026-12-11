@@ -560,6 +560,32 @@ Each ends with something you can run and look at.
    fallen boulders lies around them. Nothing grows or burns there and nobody climbs them;
    rivers cut gorges through and shores stay open, so there are ways around. Anything behind
    a wall is hidden completely; if you walk behind one, you show as a pale silhouette.
+   The ground a wall hides on screen (straight up the screen from it, where the wall stands
+   taller than a deer: terrain.hidden) is no man's land: nothing grows there and the animals
+   keep out of it, so nothing lives where you could never see it. Ground beside a wall, up-left
+   or up-right of it on screen, stays in sight and grows as usual. You can still walk there.
+   The crests step up and down in tiers of 3 levels (flat-topped towers with clean ledges) and
+   the tops are painted as bare gray rock: little steps at every tile, pale with haze, read as
+   snow with tracks in it. Animal signs never go on a wall, and none are drawn where a hill or
+   a wall hides the ground.
+   Animals are cut where a hill or a wall hides them, as plants and you are (before, a deer
+   behind a wall was drawn on its face).
+   **To come back to: rework the rock wall areas.** They tower 11-24 levels, so each one hides
+   a big stretch of ground behind it (no man's land, and you walk there as a silhouette), the
+   tops are flat gray plateaus nobody can reach, and things just behind them still look odd at
+   times. Rethink how they sit in the map and look: how tall (lower, or tallest in the middle
+   and stepping down to the edges), how much they hide, what their tops and feet look like
+   (ledges, scree, snow up high?), whether the player may go behind them at all, and what
+   lives on and around them (mountain goats on ledges, falcons and ravens nesting, pikas in the
+   scree).
+   Snow and sand (Dec 2026): the plants feel the snow that's drawn (world.snow, today's
+   cover; world.snow_season, the share of a year a tile lies under snow). Under the snow the
+   low plants are buried (drawn hidden, so you can't study them till it melts), no seed takes,
+   and most plants wait it out, but the young and the warm-country plants don't all make it.
+   Where snow lies more than about half the year, the summer is too short: snowfields stay
+   all but bare, past the treeline for trees too. Sand within 4 tiles of the sea is beach:
+   bare and shifting, only a few sand plants (beachgrass, beach pea, sea rose); the dunes
+   behind it are sparse, mostly those three.
    (First try had the faces fade to black, like the world went on out of sight: too unreal.)
 6f. ✅ **Big regions, a Montana / Pacific-northwest transect** (Dec 2026): the map is laid out
     like a walk inland from the sea, across the map from a random side, with wavy borders; each
@@ -1370,16 +1396,35 @@ A big push of new real species, plants and animals, so every walk turns up somet
     spreads (it isn't part of sim/fire.py).
   - Animals are far less wary of someone sitting still, so they come closer and carry on.
   - After 25 seconds with no input (config.QUIET_AFTER) the screen goes quiet: just the
-    world, and the time faint in a corner.
-  - The camp log notes what happened: the animals that came by, how close they came and what
-    they were doing; the calls you heard; sunrise and sunset; the tide turning; the weather.
-    It shows when you come back (any key) and when you get up. Animals and calls you haven't
-    named yet are described, not named.
+    world, and the time faint in a corner. Only a key brings it back (not the mouse).
+  - While you sit, the camp log is a panel on the left of the screen, kept up to date: the
+    animals that came by, how close they came and what they were doing; the calls you heard;
+    the tide turning; the weather. Animals and calls you haven't named yet are described, not
+    named. It deliberately has no clock of how long you've sat and no sunrise or sunset notes,
+    so sitting feels unhurried.
   - At night the fire throws a flickering pool of warm light, with smoke and sparks. You hear
     it crackle up close.
+  - ✅ Camp spots that remember (Dec 2026, Site in sim/camp.py): a spot becomes part of the
+    land the more you come back to it. Each day you sit there counts as one visit, however
+    long you sit, so leaving the game running doesn't wear it bare in an evening.
+    - The ground wears in a circle about 2.5 tiles round the chair: flattened grass, then
+      packed, pale bare earth in the middle (world.wear, drawn like the burn scars). Fewer
+      seeds take there, only low grass where it's well worn, none at the very middle, and
+      tall herbs get trampled. Nothing grows up under the chair itself.
+    - The animals there get used to you: sitting at a spot you've visited often, they're about
+      half as wary again as at a new one (sim/critters.py).
+    - A fire ring that's held a few hours of fire stays when you pack up: blackened stones round
+      old ash. Make camp within 3 tiles of an old spot and you're back in it, facing your ring.
+      A short fire leaves just a scorch mark, where fireweed may come up.
+    - Left alone, a spot heals: the wear fades over months, and in about a year the grass has
+      mostly closed over it. An old fire ring stays.
+    - The inspector describes the spot in words (a fresh spot... your old spot), never numbers.
+  - Still to do for camp spots: trust per animal, learned by its brain (the same deer coming
+    back to your spot evening after evening, the way a sit spot works in real life), rather
+    than a flat calm for the spot; a worn path forming between the trail and a spot you use a
+    lot; birds that learn your spot (a chickadee perching on the chair).
   - Ideas: the camp log as journal pages (a "Sits" tab: where and when you sat, what came);
-    a sit-spot you return to, where the animals get to know you over the seasons (trust
-    learned by their brains); a kettle; stargazing on clear nights (lie back: the sky
+    a kettle; stargazing on clear nights (lie back: the sky
     turns); and a scorched ring left where a fire was, which grows back over a year.
   - Planned: speeding up time only from the camp chair. Sitting is the one place time may
     run fast (an hour, a night, a season passing while you watch), and getting up brings it

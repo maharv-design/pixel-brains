@@ -280,6 +280,16 @@ class Terrain:
                                   np.abs(p[1:-1, :-2] - e), np.abs(p[1:-1, 2:] - e)])
         return np.clip((drop - 1) / 2, 0, 1).astype(np.float32)
 
+    @property
+    def hidden(self):
+        """Tiles out of sight behind a rock wall: the wall in front of them on screen stands
+        taller than an animal on them would (worked out once). Nothing grows there and the
+        animals keep out of it: ground you could never see is no man's land."""
+        got = self.__dict__.get("_hidden")
+        if got is None:
+            got = self.__dict__["_hidden"] = hidden_behind_walls(self)
+        return got
+
     def can_step(self, x0, y0, x1, y1):
         """Can you walk from one tile to the next? Not up or down a cliff (2+ levels at once),
         and never onto a rock wall."""
@@ -510,3 +520,24 @@ class Terrain:
         if self.elevation[ty, tx] >= config.TERRAIN_LEVELS * 0.55:
             return "Hills"
         return "Lowland"
+
+
+def hidden_behind_walls(t, clear=2.5):
+    """Which tiles a rock wall hides on screen by more than `clear` levels (about the height of
+    a deer). On screen, tile (x + d, y + d) sits straight below tile (x, y), d tile-heights
+    nearer the viewer, so a wall there dh levels higher covers dh - d * TILE_H / BLOCK_H levels
+    of it. (Ground beside a wall, up-left or up-right of it on screen, stays in sight.)
+    Swept back from the front one diagonal step at a time."""
+    if not t.wall.any():
+        return np.zeros(t.wall.shape, bool)
+    step = config.TILE_H / config.BLOCK_H
+    top = np.where(t.wall, t.smooth, -1e6).astype(np.float32)
+    reach = np.full_like(top, -1e6)
+    for _ in range(int(np.ceil((top.max() - t.smooth_land.min()) / step)) + 2):
+        front = np.full_like(top, -1e6)
+        front[:-1, :-1] = np.maximum(top[1:, 1:], reach[1:, 1:])
+        new = front - step
+        if np.array_equal(new, reach):
+            break
+        reach = new
+    return ~t.wall & (reach - t.smooth_land > clear)

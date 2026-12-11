@@ -103,27 +103,31 @@ class Hud:
         self._news = None
 
     def draw_camp_log(self, screen, lines):
-        """While you sit: the camp log (sim/camp.py), part of the screen on the left, kept up
-        to date as things happen."""
+        """While you sit: the camp log (sim/camp.py), part of the screen on the left: a heading,
+        then the newest events, each wrapped onto as many lines as it needs (the older ones
+        fainter), and how to get up."""
         if not lines:
             return
-        lines = lines[:14] + ["", "Walk or E to get up"]
+        w = 330
         lh = self.small.get_linesize() + 1
-        w = 360
-        shown = []
-        for line in lines:                                   # (too long for the panel: cut short)
-            while line and self.small.size(line)[0] > w - 24:
-                line = line[:-4] + "..."
-            shown.append(line)
-        h = lh * len(shown) + 18
+        rows = [(lines[0], NEWS, 0)]
+        events = lines[1:]
+        for n, text in enumerate(events):
+            color = TEXT if n >= len(events) - 2 else DIM          # the newest two stand out
+            for k, part in enumerate(_wrap(self.small, text, w - 34)):
+                rows.append((part, color, 10 if k else 0))         # (a wrapped line is indented)
+        rows.append(("", DIM, 0))
+        rows.append(("Walk or E to get up", (130, 130, 120), 0))
+        h = lh * len(rows) + 18
         x, y = 10, 96
         box = pygame.Surface((w, h), pygame.SRCALPHA)
         box.fill((18, 20, 26, 170))
         pygame.draw.line(box, (255, 240, 150, 120), (0, 0), (0, h), 2)
         screen.blit(box, (x, y))
-        for n, line in enumerate(shown):
-            color = NEWS if n == 0 else DIM if line.startswith("   ") or n == len(shown) - 1 else TEXT
-            self._text(screen, line, (x + 12, y + 9 + n * lh), color, self.small)
+        for n, (text, color, indent) in enumerate(rows):
+            if n >= 1 and n < len(rows) - 2 and not indent:      # a little mark in front of each event
+                pygame.draw.circle(screen, color, (x + 15, y + 9 + n * lh + lh // 2), 1)
+            self._text(screen, text, (x + 22 + indent, y + 9 + n * lh) if n else (x + 12, y + 9), color, self.small)
 
     def draw_quiet(self, screen, world):
         """Sitting still a while: just the world, and the time, faintly in a corner."""
@@ -166,3 +170,18 @@ class Hud:
         if hint:
             w = self.font.size(hint)[0]
             self._text(screen, hint, ((config.WINDOW_W - w) // 2, config.WINDOW_H - 52), NEWS)
+
+
+def _wrap(font, text, width):
+    """Split text into lines no wider than width."""
+    words, out, line = text.split(), [], ""
+    for word in words:
+        trial = f"{line} {word}".strip()
+        if line and font.size(trial)[0] > width:
+            out.append(line)
+            line = word
+        else:
+            line = trial
+    if line:
+        out.append(line)
+    return out or [""]

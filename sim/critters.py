@@ -712,6 +712,7 @@ class Critters(SeaLife):
     def _settle(self, s):
         """Put an animal on a perch near its home (how the daily schedule leaves them)."""
         k = self.kinds[self.kind[s]]
+        self._home_in_sight(s)
         if k.moves in SEA_MOVES:
             self._settle_sea(s, k)
             return
@@ -728,11 +729,11 @@ class Critters(SeaLife):
                 x = st.x[p] + self.rng.uniform(-0.3, st.size[p] + 0.3)
                 y = st.y[p] + st.size[p] + self.rng.uniform(0.05, 0.5)
                 ix, iy = min(t.width - 1, int(x)), min(t.height - 1, int(y))
-                if not t.is_water[iy, ix]:                  # (dry ground beside it, not in the creek)
+                if not t.is_water[iy, ix] and not t.hidden[iy, ix]:   # (dry ground beside it, not in the creek)
                     self.x[s], self.y[s] = x, y
                     break
             ix = min(t.width - 1, int(self.x[s])); iy = min(t.height - 1, int(self.y[s]))
-            if t.is_water[iy, ix]:
+            if t.is_water[iy, ix] or t.hidden[iy, ix]:
                 self._aim_ground(s, self.x[s], self.y[s])
                 self.x[s], self.y[s] = self.tx[s], self.ty[s]
             self.mode[s], self.perch[s], self.alt[s], self.ox[s], self.pose[s] = GROUND, -1, 0.0, 0.0, SIT
@@ -751,6 +752,24 @@ class Critters(SeaLife):
         self._perch_on(s, p)
         self.x[s], self.y[s], self.alt[s], self.ox[s] = self.tx[s], self.ty[s], self.talt[s], self.tox[s]
         self.mode[s], self.pose[s] = PERCH, SIT
+
+    def _home_in_sight(self, s):
+        """A home behind a rock wall (out of sight: terrain.hidden) moves out to the nearest
+        ground you can see: nobody lives in no man's land."""
+        t = self.world.terrain
+        hid = t.hidden
+        H, W = hid.shape
+        hx, hy = min(W - 1, max(0, int(self.hx[s]))), min(H - 1, max(0, int(self.hy[s])))
+        if not hid[hy, hx]:
+            return
+        y0, x0 = max(0, hy - 80), max(0, hx - 80)                   # (rare: just look nearby)
+        land = np.argwhere(~hid[y0:hy + 81, x0:hx + 81] & ~t.wall[y0:hy + 81, x0:hx + 81]
+                           & ~t.is_water[y0:hy + 81, x0:hx + 81]) + (y0, x0)
+        if not len(land):
+            return
+        i = int(np.argmin((land[:, 0] - hy) ** 2 + (land[:, 1] - hx) ** 2))
+        self.hx[s], self.hy[s] = land[i, 1] + self.rng.random(), land[i, 0] + self.rng.random()
+        self.x[s], self.y[s] = self.hx[s], self.hy[s]
 
     def water_spot(self, x, y, reach, mask):
         """A tile of `mask` (open water, or shallows and shore) within reach tiles of (x, y):
@@ -853,6 +872,13 @@ class Critters(SeaLife):
                    | ((self.perch[far] <= SNAG_PERCH) & ~np.isin(self.perch[far], snag_ids)) | (self.mode[far] == FLY)]
         for s in gone:
             self._settle(int(s))
+        hid, H, W = w.terrain.hidden, w.height, w.width      # (and nobody stays out of sight behind a wall)
+        far = self.living()
+        far = far[~self.realized[far]]
+        out = far[hid[np.clip(self.y[far].astype(np.int64), 0, H - 1), np.clip(self.x[far].astype(np.int64), 0, W - 1)]
+                  | hid[np.clip(self.hy[far].astype(np.int64), 0, H - 1), np.clip(self.hx[far].astype(np.int64), 0, W - 1)]]
+        for s in out:
+            self._settle(int(s))
 
     # --- signs (sim/signs.py) ---
 
@@ -954,7 +980,7 @@ class Critters(SeaLife):
         for _ in range(4):
             tx = int(x) + (int(self.rng.integers(-spread, spread + 1)) if spread else 0)
             ty = int(y) + (int(self.rng.integers(-spread, spread + 1)) if spread else 0)
-            if not (0 <= tx < w.width and 0 <= ty < w.height) or t.is_water[ty, tx] or w.things[ty][tx] is not None:
+            if not (0 <= tx < w.width and 0 <= ty < w.height) or t.is_water[ty, tx] or t.wall[ty, tx] or t.hidden[ty, tx] or w.things[ty][tx] is not None:
                 continue
             here = self.signs.get((tx, ty))
             if here is not None and (here.type in SG.KEEP or type_ == "tracks") and type_ not in SG.KEEP:
@@ -1309,6 +1335,13 @@ class Critters(SeaLife):
 
     # --- live: near you, moment to moment ---
 
+    def _sitting_calm(self, player):
+        """How wary they are of you sitting in your camp chair: much less than of someone
+        standing, and less again at a spot where you've often sat quietly (sim/camp.py)."""
+        camp = getattr(self.world, "camp", None)
+        calm = camp.calm_at(player.x, player.y) if camp is not None and hasattr(camp, "calm_at") else 0.0
+        return 0.3 * (1 - 0.5 * calm)
+
     def live(self, dt, player):
         """Move the animals near you on by dt real seconds (only at the live speed)."""
         w = self.world
@@ -1328,7 +1361,7 @@ class Critters(SeaLife):
         moving = abs(player.vx) + abs(player.vy) > 1
         dx, dy = self.x[act] - player.x, self.y[act] - player.y
         d = np.hypot(dx, dy)
-        flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else 0.3 if getattr(player, "sitting", False) else 0.55)   # (sitting quietly in a camp chair: they come close)
+        flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else self._sitting_calm(player) if getattr(player, "sitting", False) else 0.55)   # (sitting quietly in a camp chair: they come close)
         danger = np.clip(1 - (d - flight) / flight, 0, 1)
         senses[:, 1] = danger
         self._threat = {}                                  # prey slot -> where the hunter after it is
@@ -1694,7 +1727,7 @@ class Critters(SeaLife):
         for i in range(n + 1):
             t = i / n
             ix, iy = int(x0 + (x1 - x0) * t), int(y0 + (y1 - y0) * t)
-            if not (0 <= ix < w.width and 0 <= iy < w.height) or w.terrain.is_water[iy, ix] or w.terrain.wall[iy, ix]:
+            if not (0 <= ix < w.width and 0 <= iy < w.height) or w.terrain.is_water[iy, ix] or w.terrain.wall[iy, ix] or w.terrain.hidden[iy, ix]:
                 return False
         return True
 
@@ -1740,7 +1773,7 @@ class Critters(SeaLife):
                     nx, ny = self.x[s] + math.cos(a) * step, self.y[s] + math.sin(a) * step
                     w = self.world
                     ix, iy = int(nx), int(ny)
-                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix]:
+                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix] and not w.terrain.hidden[iy, ix]:
                         if (nx - self.x[s]) - (ny - self.y[s]) != 0:
                             self.facing[s] = 1 if (nx - self.x[s]) - (ny - self.y[s]) > 0 else -1
                         self.x[s], self.y[s] = nx, ny
@@ -1776,11 +1809,12 @@ class Critters(SeaLife):
         w = self.world
         tx = int(np.clip(gx, 0, w.width - 1))
         ty = int(np.clip(gy, 0, w.height - 1))
-        if w.terrain.is_water[ty, tx]:                      # look for dry ground close by
-            for r in range(1, 5):
+        hid = w.terrain.hidden
+        if w.terrain.is_water[ty, tx] or hid[ty, tx]:      # look for dry ground close by (that you can see)
+            for r in range(1, 5 if not hid[ty, tx] else 60):
                 ring = [(tx + i, ty + j) for i in range(-r, r + 1) for j in (-r, r)] +                        [(tx + i, ty + j) for i in (-r, r) for j in range(-r + 1, r)]
                 dry = [(a, b) for a, b in ring if 0 <= a < w.width and 0 <= b < w.height
-                       and not w.terrain.is_water[b, a]]
+                       and not w.terrain.is_water[b, a] and not hid[b, a]]
                 if dry:
                     tx, ty = dry[int(self.rng.integers(len(dry)))]
                     break
@@ -1886,7 +1920,7 @@ class Critters(SeaLife):
                 if math.hypot(nx - self.tx[s], ny - self.ty[s]) < 2.0:
                     w = self.world
                     ix, iy = int(nx), int(ny)
-                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix]:
+                    if 0 <= ix < w.width and 0 <= iy < w.height and not w.terrain.is_water[iy, ix] and not w.terrain.hidden[iy, ix]:
                         if (nx - self.x[s]) - (ny - self.y[s]) != 0:
                             self.facing[s] = 1 if (nx - self.x[s]) - (ny - self.y[s]) > 0 else -1
                         self.x[s], self.y[s] = nx, ny

@@ -184,6 +184,7 @@ class Renderer:
         self.fire_fx = FireFx(self)
         # Per block: [surface, what it shows (a key), anything to show]
         self._snow_pages, self._scorch_pages, self._flood_pages = {}, {}, {}
+        self._wear_pages, self._wear_key = {}, None   # camp spots: the worn ground (sim/camp.py)
         self._bed_pages, self._bed_key, self._bed_dry = {}, None, None
         self._tint_pages, self._tint_key, self._tint_any = {}, None, False
         self._scorch_key = None      # what the burn scars show (fires changed, day) and when built
@@ -355,7 +356,7 @@ class Renderer:
             for b in gone:
                 self.loaded.discard(b)
                 self.dirty.discard(b)
-                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages, self._bed_pages, self._tint_pages):
+                for layer in (self.flat, self.upright, self._snow_pages, self._scorch_pages, self._flood_pages, self._bed_pages, self._tint_pages, self._wear_pages):
                     layer.pop(b, None)
                 self.shadows.forget(b)
             if gone:
@@ -939,6 +940,7 @@ class Renderer:
         sway_flats, sway_uprights = self._sway_draws(src)
         if sway_flats:
             canvas.fblits(sway_flats)
+        self._draw_wear(canvas, blocks, pos)
         self._draw_scorch(canvas, blocks, pos)
         self._draw_snow(canvas, blocks, pos, dt)
         self._draw_signs(canvas, ix, iy)
@@ -993,6 +995,8 @@ class Renderer:
             out.append((self._snow_pages, k, lambda b, surf: iso.snow_page(b, surf, k)))
         if self._scorch_any:
             out.append((self._scorch_pages, self._scorch_key, self._paint_scorch))
+        if getattr(self, "_wear_any", False):
+            out.append((self._wear_pages, self._wear_key, self._paint_wear))
         if self._tint_any:
             out.append((self._tint_pages, self._tint_key, self._paint_tint))
         if self._bed_dry is not None:
@@ -1057,8 +1061,11 @@ class Renderer:
         draws = []
         for sg in signs.values():
             p = spots.get(sg.id)
-            if p is None:
-                p = spots[sg.id] = self.iso.world_to_pixel(sg.x + 0.5, sg.y + 0.5, h(sg.x + 0.5, sg.y + 0.5))
+            if p is None:                              # (one behind a hill or a wall: out of sight)
+                p = spots[sg.id] = (False if self.iso.occlusion[sg.y, sg.x] > 2 else
+                                    self.iso.world_to_pixel(sg.x + 0.5, sg.y + 0.5, h(sg.x + 0.5, sg.y + 0.5)))
+            if p is False:
+                continue
             x, y = p[0] - ix, p[1] - iy
             if -8 < x < cw + 8 and -8 < y < ch + 8:
                 art = self._sign_picture(sg)
@@ -1185,6 +1192,26 @@ class Renderer:
                 dot((4, 1), (150, 190, 210))          # (an egg peeping out)
         self._sign_art[key] = img
         return img
+
+    def _draw_wear(self, canvas, blocks, pos):
+        """Your camp spots: grass flattened and then worn to packed, bare earth round the chair
+        (sim/camp.py), repainted once a day as it wears in or heals over."""
+        world = self.world
+        if not getattr(world, "wear_version", 0):
+            return
+        key = world.wear_version
+        if key != self._wear_key:
+            self._wear_key = key
+            self._wear_any = bool((world.wear > 0.02).any())
+        if not self._wear_any:
+            return
+        for b in blocks:
+            pg = self._overlay_page(self._wear_pages, b, self._wear_key, self._paint_wear)
+            if pg[2]:
+                canvas.blit(pg[0], pos[b])
+
+    def _paint_wear(self, b, surf):
+        return self.iso.paint_tile_page(b, surf, self.world.wear ** 1.2, (164, 142, 110), 225, patchy=0.25)
 
     def _draw_scorch(self, canvas, blocks, pos):
         """Burn scars: black ash where a fire just went through, fading to brown and then gone
@@ -1344,8 +1371,10 @@ class Renderer:
             elif mode == FLY:
                 flap = 9 if kind.shape == "heron" else 22          # (a heron's slow, deep wingbeats)
                 frame = "up" if math.sin(now * flap + s) > 0 else "down"
-                sh = self.critter_art.shadow
-                self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
+                ix_, iy_ = min(t.width - 1, max(0, int(x))), min(t.height - 1, max(0, int(y)))
+                if self.iso.occlusion[iy_, ix_] <= 0:             # (its shadow, unless the ground is out of sight)
+                    sh = self.critter_art.shadow
+                    self.blit_at_anchor(sh, (1, 0), (mx - left) * z, (my - top) * z, z)
             elif kind.shape == "sandpiper" and mode != FLY:
                 if t.sea[min(t.sea.shape[0] - 1, int(y)), min(t.sea.shape[1] - 1, int(x))]:
                     mx, my = self.iso.world_to_pixel(x, y, t.surface_height(x, y))   # (on sand the tide has bared)
@@ -1361,7 +1390,18 @@ class Renderer:
                                                c.sex[s] == FEMALE and c.age[s] >= GROWN * 0.5, c.has_antlers(s))
             px, py = mx + float(c.ox[s]), my - float(c.alt[s])
             sx, sy = (px - left) * z, (py - top) * z
-            self.blit_at_anchor(img, anchor, sx, sy, z)
+            # Behind a hill or a rock wall: cut away what the ground in front hides (all of it:
+            # not drawn, and not something you can point at).
+            tile = (min(t.width - 1, max(0, int(x))), min(t.height - 1, max(0, int(y))))
+            mask = self._hidden_mask(img.get_size(), anchor, px, py, x + y, 0.3, tile)
+            if mask is not None:
+                alpha = pygame.surfarray.array_alpha(img)
+                if not (alpha[~mask] > 0).any():
+                    continue
+                img = self._cut(img, mask)
+                self.blit_at_anchor(img, anchor, sx, sy, z, cache=False)
+            else:
+                self.blit_at_anchor(img, anchor, sx, sy, z)
             w, h = img.get_size()
             self.critter_hits.append((pygame.Rect(sx - anchor[0] * z, sy - anchor[1] * z, w * z, h * z), int(s)))
 

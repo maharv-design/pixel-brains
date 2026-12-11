@@ -32,6 +32,7 @@ from sim.trails import FAINT, KEPT, ROUGH
 TW, TH, BH = config.TILE_W, config.TILE_H, config.BLOCK_H
 LEVELS = config.TERRAIN_LEVELS
 SUB = 4                          # samples per tile edge (4 x 4 = 16 per tile)
+WALL_TIER = 3                    # levels: the rock walls' crests step up and down in tiers this tall
 SW, SH = TW // SUB, TH // SUB    # one sample is a tiny 4 x 2 pixel patch
 PAGE = 128                       # the ground is drawn in pages this many art pixels square
 
@@ -258,7 +259,10 @@ class IsoMap:
         self.is_wall_s = None
         if t.wall.any():                              # rock walls: a sheer step at the tile's edge
             ws = np.repeat(np.repeat(t.wall, SUB, 0), SUB, 1)
-            ground = np.where(ws, np.repeat(np.repeat(t.smooth.astype(np.float32), SUB, 0), SUB, 1), ground)
+            # The crest in broad tiers (whole steps of WALL_TIER levels): flat-topped towers and
+            # buttresses with clean ledges, not a little step at every tile (which read as tracks).
+            crest = np.where(t.wall, np.round(t.smooth / WALL_TIER) * WALL_TIER, t.smooth).astype(np.float32)
+            ground = np.where(ws, np.repeat(np.repeat(crest, SUB, 0), SUB, 1), ground)
             color = np.where(ws[..., None], np.repeat(np.repeat(tile_colors.astype(np.float32), SUB, 0), SUB, 1), color)
             self.is_wall_s = ws
 
@@ -440,7 +444,7 @@ class IsoMap:
                 haze = (np.clip(above / (config.WALL_RISE * 1.2), 0, 1) * 0.45)[..., None]
                 k = (band * crack * foot)[..., None]
                 face = np.floor(np.minimum(255, side * k) * (1 - haze) + np.array(HAZE, np.float32) * haze)
-                cap = np.floor(np.minimum(255, top * 1.08) * (1 - haze) + np.array(HAZE, np.float32) * haze)
+                cap = np.floor(top * 0.9 * (1 - 0.4 * haze) + np.array(HAZE, np.float32) * 0.4 * haze)   # (bare rock, not snow-pale)
                 w3 = wall[..., None]
                 top, side = np.where(w3, cap, top), np.where(w3, face, side)
         is_top = row < SH

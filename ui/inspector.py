@@ -107,9 +107,14 @@ def describe_thing(world, plant_art, thing, journal=None):
             info["lines"].append(f"{d.capitalize()}: {names[0]}")
             info["lines"] += [f"      {n}" for n in names[1:]]
     elif thing.kind == "chair":
+        from sim.camp import camp_of
+        site = camp_of(world).site
         info["subtitle"] = "Your folding camp chair"
         info["lines"] = ["E to sit (walk to get up).", "Sit still and the animals come closer.",
-                         f"Set up {thing.placed}.", "B here to pack it up."]
+                         (site.words() + ".") if site is not None else f"Set up {thing.placed}.", "B here to pack it up."]
+    elif thing.kind == "campfire" and thing is not getattr(getattr(world, "camp", None), "fire", None):
+        info["subtitle"] = "Your old fire ring"
+        info["lines"] = ["Blackened stones round old ash.", "Make camp beside it (B) and use it again."]
     elif thing.kind == "campfire":
         from sim.camp import fire_danger
         state = thing.state(world.time)

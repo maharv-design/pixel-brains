@@ -321,7 +321,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                                                    speed_index == 0 and not paused, time.perf_counter()))
                 elif event.key == pygame.K_e and getattr(pointed, "kind", "") == "campfire" \
                         and care.tile_reach(player, pointed.x, pointed.y):
-                    msg, ev = camp_of(world).tend_fire(world)          # (sitting or standing)
+                    msg, ev = camp_of(world).tend_fire(world, pointed)   # (sitting or standing)
                     hud.say(msg)
                     world.events.emit(ev, pointed.x + 0.5, pointed.y + 0.5)
                 elif event.key == pygame.K_e and player.sitting:

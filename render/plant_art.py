@@ -72,6 +72,8 @@ class PlantArt:
             key = ("snag", thing.form, round(thing.height * 5) / 5, thing.rot, thing.id % VARIANTS)
         elif thing.kind == "chair":
             key = ("chair", thing.facing)
+        elif thing.kind == "campfire":
+            key = ("campfire", getattr(thing, "laid", True), thing.id % VARIANTS)
         else:
             key = (thing.kind, thing.id % VARIANTS)
         full = key + (step,)
@@ -97,7 +99,7 @@ class PlantArt:
                 elif thing.kind == "chair":
                     base = draw_camp(thing.facing)
                 elif thing.kind == "campfire":
-                    base = draw_fire_ring(rng)
+                    base = draw_fire_ring(rng, key[1])
                 else:
                     base = draw_marker(RIBBONS[thing.color_index], thing.direction)
                 self.cache[key + (0,)] = base
@@ -1337,8 +1339,9 @@ def _draw_chair(art, ax, ay, facing):
         pygame.draw.line(up, frame, (ax - 4 * d, ay - 12), (ax - 3 * d, ay - 5))
 
 
-def draw_fire_ring(rng):
-    """A ring of stones round a bed of ash, with wood laid in it."""
+def draw_fire_ring(rng, laid=True):
+    """A ring of stones round a bed of ash, with wood laid in it (or, an old ring you've left,
+    just blackened stones round the ash)."""
     W, H = 18, 14
     ax, ay = W // 2, 9
     art = Art(W, H, (ax, ay))
@@ -1348,10 +1351,15 @@ def draw_fire_ring(rng):
         a = k / 9 * math.tau + rng.uniform(-0.1, 0.1)
         x, y = ax + math.cos(a) * 6, ay + math.sin(a) * 3
         c = mix(ROCK_COLOR, (172, 164, 150), rng.random())
+        if not laid:
+            c = mix(c, (54, 48, 44), 0.35)                           # smoke-blackened
         surf = art.upright if math.sin(a) > 0 else art.flat          # the near stones stand up
         pygame.draw.ellipse(surf, shade(c, 0.78), (x - 1.8, y - 1.6, 3.6, 2.6))
         pygame.draw.ellipse(surf, c, (x - 1.6, y - 2.0, 3.0, 2.2))
     wood = (118, 84, 54)
+    if not laid:
+        put(art.flat, ax - 1, ay, (40, 34, 30)), put(art.flat, ax + 1, ay - 1, (40, 34, 30))   # charcoal bits
+        return art
     for dx, top in ((-3, -1), (3, 1), (0, 0)):                       # a little teepee of sticks
         pygame.draw.line(art.upright, shade(wood, 0.8 if dx else 1.0), (ax + dx, ay), (ax + top, ay - 5))
     put(art.upright, ax, ay - 6, shade(wood, 1.15))
