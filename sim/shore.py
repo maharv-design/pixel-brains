@@ -75,6 +75,10 @@ class Wrack:
             return SHELLS[self.look % len(SHELLS)]
         return WRACK_WORDS[self.kind]
 
+    def tiles(self):
+        """The tiles it covers (for the hover outline), like a plant's or a thing's."""
+        return [(self.x, self.y)]
+
     @property
     def litter(self):
         return self.kind in LITTER

@@ -3,6 +3,11 @@
 birds.wav
 book_close.wav
 book_open.wav
+camp_pack.wav
+camp_pitch.wav
+campfire.wav
+chair_creak_1.wav
+chair_creak_2.wav
 chickadee_alarm.wav
 chickadee_song.wav
 coyote_yips.wav
@@ -13,8 +18,11 @@ deer_snort.wav
 dig.wav
 drum.wav
 fire.wav
+fire_douse.wav
 fire_out.wav
 fire_start.wav
+fire_stick_1.wav
+fire_stick_2.wav
 flush_1.wav
 flush_2.wav
 fox_bark.wav
@@ -32,6 +40,7 @@ jay_call.wav
 kek.wav
 lake.wav
 marker.wav
+match_strike.wav
 news.wav
 nothing.wav
 owl_hoot.wav

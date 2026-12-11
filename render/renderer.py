@@ -62,7 +62,7 @@ from sim.critters import CLIMB, FEMALE, FLY, GRAZE, GROWN, PERCH, RUN
 from sim import critter_brain as CB
 from sim.forms import FORMS
 from sim.weather import CLEAR, CLOUDY
-from render.sprites import PLAYER_ANCHOR, PlayerSprites
+from render.sprites import PLAYER_ANCHOR, SIT_ANCHOR, PlayerSprites
 
 W, H = config.WINDOW_W, config.WINDOW_H
 SEE_THROUGH = 110       # opacity (of 255) of bushes and trees standing in front of the character
@@ -851,7 +851,7 @@ class Renderer:
         dn = self.atmosphere.daynight
         # After dark the character takes out a flashlight (on at dusk, away at dawn).
         night = (1 - day) * dn
-        self.flashlight = night > (0.3 if self.flashlight else 0.4)
+        self.flashlight = night > (0.3 if self.flashlight else 0.4) and not player.sitting
         self.atmosphere.flashlight = self.flashlight
         self.atmosphere.facing = player.facing
         self.life.update(dt, now, self.world, player, cam, day * dn + (1 - dn), (1 - day) * dn,
@@ -903,6 +903,13 @@ class Renderer:
         self.life.draw_air(self.screen, cam, now)
 
         px, py = cam.to_screen(*self.iso.world_to_pixel(player.x, player.y, player.z))
+        camp = self.fire_fx.camp
+        if camp is not None:
+            fx, fy = cam.to_screen(camp[2], camp[3])
+            flicker = 0.9 + 0.06 * math.sin(now * 8.1) + 0.04 * math.sin(now * 19.7)
+            self.atmosphere.campfire = (fx, fy, (0.85 if camp[4] == "burning" else 0.25) * flicker)
+        else:
+            self.atmosphere.campfire = None
         self.atmosphere.draw(self.screen, self.world, (px, py), z)
         self.life.draw_glow(self.screen, cam, now)
         lens = self.player_sprites.lens(player.facing) if self.flashlight else None
@@ -1371,6 +1378,10 @@ class Renderer:
         z = cam.zoom
         mx, my = self.iso.world_to_pixel(player.x, player.y, player.z)
         sx, sy = cam.to_screen(mx, my)
+        if player.sitting:                      # in the camp chair (it's drawn already, under you)
+            img = self.player_sprites.sit[player.facing]
+            self.blit_at_anchor(img, SIT_ANCHOR, sx, sy, z, alpha)
+            return
         img = self.player_sprites.get(player.facing, player.moving, player.walk_time, self.flashlight)
         mask = self._hidden_mask(img.get_size(), PLAYER_ANCHOR, mx, my, player.x + player.y, 0.5, player.tile)
         if mask is None:

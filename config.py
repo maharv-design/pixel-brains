@@ -22,6 +22,7 @@ MAP_W = 512             # tiles: a few minutes' walk across, longer by the windi
 MAP_H = 512
 SEED = 42               # change for a different-looking world (a new game: the save is kept from then on)
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saves", "game.sav")
+QUIET_AFTER = 25        # real seconds sitting in your camp chair without touching anything: the screen goes quiet
 AUTOSAVE_MINUTES = 5    # real minutes between automatic saves (it also saves when you quit, and on F5)
 
 # --- Terrain generation ---

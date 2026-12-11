@@ -1328,7 +1328,7 @@ class Critters(SeaLife):
         moving = abs(player.vx) + abs(player.vy) > 1
         dx, dy = self.x[act] - player.x, self.y[act] - player.y
         d = np.hypot(dx, dy)
-        flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else 0.55)
+        flight = np.array([k.flight for k in self.kinds], np.float32)[self.kind[act]] * (1.0 if moving else 0.3 if getattr(player, "sitting", False) else 0.55)   # (sitting quietly in a camp chair: they come close)
         danger = np.clip(1 - (d - flight) / flight, 0, 1)
         senses[:, 1] = danger
         self._threat = {}                                  # prey slot -> where the hunter after it is

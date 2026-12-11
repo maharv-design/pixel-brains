@@ -11,7 +11,7 @@
 #   limit     most copies playing at once (default 3)
 #
 # [ambient.<layer>]    a looping background sound, faded in and out by audio/ambience.py
-#                      (layers: rain, wind, river, lake, crickets, frogs, fire)
+#                      (layers: rain, wind, river, lake, surf, crickets, frogs, fire, campfire)
 #   file      the loop (it should loop without a click)
 #   volume    0..1 at its loudest
 #
@@ -88,6 +88,35 @@ volume = 0.4
 [events.marker_take]
 files = ["marker.wav"]
 volume = 0.3
+
+[events.camp_pitch]
+files = ["camp_pitch.wav"]
+volume = 0.4
+
+[events.camp_pack]
+files = ["camp_pack.wav"]
+volume = 0.4
+
+[events.sit]
+files = ["chair_creak_1.wav", "chair_creak_2.wav"]
+volume = 0.3
+
+[events.stand]
+files = ["chair_creak_1.wav", "chair_creak_2.wav"]
+volume = 0.2
+
+[events.fire_light]
+files = ["match_strike.wav"]
+volume = 0.45
+
+[events.fire_douse]
+files = ["fire_douse.wav"]
+volume = 0.4
+
+[events.fire_stick]
+files = ["fire_stick_1.wav", "fire_stick_2.wav"]
+volume = 0.3
+cooldown = 4
 
 [events.nothing]
 files = ["nothing.wav"]
@@ -415,3 +444,7 @@ volume = 0.25
 [ambient.fire]
 file = "fire.wav"
 volume = 0.5
+
+[ambient.campfire]
+file = "campfire.wav"
+volume = 0.4

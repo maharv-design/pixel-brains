@@ -1347,6 +1347,31 @@ A big push of new real species, plants and animals, so every walk turns up somet
   - Still to do: a microscope view at the lab with the organisms drifting about; the plankton
     as something the field guide can learn to tell apart (ML); rivers that reach the sea in
     more worlds (most end in lakes now, so river plumes are rare).
+- ✅ *Making camp: waiting and watching* (Dec 2026; sim/camp.py): a game you can leave
+  running and look in on now and then. You carry a folding chair and a few matches.
+  These are for sitting still, not for survival: nothing gets cold or hungry.
+  - B makes camp where you stand (not on the trail). The chair unfolds,
+    and a ring of stones with wood laid in it goes in front, on bare ground or grass, away
+    from overhanging branches. B back at your camp packs it all up. There is one camp at a
+    time.
+  - E at the chair sits you down; walking or E gets you up. E on the ring lights the fire or
+    puts it out. You can't light one in a dry spell, a gale or a storm ("a spark could start a
+    wildfire"). Rain puts it out unless you're sitting by it. While you sit by it you keep it
+    fed. Left alone it burns down to embers and goes out within a couple of hours. It never
+    spreads (it isn't part of sim/fire.py).
+  - Animals are far less wary of someone sitting still, so they come closer and carry on.
+  - After 25 seconds with no input (config.QUIET_AFTER) the screen goes quiet: just the
+    world, and the time faint in a corner.
+  - The camp log notes what happened: the animals that came by, how close they came and what
+    they were doing; the calls you heard; sunrise and sunset; the tide turning; the weather.
+    It shows when you come back (any key) and when you get up. Animals and calls you haven't
+    named yet are described, not named.
+  - At night the fire throws a flickering pool of warm light, with smoke and sparks. You hear
+    it crackle up close.
+  - Ideas: the camp log as journal pages (a "Sits" tab: where and when you sat, what came);
+    a sit-spot you return to, where the animals get to know you over the seasons (trust
+    learned by their brains); a kettle; stargazing on clear nights (lie back: the sky
+    turns); and a scorched ring left where a fire was, which grows back over a year.
 - *Seasonal events:* things that happen for a few days or weeks a year, so the calendar
   matters and there's a reason to come back to places:
   - Bird migration: flocks passing through in spring and autumn, rare visitors among them.

@@ -106,6 +106,19 @@ def describe_thing(world, plant_art, thing, journal=None):
             names = where.split(", ")
             info["lines"].append(f"{d.capitalize()}: {names[0]}")
             info["lines"] += [f"      {n}" for n in names[1:]]
+    elif thing.kind == "chair":
+        info["subtitle"] = "Your folding camp chair"
+        info["lines"] = ["E to sit (walk to get up).", "Sit still and the animals come closer.",
+                         f"Set up {thing.placed}.", "B here to pack it up."]
+    elif thing.kind == "campfire":
+        from sim.camp import fire_danger
+        state = thing.state(world.time)
+        info["subtitle"] = {"burning": "Burning", "embers": "Burned down to embers", "out": "Wood laid, ready to light"}[state]
+        if state == "out":
+            why = fire_danger(world)
+            info["lines"] = [why] if why else ["E to light it."]
+        else:
+            info["lines"] = ["Sit by it and you'll keep it fed.", "E to put it out."]
     elif thing.kind == "marker":
         from sim.things import compass
         info["subtitle"] = f"Your {thing.color_name} ribbon"

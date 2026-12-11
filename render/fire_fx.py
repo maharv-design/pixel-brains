@@ -45,6 +45,7 @@ class FireFx:
         self.smoke = []              # [x, y, vx, vy, age, life, size, shade]
         self.embers = []             # [x, y, vx, vy, life]
         self.burning = []            # tiles on fire (in view)
+        self.camp = None             # your campfire: (x, y, anchor x, anchor y, "burning" or "embers")
         self.count = 0               # tiles on fire anywhere
         self._halos = {}
         self._puffs = {}
@@ -106,6 +107,21 @@ class FireFx:
         # Smoke and embers rise from the fires in view and drift with the wind.
         r, rng = self.r, self.rng
         push = r.wind * r.wind_x * 16
+        self.camp = None
+        camp = getattr(world, "camp", None)
+        f = camp.fire if camp is not None else None
+        state = f.state(world.time) if f is not None else "out"
+        if state != "out":
+            bx, by = r.iso.world_to_pixel(f.x + 0.5, f.y + 0.5, world.surface_level(f.x, f.y))
+            if cam_view.inflate(120, 160).collidepoint(bx, by):
+                self.camp = (f.x, f.y, bx, by - 2, state)
+                lit = state == "burning"
+                if len(self.smoke) < MAX_SMOKE and rng.random() < dt * (1.6 if lit else 0.5):
+                    self.smoke.append([bx + rng.uniform(-1, 1), by - (8 if lit else 3), push * 0.6 + rng.uniform(-1, 1),
+                                       -rng.uniform(5, 8), 0.0, rng.uniform(4, 7), 2 if lit else 1, 190])
+                if lit and len(self.embers) < MAX_EMBERS and rng.random() < dt * 0.9:
+                    self.embers.append([bx + rng.uniform(-1.5, 1.5), by - 6, push + rng.uniform(-4, 4),
+                                        -rng.uniform(12, 22), rng.uniform(0.5, 1.2)])
         rate = min(2.5, 300 / max(1, len(self.burning)))           # fewer puffs per tile in a big fire
         for x, y, (bx, by, w, h, shade, hot) in self.burning:
             if len(self.smoke) < MAX_SMOKE and rng.random() < dt * rate:
@@ -149,10 +165,22 @@ class FireFx:
 
     def draw(self, screen, cam, now):
         """Flames, then smoke and embers (under the day/night tint)."""
-        if not self.burning and not self.smoke and not self.embers:
+        if not self.burning and not self.smoke and not self.embers and self.camp is None:
             return
         z, left, top = cam.zoom, cam.left, cam.top
         r = self.r
+        if self.camp is not None:
+            x, y, bx, by, state = self.camp
+            if state == "burning":
+                frame = int(now * FLAME_FPS) % FRAMES
+                sprite = self._flame(6, 7, frame + 100)
+                r.blit_at_anchor(sprite, (3, 9), (bx - left) * z, (by - top) * z, z)
+            else:                                          # embers: a dull red glow, breathing
+                k = 0.5 + 0.5 * math.sin(now * 1.7)
+                px_ = max(1, round(z))
+                for dx, dy in ((-1, 0), (0, 0), (1, 0), (0, -1)):
+                    v = int(150 + 70 * k * (dx == 0))
+                    screen.fill((v, int(v * 0.32), 20), ((bx + dx - left) * z, (by + dy - top) * z, px_, px_))
         for x, y, (bx, by, w, h, shade, hot) in sorted(self.burning, key=lambda b: b[0] + b[1]):
             frame = int(now * FLAME_FPS + x * 7 + y * 13) % FRAMES
             sprite = self._flame(w, h, frame)
@@ -186,6 +214,16 @@ class FireFx:
 
     def draw_glow(self, screen, cam, now, night):
         """The fire's light on its surroundings: strong at night, faint by day (after the tint)."""
+        if self.camp is not None:
+            x, y, bx, by, state = self.camp
+            lit = state == "burning"
+            k = (0.15 + 0.85 * night) * (1.0 if lit else 0.35)
+            flicker = 0.92 + 0.05 * math.sin(now * 9.3) + 0.03 * math.sin(now * 23.1)
+            radius = max(4, int((22 if lit else 10) * cam.zoom * flicker))
+            halo = self._halo(radius - radius % 4, k)
+            hr = halo.get_width() // 2
+            screen.blit(halo, ((bx - cam.left) * cam.zoom - hr, (by - 4 - cam.top) * cam.zoom - hr),
+                        special_flags=pygame.BLEND_RGB_ADD)
         if not self.burning:
             return
         k = 0.25 + 0.75 * night

@@ -157,6 +157,74 @@ def side(k, walking, light):
     return g.surface()
 
 
+# Sitting in the camp chair (sim/camp.py): its own little frames, a bit wider, the pack set down
+# on the ground beside the chair. Drawn over the chair's own picture (render/plant_art.py), with
+# the chair's back over you when you face away. The anchor is the chair's foot, as when standing.
+SIT_W, SIT_H = 16, 15
+SIT_ANCHOR = (8, 14)
+SIT_FRONT = [               # facing the camera: knees toward you, hands in the lap
+    "......hhhh......",
+    ".....HHHHHH.....",
+    "......ssss......",
+    "......esse......",
+    "......ssss......",
+    ".....cccccc.....",
+    ".....cccccc.....",
+    ".....cCCCCc.....",
+    ".kk..spppps.....",
+    "kkkk.pppppp.....",
+    "kKKk.pp..pp.....",
+    "kkkk.pp..pp.....",
+    "kKKk.pp..pp.....",
+    "kkkk.bb..bb.....",
+    "................",
+]
+SIT_BACK = [                # facing away: hat, hair, and the chair's cloth back over you
+    "......hhhh......",
+    ".....HHHHHH.....",
+    "......rrrr......",
+    "......rrrr......",
+    ".....ffffff.....",
+    "....FxxxxxxF....",
+    "....FxxxxxxF....",
+    "....FxxxxxxF....",
+    "....FxxxxxxF....",
+    "....FxxxxxxF....",
+    "....F......F....",
+    "................",
+    "................",
+    "................",
+    "................",
+]
+SIT_SIDE = [                # facing right: leaning back a little, knees up, boots on the ground
+    "....hhhh........",
+    "...HHHHHHH......",
+    "....rsss........",
+    "....rsse........",
+    ".....sss........",
+    "....ccc.........",
+    "....ccc.........",
+    "....cccs........",
+    "...ppppppp......",
+    "...ppppppp......",
+    ".kk......pp.....",
+    "kkkk.....pp.....",
+    "kKKk.....pp.....",
+    "kkkk.....bbb....",
+    "................",
+]
+SIT_PALETTE = dict(PALETTE, x=(150, 72, 48), F=(58, 60, 66), f=(110, 52, 34))
+
+
+def sitting(lines, light):
+    img = pygame.Surface((SIT_W, SIT_H), pygame.SRCALPHA)
+    for y, line in enumerate(lines):
+        for x, ch in enumerate(line):
+            if ch != ".":
+                img.set_at((x, y), SIT_PALETTE[ch])
+    return img
+
+
 class PlayerSprites:
     def __init__(self):
         self.frames = {}
@@ -168,6 +236,9 @@ class PlayerSprites:
                 right = [side(k, walking, light) for k in ks]
                 self.frames[("right", walking, light)] = right
                 self.frames[("left", walking, light)] = [pygame.transform.flip(f, True, False) for f in right]
+        right = sitting(SIT_SIDE, False)
+        self.sit = {"down": sitting(SIT_FRONT, False), "up": sitting(SIT_BACK, False),
+                    "right": right, "left": pygame.transform.flip(right, True, False)}
         self.shadow = pygame.Surface((10, 3), pygame.SRCALPHA)
         pygame.draw.ellipse(self.shadow, (0, 0, 0, 90), self.shadow.get_rect())
 

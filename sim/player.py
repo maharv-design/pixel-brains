@@ -18,6 +18,8 @@ OFF_TRAIL = 0.8          # walking speed off the trail, compared to on it
 
 
 class Player:
+    sitting = False             # in your camp chair (sim/camp.py): (a class default, for old saves)
+
     def __init__(self, x, y, z=0.0):
         self.x = x
         self.y = y
@@ -33,6 +35,8 @@ class Player:
         """input_x / input_y are the key directions on SCREEN: -1, 0 or 1
         (right = +x, down = +y)."""
         length = math.hypot(input_x, input_y)
+        if self.sitting:                               # (main.py gets you up when you walk)
+            length = input_x = input_y = 0
         if length:
             target_x = input_x / length * config.PLAYER_SPEED   # normalized: diagonals aren't faster
             target_y = input_y / length * config.PLAYER_SPEED

@@ -70,6 +70,8 @@ class PlantArt:
             key = ("jam", thing.axis, thing.bark, thing.id % VARIANTS)
         elif thing.kind == "snag":
             key = ("snag", thing.form, round(thing.height * 5) / 5, thing.rot, thing.id % VARIANTS)
+        elif thing.kind == "chair":
+            key = ("chair", thing.facing)
         else:
             key = (thing.kind, thing.id % VARIANTS)
         full = key + (step,)
@@ -92,6 +94,10 @@ class PlantArt:
                     base = draw_snag(rng, thing.form, thing.height, thing.rot)
                 elif thing.kind == "signpost":
                     base = draw_signpost(rng)
+                elif thing.kind == "chair":
+                    base = draw_camp(thing.facing)
+                elif thing.kind == "campfire":
+                    base = draw_fire_ring(rng)
                 else:
                     base = draw_marker(RIBBONS[thing.color_index], thing.direction)
                 self.cache[key + (0,)] = base
@@ -1287,6 +1293,68 @@ def draw_signpost(rng):
         for k in range(1, 5, 2):                                     # carved letters
             put(art.upright, x0 + k + (1 if d > 0 else 1), y + 1, shade(board, 0.6))
         pygame.draw.line(art.upright, shade(board, 0.75), (x0, y + 2), (x0 + 6, y + 2))
+    return art
+
+
+CHAIR_FRAME = (58, 60, 66)
+CHAIR_CLOTH = (150, 72, 48)       # a rust-red folding chair
+
+
+def draw_camp(facing):
+    """Your folding camp chair (render/sprites.py draws you sitting in it)."""
+    W, H = 20, 18
+    ax, ay = W // 2, 15
+    art = Art(W, H, (ax, ay))
+    _draw_chair(art, ax, ay, facing)
+    return art
+
+
+def _draw_chair(art, ax, ay, facing):
+    """A small folding camp chair: crossed legs, a cloth seat and back."""
+    up = art.upright
+    ground_shadow(art.flat, ax, ay, 4, 2)
+    frame, cloth, dark = CHAIR_FRAME, CHAIR_CLOTH, shade(CHAIR_CLOTH, 0.72)
+    if facing in ("down", "up"):
+        # Seen from the front (or the back): four legs, seat across, the back above it.
+        for x in (ax - 3, ax + 2):
+            pygame.draw.line(up, frame, (x, ay), (x + (1 if x < ax else -1), ay - 4))
+        seat = pygame.Rect(ax - 3, ay - 5, 6, 2)
+        back = pygame.Rect(ax - 3, ay - 11, 6, 6)
+        if facing == "down":                       # the back behind the seat
+            pygame.draw.rect(up, dark, back)
+            pygame.draw.rect(up, cloth, seat)
+        else:                                      # the back toward you, the seat behind it
+            pygame.draw.rect(up, dark, seat.move(0, -1))
+            pygame.draw.rect(up, cloth, back.move(0, 2))
+        pygame.draw.line(up, frame, (ax - 4, ay - 11), (ax - 4, ay - 4))
+        pygame.draw.line(up, frame, (ax + 3, ay - 11), (ax + 3, ay - 4))
+    else:
+        d = 1 if facing == "right" else -1         # the side, facing right (or left)
+        pygame.draw.line(up, frame, (ax - 3 * d, ay), (ax + 2 * d, ay - 4))
+        pygame.draw.line(up, frame, (ax + 2 * d, ay), (ax - 3 * d, ay - 4))
+        pygame.draw.line(up, cloth, (ax - 3 * d, ay - 5), (ax + 3 * d, ay - 5), 2)
+        pygame.draw.line(up, dark, (ax - 3 * d, ay - 5), (ax - 4 * d, ay - 11), 2)
+        pygame.draw.line(up, frame, (ax - 4 * d, ay - 12), (ax - 3 * d, ay - 5))
+
+
+def draw_fire_ring(rng):
+    """A ring of stones round a bed of ash, with wood laid in it."""
+    W, H = 18, 14
+    ax, ay = W // 2, 9
+    art = Art(W, H, (ax, ay))
+    pygame.draw.ellipse(art.flat, (52, 46, 42), (ax - 5, ay - 2.5, 10, 5))       # ash and char
+    pygame.draw.ellipse(art.flat, (88, 82, 76), (ax - 3, ay - 1.5, 6, 3))
+    for k in range(9):
+        a = k / 9 * math.tau + rng.uniform(-0.1, 0.1)
+        x, y = ax + math.cos(a) * 6, ay + math.sin(a) * 3
+        c = mix(ROCK_COLOR, (172, 164, 150), rng.random())
+        surf = art.upright if math.sin(a) > 0 else art.flat          # the near stones stand up
+        pygame.draw.ellipse(surf, shade(c, 0.78), (x - 1.8, y - 1.6, 3.6, 2.6))
+        pygame.draw.ellipse(surf, c, (x - 1.6, y - 2.0, 3.0, 2.2))
+    wood = (118, 84, 54)
+    for dx, top in ((-3, -1), (3, 1), (0, 0)):                       # a little teepee of sticks
+        pygame.draw.line(art.upright, shade(wood, 0.8 if dx else 1.0), (ax + dx, ay), (ax + top, ay - 5))
+    put(art.upright, ax, ay - 6, shade(wood, 1.15))
     return art
 
 

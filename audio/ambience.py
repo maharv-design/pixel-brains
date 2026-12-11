@@ -46,6 +46,12 @@ class Surroundings:
         self.wet = float(np.mean(wet > 0.8)) if wet.size else 0.0
         heat = _around(world.fires.heat, tx, ty, 14)
         self.fire = float(np.mean(heat > 0)) if heat.size else 0.0
+        # Your camp (sim/camp.py): the campfire close by.
+        camp = getattr(world, "camp", None)
+        f = camp.fire if camp is not None else None
+        state = f.state(world.time) if f is not None else "out"
+        near = float(np.hypot(f.x + 0.5 - player.x, f.y + 0.5 - player.y)) if f is not None else 99.0
+        self.campfire = ramp(10 - near, 0, 8) * (1.0 if state == "burning" else 0.25 if state == "embers" else 0.0)
 
 
 def ramp(v, lo, hi):
@@ -55,6 +61,12 @@ def ramp(v, lo, hi):
 
 def rain(s):
     return s.rain
+
+
+def campfire(s):
+    """Your own little fire: crackles and pops, only heard close to it."""
+    return s.campfire ** 1.5
+
 
 
 def wind(s):
@@ -87,7 +99,7 @@ def fire(s):
 
 
 LAYERS = {"rain": rain, "wind": wind, "river": river, "lake": lake, "surf": surf,
-          "crickets": crickets, "frogs": frogs, "fire": fire}
+          "crickets": crickets, "frogs": frogs, "fire": fire, "campfire": campfire}
 
 
 def levels(world, player, atmosphere):

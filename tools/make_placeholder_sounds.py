@@ -518,6 +518,59 @@ def fire(rng, s=10.0):
     return x
 
 
+def campfire(rng, s=10.0):
+    """A small fire close by: a soft breathy roar, crackles, and now and then a sharp pop."""
+    x = noise(s, 80, 1500, rng, -0.8) * 0.25
+    for _ in range(int(s * 9)):                                # crackles: tiny clicks in bunches
+        at = n_of(rng.uniform(0, s - 0.05))
+        place(x, burst(0.006, 1500, 7000, 0.0005, 0.004, rng) * rng.uniform(0.2, 0.8), at)
+    for _ in range(int(s * 0.6)):                              # pops
+        place(x, burst(0.02, 600, 5000, 0.001, 0.012, rng) * 1.4, n_of(rng.uniform(0, s - 0.05)))
+    return x
+
+
+def rustle(rng, seconds=1.2):
+    """Nylon and folding aluminium: a rustle with a couple of clicks."""
+    x = noise(seconds, 1500, 8000, rng) * env(n_of(seconds), 0.15, 0.5) * 0.5
+    for k in range(3):
+        place(x, tick(rng, rng.uniform(1800, 2600)) * 0.6, n_of(rng.uniform(0.1, seconds - 0.1)))
+    return x
+
+
+def creak(rng):
+    """A camp chair taking your weight: a short wooden-ish creak and a cloth rustle."""
+    d = 0.35
+    t = np.arange(n_of(d)) / RATE
+    f = rng.uniform(140, 220) * (1 + 0.3 * t / d)
+    x = np.sin(2 * np.pi * np.cumsum(f) / RATE) * (np.sin(2 * np.pi * 38 * t) > 0) * np.sin(np.pi * t / d)
+    return x * 0.6 + noise(d, 2000, 7000, rng) * env(n_of(d), 0.05, 0.2) * 0.3
+
+
+def match(rng):
+    """A match struck: a scratch, a flare, and the kindling starting to catch."""
+    x = burst(0.12, 2500, 9000, 0.005, 0.08, rng)
+    flare = noise(1.4, 100, 3000, rng, -0.6) * env(n_of(1.4), 0.08, 0.8)
+    out = np.zeros(n_of(1.6))
+    place(out, x, 0)
+    place(out, flare * 0.7, n_of(0.1))
+    return out
+
+
+def douse(rng):
+    """Water on hot coals: a long hiss settling."""
+    n = n_of(1.8)
+    return noise(1.8, 2500, 10000, rng) * env(n, 0.03, 0.9) * 0.7
+
+
+def stick(rng):
+    """A stick laid on the fire: a soft knock, then a few crackles."""
+    x = np.zeros(n_of(0.8))
+    place(x, tick(rng, 500) * 0.6, 0)
+    for _ in range(5):
+        place(x, burst(0.008, 1500, 7000, 0.0005, 0.005, rng) * 0.6, n_of(rng.uniform(0.15, 0.7)))
+    return x
+
+
 def all_sounds(rng):
     out = {}
     for kind in ("grass", "leaves", "trail", "sand", "snow", "water", "stone"):
@@ -550,10 +603,15 @@ def all_sounds(rng):
         "fox_bark.wav": lambda: bark(rng), "coyote_yips.wav": lambda: yips(rng), "scuffle.wav": lambda: scuffle(rng),
         "gull_call.wav": lambda: gull(rng), "gull_mew.wav": lambda: gull(rng, 0), "gull_alarm.wav": lambda: gull_alarm(rng),
         "seal_grunt.wav": lambda: seal_grunt(rng),
+        "camp_pitch.wav": lambda: rustle(rng, 1.6), "camp_pack.wav": lambda: rustle(rng, 1.3),
+        "chair_creak_1.wav": lambda: creak(rng), "chair_creak_2.wav": lambda: creak(rng),
+        "match_strike.wav": lambda: match(rng), "fire_douse.wav": lambda: douse(rng),
+        "fire_stick_1.wav": lambda: stick(rng), "fire_stick_2.wav": lambda: stick(rng),
         "sanderling_call.wav": lambda: twick(rng), "sanderling_alarm.wav": lambda: twick(rng, 5, 0.07, 0.04), "porpoise_puff.wav": lambda: puff(rng),
     })
     loops = {"rain.wav": rain, "wind.wav": wind, "river.wav": river, "lake.wav": lake,
-             "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire, "surf.wav": surf}
+             "birds.wav": birds, "crickets.wav": crickets, "frogs.wav": frogs, "fire.wav": fire, "surf.wav": surf,
+             "campfire.wav": campfire}
     for name, f in loops.items():
         out[name] = (lambda f=f: f(rng))
     return out, set(loops)

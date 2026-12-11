@@ -57,6 +57,7 @@ class Atmosphere:
         self.sunny = 1.0             # how strong sunlight (and so shadows) is: 1 clear .. ~0 overcast
         self.flash = 0.0
         self.flashlight = False      # set by the renderer: the character's flashlight is on
+        self.campfire = None         # set by the renderer: (screen x, y, strength 0..1) of your campfire
         self.facing = "down"
         self._beams = {}
         self.smoke = 0.0             # wildfire smoke in the air (0..1)
@@ -128,6 +129,18 @@ class Atmosphere:
             self._glow = {radius: img}
         return img
 
+    def _pool(self, radius):
+        """Firelight on the ground: a warm oval (squashed, as the ground is seen at a slant)."""
+        img = self._pools.get(radius) if hasattr(self, "_pools") else None
+        if img is None:
+            self._pools = {}
+            img = pygame.Surface((radius * 2, radius))
+            for r in range(radius, 0, -2):
+                v = int(255 * (1 - r / radius) ** 0.8)
+                pygame.draw.ellipse(img, (v, int(v * 0.7), int(v * 0.42)), (radius - r, radius // 2 - r // 2, 2 * r, r))
+            self._pools[radius] = img
+        return img
+
     def _beam(self, facing, zoom):
         """The flashlight's light: a soft cone on the ground in the direction you face, brightest
         near you. Returns (image, its apex in the image), cached per direction and zoom."""
@@ -176,6 +189,13 @@ class Atmosphere:
                 faded.fill([int(255 * night)] * 3, special_flags=pygame.BLEND_RGB_MULT)
                 self.tint.blit(faded, (player_pos[0] - glow.get_width() // 2,
                                        player_pos[1] - glow.get_height() // 2 - 6 * zoom),
+                               special_flags=pygame.BLEND_RGB_MAX)
+            if night > 0.05 and self.campfire is not None:   # a pool of warm firelight round your camp
+                fx, fy, strength = self.campfire
+                pool = self._pool(int(70 * zoom))
+                faded = pool.copy()
+                faded.fill([int(255 * night * strength)] * 3, special_flags=pygame.BLEND_RGB_MULT)
+                self.tint.blit(faded, (fx - pool.get_width() // 2, fy - pool.get_height() // 2),
                                special_flags=pygame.BLEND_RGB_MAX)
             screen.blit(self.tint, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
 

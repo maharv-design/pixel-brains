@@ -7,6 +7,11 @@
     .                   finish the current day (while paused)
     F                   leave a marker (a ribbon on a stick) pointing back the way you came,
                         or pick one back up
+    B                   make camp where you stand (your chair, and a ring for a fire), or pack it up
+                        again; E on the chair to sit (walk to get up), E on the fire to light it.
+                        Sit a while and the screen goes quiet: leave it running and look in now
+                        and then. Any key brings the camp log: what happened while you sat
+                        (sim/camp.py)
     E                   take a sample of the plant you point at (or the one beside you), or
                         an animal sign (tracks, droppings, feathers...), or fill a jar from
                         a lake, a river or the sea;
@@ -44,6 +49,7 @@ from render.iso import OVERLAYS
 from render.looks import observe
 from render.renderer import Camera, Renderer
 from sim import care
+from sim.camp import camp_of
 from sim.fieldwork import Fieldwork
 from sim import save as saving
 from sim.critters import KINDS
@@ -228,6 +234,15 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     fieldwork = Fieldwork()                # watching animals, recording calls
     pointed = None
     fresh_start_until = 0.0                # F9 was pressed once: a second press before this starts over
+    last_input = time.perf_counter()       # (sitting with no input for a while: the screen goes quiet)
+    quiet = False
+
+    def get_up():
+        """Out of the chair: the camp log of what happened while you sat."""
+        lines = camp_of(world).stand(world, player, journal)
+        if lines:
+            hud.show_panel(lines)
+        world.events.emit("stand", player.x, player.y)
 
     frame = 0
     running = True
@@ -236,6 +251,18 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
 
         # --- input ---
         for event in pygame.event.get():
+            if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL) or (
+                    event.type == pygame.MOUSEMOTION and max(map(abs, event.rel)) > 3):
+                last_input = time.perf_counter()
+                if quiet:                        # back from a quiet spell: what happened meanwhile
+                    quiet = False
+                    log = camp_of(world).log
+                    if log is not None:
+                        hud.show_panel(log.summary(world, journal))
+                    if event.type == pygame.KEYDOWN:
+                        continue                 # (that key only woke the screen)
+                elif event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+                    hud.dismiss()                # (a key or a click puts away the message and the camp log)
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN and book.open:     # leafing through the journal
@@ -297,6 +324,24 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                 elif event.key == pygame.K_v:
                     hud.say(fieldwork.toggle_count(world, player, journal, date_text(world),
                                                    speed_index == 0 and not paused, time.perf_counter()))
+                elif event.key == pygame.K_e and getattr(pointed, "kind", "") == "campfire" \
+                        and care.tile_reach(player, pointed.x, pointed.y):
+                    msg, ev = camp_of(world).tend_fire(world)          # (sitting or standing)
+                    hud.say(msg)
+                    world.events.emit(ev, pointed.x + 0.5, pointed.y + 0.5)
+                elif event.key == pygame.K_e and player.sitting:
+                    get_up()
+                elif event.key == pygame.K_e and camp_of(world).chair is not None and (
+                        (getattr(pointed, "kind", "") == "chair" and care.tile_reach(player, pointed.x, pointed.y))
+                        or player.tile == (camp_of(world).chair.x, camp_of(world).chair.y)):   # (standing at it)
+                    pointed = camp_of(world).chair
+                    msg, ev = camp_of(world).sit(world, player)
+                    hud.say(msg)
+                    world.events.emit(ev, pointed.x + 0.5, pointed.y + 0.5)
+                elif event.key == pygame.K_b:
+                    msg, ev = camp_of(world).pitch_or_pack(world, player, date_text(world))
+                    hud.say(msg)
+                    world.events.emit(ev, player.x, player.y)
                 elif event.key == pygame.K_e:
                     if near_lab(world, player) and (journal.backpack or journal.notebook
                                                     or (journal.animals and not journal.binoculars)):
@@ -390,6 +435,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
         if book.open:
             ix = iy = 0                     # reading, not walking
+        if player.sitting and (ix or iy):
+            get_up()                        # walking off: out of the chair
         player.update(dt, ix, iy, world)
         world.shore.roll_waves(dt)                   # (real time: the drawing and the sanderlings follow them)
         if speed_index == 0 and not paused:
@@ -397,6 +444,10 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         else:
             world.critters.realized[:] = False       # (faster: they all live on the daily schedule)
         cam.update(dt, *renderer.iso.world_to_pixel(player.x, player.y, player.z))
+        msg = camp_of(world).update(world, player, list(world.events.queue), dt, speed_index == 0 and not paused)
+        if msg:
+            hud.say(msg)
+        quiet = player.sitting and not book.open and time.perf_counter() - last_input > config.QUIET_AFTER
         fieldwork.hear(world, list(world.events.queue), time.perf_counter())   # (before the sound board empties it)
         fieldwork.update_count(dt, world, player, speed_index == 0 and not paused)
         if fieldwork.watching:
@@ -418,7 +469,11 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
             plant = critter                 # animals are in front of everything
         pointed = plant                     # (what E acts on: whatever is under the mouse)
         pointed_tile = tile
-        hover_tiles = list(plant.tiles()) if plant is not None and critter is None else ([tile] if tile and critter is None else [])
+        covers = getattr(plant, "tiles", None)          # (anything pickable says which tiles it covers)
+        hover_tiles = (list(covers()) if covers else [(plant.x, plant.y)]) if plant is not None and critter is None else (
+            [tile] if tile and critter is None else [])
+        if quiet:
+            hover_tiles = []                # (just the world)
 
         # --- draw ---
         renderer.fades = paused or config.SPEEDS[speed_index] <= config.FADE_MAX_SPEED
@@ -426,13 +481,17 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         world.network.shown = set(journal.traced)
         renderer.speed = config.SPEEDS[speed_index]
         renderer.draw(cam, player, hover_tiles)
-        hud.draw_status(screen, world, config.SPEEDS[speed_index], paused, actual_speed, clock.get_fps(),
-                        renderer.overlay, player, journal)
+        if quiet:
+            hud.draw_quiet(screen, world)
+        else:
+            hud.draw_status(screen, world, config.SPEEDS[speed_index], paused, actual_speed, clock.get_fps(),
+                            renderer.overlay, player, journal)
         if book.open:
             book.draw(screen, journal, world, renderer.plant_art, dt)
-        else:
+        elif not quiet:
             inspector.draw(screen, describe(world, renderer.plant_art, plant, tile, journal, player))
             hud.draw_watch(screen, fieldwork.status(world))
+            hud.draw_panel(screen)
         pygame.display.flip()
 
         frame += 1
