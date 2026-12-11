@@ -16,6 +16,8 @@ import zlib
 
 import pygame
 
+from ui.marks import draw_new
+
 from sim import plankton
 from sim.ocean import current_words, sea_verdict, sea_words
 from sim.plankton import ORGANISMS
@@ -224,6 +226,8 @@ class WatersPage:
                 screen.blit(glow, rect)
                 pygame.draw.rect(screen, (255, 240, 150), rect, 1)
             self._t(screen, pg.name, (x0 + 24, y + 1))
+            if ("water", (world.seed, body)) in journal.fresh:
+                draw_new(screen, self.small, rect)
             y += lh
         body, pg = waters[self.sel]
         date, r = pg.readings[-1]

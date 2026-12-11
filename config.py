@@ -8,6 +8,9 @@ WINDOW_H = 720
 FPS = 120
 TITLE = "Pixel Brains"
 
+# --- Dev tools (not part of the game) ---
+DEV_TOOLS = True        # O cycles the data overlays (biome, height, moisture...): for checking the sim
+
 # --- Sound (which sound plays for what: data/sounds.toml; the files: assets/sounds/) ---
 SOUND = True            # False: play no sound at all (M mutes while playing)
 

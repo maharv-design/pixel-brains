@@ -5,7 +5,6 @@ import pygame
 
 import config
 from sim.journal import CAPACITY, NOTEBOOK, near_lab
-from sim.species import SPECIES
 from sim.weather import WEATHER_NAMES
 
 TEXT = (235, 235, 220)
@@ -68,22 +67,14 @@ class Hud:
             weather += ", soaked ground"
         self._text(screen, weather, (10, 28))
 
-        # Plant counts (just the species you've identified), wrapped onto as many lines as they need.
-        y, line = 48, ""
+        # What you're carrying (how many of each plant there are: the journal's Populations page).
         if journal is not None:
             line = f"Backpack {len(journal.backpack)}/{CAPACITY}    Notebook {len(journal.notebook)}/{NOTEBOOK}"
-        for key, sp in SPECIES.items():
-            if journal is not None and not journal.known(key):
-                continue
-            entry = f"{sp.name} {world.counts[key]}"
-            if line and self.font.size(line + "    " + entry)[0] > config.WINDOW_W - 140:
-                self._text(screen, line, (10, y), color=DIM)
-                y, line = y + 18, ""
-            line = f"{line}    {entry}" if line else entry
-        self._text(screen, line, (10, y), color=DIM)
-        self._text(screen, f"World seed {world.seed}      Overlay: {overlay or 'off'}", (10, y + 20), color=DIM)
+            self._text(screen, line, (10, 48), color=DIM)
+        if overlay:                                       # (a dev tool: config.DEV_TOOLS)
+            self._text(screen, f"Overlay: {overlay}  (O: next)    World seed {world.seed}", (10, 68), color=DIM)
         self._text(screen, "WASD walk  Space pause  1-6 speed  "
-                           "E sample/act  R roots  Q watch  C record  V count  J journal  F marker  B camp  O overlay  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
+                           "E sample/act  R roots  Q watch  C record  V count  J journal  F marker  B camp  M sound  N new  I details  F5 save  Esc quit", (10, config.WINDOW_H - 24), color=DIM)
         fps_text = f"FPS {fps:.0f}"
         self._text(screen, fps_text, (config.WINDOW_W - self.font.size(fps_text)[0] - 10, 8), color=DIM)
 

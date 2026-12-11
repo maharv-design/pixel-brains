@@ -11,7 +11,7 @@ shaped them.
 Roots too: point at the ground under trees and press R to dig a root sample. Studied at the
 lab, it shows whether fungal threads wrap the roots there, and whose: the first clue to the
 underground network (sim/network.py). Trace enough of it and you can picture the network
-itself (the Underground overlay, O).
+itself (the map on the journal's Underground page).
 
 Every plant sample you study also teaches your field guide (sim/guide.py): what the plant
 looked like, and what the lab says it is. Out in the field the guide names plants for you,
@@ -332,6 +332,8 @@ class Journal:
         self.route_counts = []       # Count: your counts along routes, oldest first
         self.recordings = []         # AnimalRecord: every call you've recorded, oldest first (to play back)
         self.routes = []             # where each route starts (tile)
+        self.fresh = set()           # what the lab just taught you, not looked at in the journal yet:
+                                     # ("species", key), ("variety", vkey), ("water", (seed, body)), ("animal", key)
 
     def __setstate__(self, state):
         """Loading a saved journal (sim/save.py): anything added to the journal since it was
@@ -439,6 +441,7 @@ class Journal:
                     behaviors += self._file(e, w)
                 del self.pending[r.key]
                 named.append(k.name)
+                self.fresh.add(("animal", r.key))
         if marked:
             self.animal_check = (right, marked, misses)
         self.brains_read = self._read_brains(date, seed)
@@ -593,6 +596,7 @@ class Journal:
                 rng = random.Random(zlib.crc32(repr((seed, s.tile, s.date)).encode()))   # the microscope
                 s.reading["life"] = plankton.count(s.reading, s.body[0] == "sea", rng)
                 page.readings.append((s.date, s.reading))
+                self.fresh.add(("water", (seed, s.body)))
                 continue
             if isinstance(s, RootSample):
                 seen = {k: v for k, v in s.reading["threads"].items() if v >= THREADS}
@@ -616,8 +620,10 @@ class Journal:
             if e is None:
                 e = self.entries[s.key] = Entry(s.key, s.date, s.biome, date)
                 new.append(species[[x.key for x in species].index(s.key)].name)
+                self.fresh.add(("species", s.key))
             if s.variety is not None and s.variety not in e.varieties:
                 e.varieties[s.variety] = date
+                self.fresh.add(("variety", s.variety))
                 v = varieties.found.get(s.variety) if varieties is not None else None
                 if v is not None:
                     new.append(v.name)

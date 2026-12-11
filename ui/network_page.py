@@ -5,7 +5,7 @@ trees), and how to look (dig a root sample, R, and study it at the lab).
 
 Once a root sample has shown threads: the fungi you've traced, your root samples, and a map.
 At first the map only shows where you've dug (threads or none); trace the network in a few
-samples and you can picture all of it (the Underground overlay too): each fungus's threads in
+samples and you can picture all of it: each fungus's threads in
 its color, hubs where big trees crowd together, and a drought signal as a pale glow moving
 along them. Beside the map: how many separate networks, how many trees they link, and what's
 moving right now.

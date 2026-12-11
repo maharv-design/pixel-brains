@@ -337,9 +337,12 @@ group's genes get far enough from its ancestor, and it gets an auto-generated na
   smaller plants, or stays stunted if another tree is in the way. Hover any tile to see what's there.
   (Later maybe: ground layer + canopy layer so moss can live under a tree.)
 
-### Data overlays (toggle keys)
-Show moisture, light, fertility, temperature, or species as colored overlays.
-Great for understanding *why* plants grow where they do.
+### Data overlays (a dev tool, Dec 2026)
+Show moisture, light, fertility, temperature, biome, the underground network... as colored
+overlays (O, only with config.DEV_TOOLS). Great for checking *why* plants grow where they do,
+but not part of the game: the player learns the land by walking it, sampling and the journal.
+The Underground overlay used to be a reward for tracing the network ("press O"); now the map
+on the journal's Underground page is that reward, and the overlay shows the whole network.
 
 ---
 
@@ -431,11 +434,11 @@ pixel-brains/
   ui/
     inspector.py       click a tile: show the plant's genes, stage, energy
     journal_view.py    the journal (J), the one book: tabbed pages for plants, the field guide,
-                       waters, brains, underground, the web of plants and populations
+                       waters, brains, underground and populations
     guide_page.py      the field guide page (18)
     brain_page.py      the brain inspector page (16)
     network_page.py    the underground page (17)
-    evo_graph.py       the web of plants page (species and varieties as a graph)
+    marks.py           little marks the journal's pages share (the "new" tag)
     graph.py           the populations page (per kind over time)
   ideas/               parked ideas (critter plan v1)
   saves/
@@ -794,7 +797,8 @@ Each ends with something you can run and look at.
       varieties you've found and how many more are out there; the inspector shows the variety
       name and what sets it apart. ~2 ms a sim day.
     - Later: the evolution graph (13b) on top of this; varieties of varieties.
-13b. ✅ **Evolution graph** (built Dec 2026, ui/evo_graph.py, V key): first version done. Hubs
+13b. ✅ **Evolution graph** (built Dec 2026, ui/evo_graph.py, V key; removed again in Dec 2026,
+    its job folded into the Plants list: see "Open decisions"): first version done. Hubs
     for each kind of plant (Trees, Shrubs, Grasses & sedges...), species around them, varieties
     branching off their species; a force layout that settles on its own and keeps itself in
     view until you pan or zoom; drag nodes, drag to pan, wheel zoom, click for details (what
@@ -874,8 +878,8 @@ brain, which can then also learn from what the network shows.
       shade too deep for them). R digs a root sample; at the lab it shows fungal threads, and
       the first ones announce the network. The journal's Underground page lists the fungi
       you've traced and your samples, with a pixel map: dig spots at first, the whole network
-      after 3 samples with threads (and the Underground overlay, O, which shows the threads in
-      the field with the plants faded back: an x-ray). The inspector says which traced
+      after 3 samples with threads. (There was an Underground overlay too, an x-ray of the
+      threads in the field; since Dec 2026 it's a dev tool only.) The inspector says which traced
       fungi link a tree. Field notes say what's settled and what's argued about.
     - *Results (20-year test):* plant counts by kind within ~7% of before; the network costs
       ~4 ms a sim day. Networks form over the first few years (the biggest Fly Agaric network
@@ -1241,22 +1245,27 @@ the brain page layout (16) first on the list.
 - Mushroom counts: about 330 at year 20, against about 950 before the network existed. Tree
   mushrooms come up only where threads are thick. Check that you still come across them often
   enough while hiking.
-- Journal, Plants and Web of plants (13b) feel too alike to be two sections: both go through
-  the same species, by kind. Choose one of these:
-  - Drop the web, and list a species' varieties (local varieties, white forms) as entries
-    under it on its Plants page.
-  - Merge them into one section, for example the Plants list with a graph view of the same
-    species and varieties.
-  Whichever is chosen, keep what the web adds: varieties, ones you haven't identified, ones
-  that have died out, and how many of each are alive now.
+- ✅ Journal, Plants and Web of plants (13b) felt too alike (Dec 2026): the web is gone (for
+  now) and the Plants list does its job. A species with varieties shows a + and opens (D, or
+  click it again) into an indented list of them; A closes it. Each variety has its own page:
+  what sets it apart, a picture (white forms drawn white), when and where it first turned up,
+  when you identified it, and how many are alive now (or waiting as seed, or died out). Ones you
+  haven't identified are "? ? ?" lines with a hint to go and find them.
+- ✅ Dev tools out of the game (Dec 2026): the data overlays (O) only with config.DEV_TOOLS,
+  and the plant counts gone from the status bar (they're on the journal's Populations page).
+  The speed keys are next (see "Making camp").
+- ✅ "New" marks (Dec 2026, Journal.fresh): what the lab just taught you (a species or variety
+  identified, an animal named, a new water reading) is tagged "new" in its list, and its page's
+  bookmark gets a gold dot, until you've looked at it and moved on (or closed the book).
+  Still to do: marks for brains read and root samples.
 - River & lake health (11b): rework the hands-on parts: stepping stones at fords, bank
   cuttings, and clearing log jams. Keep water sampling and the Lakes & Rivers page as they
   are. The simulation underneath (mud, warmth, nutrients, algae) can stay too. What should
   change is still to be decided: play-test them first and note what feels off.
 - Underground network (17): revisit the loop: dig root samples, study them at the lab,
-  trace the fungi, picture the network with the Underground overlay (O). It may not need
-  changing. The one idea so far: make its pictures (the overlay, and the map on the
-  journal's Underground page) look more like a web underground, with threads branching and
+  trace the fungi, picture the network on the journal's Underground map. It may not need
+  changing. The one idea so far: make its pictures (the map on the journal's Underground
+  page, and the dev overlay) look more like a web underground, with threads branching and
   joining tree to tree, and less like a tinted map.
 - Game text (low priority): read through all the text in the game and simplify the language
   so it all sounds the way it should. That covers the inspector, HUD messages, journal pages
@@ -1372,6 +1381,12 @@ A big push of new real species, plants and animals, so every walk turns up somet
     a sit-spot you return to, where the animals get to know you over the seasons (trust
     learned by their brains); a kettle; stargazing on clear nights (lie back: the sky
     turns); and a scorched ring left where a fire was, which grows back over a year.
+  - Planned: speeding up time only from the camp chair. Sitting is the one place time may
+    run fast (an hour, a night, a season passing while you watch), and getting up brings it
+    back to live. Out walking, time runs at live speed only. For now the speed keys (Space,
+    1-6, the . key) stay everywhere as a dev tool; when this is built they go behind
+    config.DEV_TOOLS like the overlays, and the chair gets its own gentle choices (for
+    example "sit a while", "until dusk", "through the night").
 - *Seasonal events:* things that happen for a few days or weeks a year, so the calendar
   matters and there's a reason to come back to places:
   - Bird migration: flocks passing through in spring and autumn, rare visitors among them.

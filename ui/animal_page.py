@@ -12,6 +12,8 @@ beside the real numbers. The rest are blank lines, with the records the lab has 
 import numpy as np
 import pygame
 
+from ui.marks import draw_new
+
 from sim.critters import CALLS, FOODS, KINDS, behaviors
 from sim.journal import NAME_AFTER, NOTEBOOK
 from sim.signs import TYPES
@@ -296,6 +298,8 @@ class AnimalPage:
                 pygame.draw.rect(screen, (255, 240, 150), r, 1)
             known = i == BOOK or journal.knows_animal(kinds[i].key)
             self._text(screen, text, (x0 + 24, y + 1), GOLD if i == BOOK else TEXT if known else FAINT)
+            if i != BOOK and ("animal", kinds[i].key) in journal.fresh:
+                draw_new(screen, self.small, r)
 
         # --- the page ---
         self._recs = []

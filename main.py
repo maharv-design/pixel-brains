@@ -20,10 +20,8 @@
     C                   record the call you just heard
     R                   dig a root sample from the ground you point at (or under you)
     J                   open / close the field journal: plants, waters, brains, the underground
-                        network, the web of plants, populations and your field guide (Tab or 1-8 for pages)
+                        network, populations and your field guide (Tab or 1-7 for pages)
     M                   sound on / off
-    O                   cycle map overlays (biome, height, moisture, fertility, temperature, shade,
-                        and the underground network once you've traced it)
     N                   generate a brand new world (your journal carries over)
     F5                  save now (it also saves every few minutes, and when you quit;
                         the next start carries on where you left off: sim/save.py)
@@ -31,6 +29,10 @@
                         (press it twice: the first press only asks)
     I                   show more / fewer details in the inspector
     Esc                 close the journal, or quit
+
+Dev tools (not part of the game; config.DEV_TOOLS):
+    O                   cycle the data overlays (biome, height, moisture, fertility, temperature,
+                        shade, the underground network...)
 
 Two clocks run here:
   * real time  - walking, camera and drawing update every frame, always smooth.
@@ -65,10 +67,6 @@ SPEED_KEYS = [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame
 PAGE_KEYS = SPEED_KEYS + [pygame.K_7, pygame.K_8]   # with the journal open, 1-8 turn to its pages
 OVERLAY_CYCLE = [None] + list(OVERLAYS)
 
-
-def overlays_for(journal):
-    """The overlays you can pick: the Underground one only once you've traced the network."""
-    return [o for o in OVERLAY_CYCLE if o != "Underground" or journal.can_picture]
 
 
 def loading(screen, text, progress):
@@ -135,7 +133,6 @@ def continue_game(screen):
 def study_at_lab(world, journal):
     """E at the lab door: study the backpack's samples and the notebook's records. Returns the
     message to show (and advances the clock by the hours it took)."""
-    pictured = journal.can_picture
     date = date_text(world)
     hours, found, journal.just_named = 0, [], []
     if journal.backpack:
@@ -161,8 +158,6 @@ def study_at_lab(world, journal):
             n = roots.count("threads")
             found.append(f"{n} of {len(roots)} root sample{'s' if len(roots) != 1 else ''} had fungal threads"
                          if n else f"no threads in the root sample{'s' if len(roots) != 1 else ''}")
-        if journal.can_picture and not pictured:
-            found.append("you've traced enough to picture the network: press O")
     if journal.notebook:
         check_before = journal.animal_check
         named, still, new_b, note_hours = journal.study_notes(date, KINDS, world.seed)
@@ -214,8 +209,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
     if journal is None:
         journal = Journal()        # what you know: kept when you start a new world (same species)
     journal.look = lambda w, p: observe(w, p, renderer.plant_art)     # what your field guide sees
-    book = JournalView()           # the one book: plants, waters, the web of plants, populations
-    overlay_index = settings.get("overlay", 0) if settings.get("overlay", 0) < len(OVERLAY_CYCLE) else 0
+    book = JournalView()           # the one book: plants, waters, populations...
+    overlay_index = settings.get("overlay", 0) if settings.get("overlay", 0) < len(OVERLAY_CYCLE) and config.DEV_TOOLS else 0
     cam.zoom = cam.zoom_target = settings.get("zoom", cam.zoom)
 
     speed_index = settings.get("speed", config.START_SPEED)
@@ -269,6 +264,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                 shift = event.mod & pygame.KMOD_SHIFT
                 if event.key in (pygame.K_ESCAPE, pygame.K_j):
                     book.open = False
+                    book.shut(journal)
                     world.events.emit("journal_close")
                 elif event.key in (pygame.K_w, pygame.K_UP):
                     if book.move(-1, world, journal):
@@ -280,6 +276,9 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     book.brains.cycle(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1)
                 elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "waters":
                     if book.waters.cycle(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1):
+                        world.events.emit("page")
+                elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "plants":
+                    if book.open_close(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1, world, journal):
                         world.events.emit("page")
                 elif event.key in (pygame.K_a, pygame.K_d, pygame.K_LEFT, pygame.K_RIGHT) and book.mode == "guide":
                     if book.guide.bolder(-1 if event.key in (pygame.K_a, pygame.K_LEFT) else 1, journal):
@@ -310,8 +309,6 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     running = False
                 elif event.key == pygame.K_j:
                     book.open = True
-                    if book.mode == "web":
-                        book.web.show()
                     world.events.emit("journal_open")
                 elif event.key == pygame.K_m:
                     hud.say("Sound off" if sound.toggle_mute() else "Sound on")
@@ -380,11 +377,8 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
                     msg = journal.take_roots(world, tx, ty, date_text(world))
                     hud.say(msg)
                     world.events.emit("dig" if msg.startswith("You dig") else "nothing", tx, ty)
-                elif event.key == pygame.K_o:
-                    choices = overlays_for(journal)
-                    now = OVERLAY_CYCLE[overlay_index]
-                    nxt = choices[(choices.index(now) + 1) % len(choices)] if now in choices else None
-                    overlay_index = OVERLAY_CYCLE.index(nxt)
+                elif event.key == pygame.K_o and config.DEV_TOOLS:      # (a dev tool)
+                    overlay_index = (overlay_index + 1) % len(OVERLAY_CYCLE)
                 elif event.key == pygame.K_i:
                     inspector.expanded = not inspector.expanded
                 elif event.key == pygame.K_n:
@@ -478,7 +472,7 @@ def main(max_frames=None, screenshot_path=None, warmup_days=None, fake_mouse=Non
         # --- draw ---
         renderer.fades = paused or config.SPEEDS[speed_index] <= config.FADE_MAX_SPEED
         renderer.overlay = OVERLAY_CYCLE[overlay_index]
-        world.network.shown = set(journal.traced)
+        world.network.shown = set(world.network.keys)    # (the overlay is a dev tool: it shows all of it)
         renderer.speed = config.SPEEDS[speed_index]
         renderer.draw(cam, player, hover_tiles)
         if quiet:
